@@ -5,7 +5,7 @@ import { manualInvite } from './link';
 const now = 1_800_000_000;
 const clock = { now: () => now * 1_000, after: () => () => {} };
 const session = '01'.repeat(16);
-const address = 'fixture.invalid'.replace('.invalid', '.local');
+const address = 'fixture.local';
 const description: RTCSessionDescriptionInit = {
   type: 'offer',
   sdp: [
@@ -34,6 +34,10 @@ describe('manual codes', () => {
     });
     expect(decoded.description.sdp).toContain('a=candidate:synthetic');
     expect(decoded.description.sdp).not.toContain('a=ignored:');
+    expect(decoded.pendingOffer.sdp).not.toMatch(
+      /candidate:|end-of-candidates/,
+    );
+    expect(decoded.candidates).toHaveLength(1);
   });
 
   it('distinguishes truncation, unsupported versions, corruption and message wrapping', () => {

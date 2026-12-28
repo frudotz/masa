@@ -2,7 +2,7 @@
 
 **ASSUMED · ürün metni.** Kullanıcı “Manuel bağlantı (deneysel)” seçeneğini kendisi açar. Kod oluşturmadan önce şu bilgileri gösterin.
 
-> Sunucusuz bağlantı her ağda çalışmaz. Aynı Wi-Fi ağında bile bağlantı kurulamayabilir. Bu modda aktarma sunucusu yoktur. İki sayfayı da açık tutun ve yanıtı gecikmeden girin. Bağlanamazsanız oda koduyla oynamayı deneyin.
+> Sunucusuz bağlantı her ağda çalışmaz. Aynı Wi-Fi ağında bile bağlantı kurulamayabilir. Bu modda aktarma sunucusu yoktur. İki sayfayı da açık tutun ve yanıtı gecikmeden girin. Bazı tarayıcılarda yanıt için yalnızca birkaç saniyeniz olabilir. Bağlanamazsanız oda koduyla oynamayı deneyin.
 >
 > Kodlar ağ adreslerinizi ve bağlantı bilgilerinizi içerir. Her kodu yalnızca bağlanacağınız oyuncuya özel olarak gönderin. Bağlantı kalıcı olarak kesilirse veya sayfa yenilenirse yeni bir maç için yeni kodlar paylaşmanız gerekir.
 

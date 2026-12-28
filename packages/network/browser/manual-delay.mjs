@@ -2,6 +2,7 @@
 // Standalone measurement. Only state, durations and counts leave the page.
 import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { lookup } from 'node:dns/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, firefox } from '@playwright/test';
@@ -9,8 +10,9 @@ import { chromium, firefox } from '@playwright/test';
 const lab = process.argv.includes('--lab');
 const quick = process.argv.includes('--quick');
 const stun = process.argv.includes('--stun');
+const loopback = (await lookup('localhost', { family: 4 })).address;
 const server = createServer((_, response) => response.end('<!doctype html>'));
-await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+await new Promise((resolve) => server.listen(0, loopback, resolve));
 try {
   for (const engine of [firefox, chromium]) {
     const home = await mkdtemp(join(tmpdir(), 'masa-delay-'));
@@ -47,7 +49,7 @@ try {
     }
     try {
       const page = await browser.newPage();
-      await page.goto('http://127.0.0.1:' + server.address().port);
+      await page.goto(`http://${loopback}:${server.address().port}`);
       const result = await page.evaluate(
         async ({ quick, stun }) => {
           const trials = quick

@@ -42,16 +42,26 @@ async function setup(browser: Browser, size: number) {
     page.on('websocket', () => network.webSocket++);
   }
   await host.evaluate((count) => manual.host(count), size);
-  const codes = [];
+  const codes: number[] = [];
+  const invites = new Map<number, string>();
+  for (const index of guests.keys()) {
+    const seat = index + 1;
+    invites.set(seat, await host.evaluate((slot) => manual.invite(slot), seat));
+  }
   for (const [index, guest] of guests.entries()) {
     const seat = index + 1;
-    const invite = await host.evaluate((slot) => manual.invite(slot), seat);
+    const invite = invites.get(seat)!;
+    invites.delete(seat);
     if (seat === 1)
       expect(
         await host.evaluate((text) => manual.checkInvite(text), invite),
       ).toBe('own-code');
     const answer = await guest.evaluate((text) => manual.guest(text), invite);
     codes.push(invite.length, answer.length);
+    if (seat === 1 && size > 2)
+      expect(
+        await host.evaluate((code) => manual.checkAnswer(2, code), answer),
+      ).toBe('foreign-code');
     await host.evaluate(([slot, code]) => manual.answer(slot, code), [
       seat,
       answer,
