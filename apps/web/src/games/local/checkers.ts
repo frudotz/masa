@@ -6,7 +6,8 @@ import {
   type CheckersView,
 } from '@masa/game-checkers';
 import type { MatchFeed } from '../feed';
-import { playLocally, randomBelow, type LocalOptions } from './local-match';
+import { randomBelow } from '../random';
+import { playLocally, type LocalOptions } from './local-match';
 import { bestMove } from './search';
 
 /** Men are worth more the further they are; a king is worth four men. */

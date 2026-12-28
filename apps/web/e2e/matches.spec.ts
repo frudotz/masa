@@ -1,5 +1,6 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { playBoard, playRace } from './matches';
+import { playBoard, playCards, playFleet, playRace } from './matches';
 
 const GAMES: readonly {
   readonly id: string;
@@ -10,6 +11,9 @@ const GAMES: readonly {
   { id: 'race-board', bots: 3, play: playRace },
   { id: 'checkers', bots: 1, play: playBoard },
   { id: 'chess', bots: 1, play: playBoard },
+  { id: 'fleet', bots: 1, play: playFleet },
+  { id: 'color-cards', bots: 1, play: playCards },
+  { id: 'color-cards', bots: 5, play: playCards },
 ];
 
 test.describe('Complete matches against bots through the interface', () => {
@@ -36,11 +40,15 @@ test.describe('Complete matches against bots through the interface', () => {
       expect(presses).toBeGreaterThan(3);
       await expect(page.getByTestId('result-reason')).not.toBeEmpty();
       await expect(page.getByTestId('tally')).toBeVisible();
+      const { violations } = await new AxeBuilder({ page }).analyze();
+      expect(violations, JSON.stringify(violations, null, 1)).toEqual([]);
       expect(problems).toEqual([]);
 
       await page.getByTestId('result-again').click();
       await expect(page.getByTestId('screen-table')).toBeVisible();
-      await expect(page.getByTestId('turn')).toBeVisible();
+      await expect(
+        page.getByTestId(id === 'fleet' ? 'fleet-ready' : 'turn'),
+      ).toBeVisible();
     });
   }
 });

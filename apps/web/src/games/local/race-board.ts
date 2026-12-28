@@ -1,6 +1,7 @@
 import { chooseAction, raceBoard, type RaceState } from '@masa/game-race-board';
 import type { MatchFeed } from '../feed';
-import { playLocally, randomBelow, type LocalOptions } from './local-match';
+import { randomBelow } from '../random';
+import { playLocally, type LocalOptions } from './local-match';
 
 export const start = (options: LocalOptions): MatchFeed =>
   playLocally(

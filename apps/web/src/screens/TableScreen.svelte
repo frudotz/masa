@@ -47,7 +47,7 @@
   async function load(): Promise<void> {
     failed = false;
     try {
-      ui = (await game.loadUi?.()) ?? null;
+      ui = await game.loadUi();
     } catch {
       failed = true;
     }

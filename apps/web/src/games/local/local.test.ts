@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import type { CardView, CardViewEvent } from '@masa/game-color-cards';
+import type { FleetView } from '@masa/game-fleet';
+import { describe, expect, it, vi } from 'vitest';
 import type { MatchFrame } from '../feed';
 import { startLocal } from './index';
 
@@ -92,5 +94,65 @@ describe('matches on this device', () => {
     });
     feed.stop();
     expect(seats).toEqual([0, 1]);
+  });
+
+  it.each([2, 4, 6])(
+    'colour cards for %i end, and nobody sees the cards of others',
+    async (players) => {
+      const { cards, chooseAction, colorCards } =
+        await import('@masa/game-color-cards');
+      const feed = await startLocal('color-cards', {
+        players,
+        seat: 0,
+        pace: 0,
+      });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      let frame: MatchFrame | undefined;
+      feed.subscribe((next) => (frame = next));
+      const view = () => frame!.view as CardView;
+      for (let step = 0; step < 4000 && !view().table.end; step++) {
+        const { hand, table } = view();
+        expect(hand).toHaveLength(table.sizes[0]!);
+        const last = frame!.events.at(-1);
+        const event = last?.event as CardViewEvent | undefined;
+        if (event && event.recipient !== 0) expect(event.drawn).toEqual([]);
+        feed.shown(last?.revision ?? 0);
+        const action = chooseAction(view());
+        if (action) expect(await feed.act(action)).toEqual({ ok: true });
+        else await vi.advanceTimersByTimeAsync(3000);
+      }
+      feed.stop();
+      vi.useRealTimers();
+      expect(cards).toHaveLength(108);
+      expect(colorCards.result(view() as never)).not.toBeNull();
+    },
+  );
+
+  it('fleet ends with a check, and the ships of the other one stay secret until then', async () => {
+    const { chooseAction, duty, matchOf } = await import('@masa/game-fleet');
+    const feed = await startLocal('fleet', { players: 2, seat: 0, pace: 0 });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let frame: MatchFrame | undefined;
+    feed.subscribe((next) => (frame = next));
+    const view = () => frame!.view as FleetView;
+    for (let step = 0; step < 4000 && !view().verdict; step++) {
+      const { phase, seats } = duty(matchOf(view()));
+      if (phase !== 'opening') expect(view().openings).toEqual([null, null]);
+      feed.shown(frame!.events.at(-1)?.revision ?? 0);
+      const intent =
+        phase === 'placing' && seats.includes(0)
+          ? { type: 'place' }
+          : chooseAction(view(), view().players[0]!);
+      if (intent) expect(await feed.act(intent)).toEqual({ ok: true });
+      // Hashing runs outside the fake clock.
+      else {
+        await vi.advanceTimersByTimeAsync(1000);
+        await new Promise((done) => setImmediate(done));
+      }
+    }
+    feed.stop();
+    vi.useRealTimers();
+    expect(view().verdict).toMatchObject({ status: 'confirmed', faults: [] });
+    expect(view().openings.every((opening) => opening?.matches)).toBe(true);
   });
 });

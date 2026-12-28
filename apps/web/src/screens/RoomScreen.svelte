@@ -59,15 +59,13 @@
         : null,
   );
   const startLabel = $derived(
-    !game.loadUi
-      ? t('roomTableComing')
-      : count < game.minPlayers
-        ? t('roomNeedOne')
-        : !allReady
-          ? t('roomNeedReady')
-          : game.maxPlayers > 2
-            ? t('roomStartWith', { count })
-            : t('roomStart'),
+    count < game.minPlayers
+      ? t('roomNeedOne')
+      : !allReady
+        ? t('roomNeedReady')
+        : game.maxPlayers > 2
+          ? t('roomStartWith', { count })
+          : t('roomStart'),
   );
 
   let name = $state(preferences.getSnapshot().nickname);
@@ -188,6 +186,7 @@
           testId="door-name-input"
         />
         {#if trust}<p data-testid="trust-note">{trust}</p>{/if}
+        <p data-testid="address-note">{t('doorAddressNote')}</p>
         <Button type="submit" variant="main" big testId="door-knock">
           {t('doorKnock')}
         </Button>
@@ -269,10 +268,7 @@
           <Button
             variant="main"
             big
-            disabled={!game.loadUi ||
-              blocked ||
-              count < game.minPlayers ||
-              !allReady}
+            disabled={blocked || count < game.minPlayers || !allReady}
             testId="room-start"
             onclick={startRoomMatch}
           >
