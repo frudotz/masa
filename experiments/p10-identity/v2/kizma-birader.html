@@ -4,10 +4,10 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kızma Birader · masa</title>
 <link rel="icon" href="data:,"><link rel="stylesheet" href="css/masa.css">
 <style>
-  body { --en: min(100dvh - 24px, 100vw - 330px); }
+  body { --en: min(100dvh - 58px, 100vw - 330px); }
   .kizma { filter: drop-shadow(0 10px 10px rgb(20 40 35 / .28)); }
   .kizma text { font: 800 62px Asap, sans-serif; font-stretch: 88%; }
-  .kizma .sirada text { text-decoration: underline; text-decoration-thickness: 7px; text-underline-offset: 12px; }
+  .cerceve { visibility: hidden; } .cerceve.sirada { visibility: visible; }
   .piyon { transition: transform .16s linear; }
   .piyon.eve { transition: transform .5s cubic-bezier(.3, 0, .3, 1); }
   .piyon .govde { transition: translate .16s; }
@@ -15,12 +15,13 @@
   .piyon.olur:hover .govde { translate: 0 -20px; }
   .piyon.adim .govde { translate: 0 -24px; }
   .el { margin-top: auto; }
-  .zar { display: block; width: 164px; padding: 0; margin: 10px 0 0 -18px; border: 0; background: none; cursor: pointer; border-radius: 20px; }
+  .zar { display: block; width: 144px; padding: 0; margin: 10px 0 0 -14px; border: 0; background: none; cursor: pointer; border-radius: 20px; }
   .zar[disabled] { cursor: default; }
   .zar svg { width: 100%; overflow: visible; }
   .olan { font-size: 18px; margin-top: 14px; min-height: 76px; }
   .olan li + li { opacity: .82; }
   @media (max-width: 760px) {
+    .oyun { grid-template-rows: 84px auto 1fr; } .yan { justify-content: center; padding-bottom: 60px; }
     .el { margin: 0; display: grid; grid-template-columns: 1fr 150px; gap: 0 8px; }
     .zar { width: 150px; margin: 4px 0 0; grid-column: 2; grid-row: 1 / 4; }
     .sira { padding-top: 14px; }
@@ -69,7 +70,7 @@ const clear = () => { $('.hedefler').innerHTML = ''; M.$$('.piyon.olur').forEach
 const status = (a, b = '') => { $('#sira').textContent = a; $('#not').textContent = b; };
 const setTurn = (t) => {
   turn = t; value = 0;
-  M.$$('.kizma .ad').forEach((g) => g.classList.toggle('sirada', +g.dataset.koltuk === t));
+  M.$$('.kizma .cerceve').forEach((g) => g.classList.toggle('sirada', +g.dataset.koltuk === t));
   $('#zar').disabled = t !== 0;
   if (t === 0) status('Sıra sende', 'Zarı at.'); else status(`Sıra ${M.ek(names[t], 'de')}`);
 };
@@ -100,7 +101,7 @@ async function roll() {
     const g = el(0, m.i); const [x, y] = K.place(0, m.i, m.to); const eat = victim(0, m.to);
     g.classList.add('olur'); g.setAttribute('role', 'button'); g.setAttribute('tabindex', '0');
     g.setAttribute('aria-label', `Piyonu ${v} ilerlet${eat ? `, ${M.ek(names[eat[0]], 'in')} piyonunu ye` : ''}`);
-    g.insertAdjacentHTML('afterbegin', '<ellipse class="halka" cy="2" rx="45" ry="24" fill="none" stroke="#16211f" stroke-width="13"/><ellipse class="halka" cy="2" rx="45" ry="24" fill="none" stroke="#fff" stroke-width="6"/>');
+    g.insertAdjacentHTML('afterbegin', '<circle class="halka" cy="-14" r="47" fill="none" stroke="#16211f" stroke-width="17"/><circle class="halka" cy="-14" r="47" fill="none" stroke="#fff" stroke-width="9"/>');
     g.insertAdjacentHTML('beforeend', '<rect class="alan" x="-62" y="-102" width="124" height="136" fill="transparent"/><rect class="odak" x="-50" y="-100" width="100" height="132" rx="14"/><rect class="odak" x="-50" y="-100" width="100" height="132" rx="14"/>');
     g.onclick = () => { if (!busy && g.classList.contains('olur')) { M.$$('.halka').forEach((h) => h.remove()); move(0, m.i, m.to); } };
     $('.hedefler').insertAdjacentHTML('beforeend', `<g transform="translate(${x * 100} ${y * 100})">${eat ? '<circle r="49" fill="none" stroke="#16211f" stroke-width="15"/><circle r="49" fill="none" stroke="#fff" stroke-width="7" stroke-dasharray="26 12.500"/>' : `<circle r="17" fill="${K.seats[0].c}" stroke="#16211f" stroke-width="4"/>`}</g>`);

@@ -4,8 +4,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Satranç · masa</title>
 <link rel="icon" href="data:,"><link rel="stylesheet" href="css/masa.css">
 <style>
-  /* Club table: dark and quiet, so the mat is the only bright thing. */
-  body { --en: min(100dvh - 40px, 100vw - 330px); --yazi: #eef0e6; --odak: #eef0e6; --odak-dis: #111; background: #2f3b37; }
+  /* Club table: a quiet mid green, dark enough for the mat, light enough for the taken black pieces. */
+  body { --en: min(100dvh - 40px, 100vw - 330px); --yazi: #eef0e6; --odak: #eef0e6; --odak-dis: #111; background: #51665c; }
   .satranc { filter: drop-shadow(0 6px 5px rgb(0 0 0 / .4)); }
   .kenar { font: 700 21px Asap, sans-serif; }
   .tas { transition: transform .22s ease-in-out; }
@@ -16,13 +16,13 @@
   .ele svg { width: 34px; height: 34px; margin-right: -13px; }
   .orta { margin: 24px 0; }
   .hamleler { display: grid; grid-template-columns: 30px 72px 72px; row-gap: 4px; margin-top: 18px; font-size: 18px; }
-  .hamleler span { color: #b9c4bf; } .hamleler b { font-weight: 600; } .hamleler b.sonh { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 5px; text-decoration-color: #e2b93b; }
+  .hamleler span { color: #dde4df; } .hamleler b { font-weight: 600; } .hamleler b.sonh { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 5px; text-decoration-color: #e2b93b; }
   @media (max-width: 760px) {
-    .oyun { grid-template-rows: 60px 50px auto 50px 1fr; }
+    .oyun { grid-template-rows: 60px minmax(50px, .5fr) auto minmax(50px, .5fr) minmax(190px, 1.4fr); }
     .tahta { grid-row: 3; } .yan { display: contents; }
     .kisi { grid-column: 1; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; margin: 0 !important; }
     .kisi.ust { grid-row: 2; } .kisi.alt { grid-row: 4; } .kisi h2 { font-size: 22px; } .ele { margin: 0 8px 0 0; }
-    .orta { grid-row: 5; margin: 0; padding: 18px 16px; }
+    .orta { grid-row: 5; margin: 0; padding: 10px 16px; }
     .hamleler { margin-top: 12px; }
   }
 </style>

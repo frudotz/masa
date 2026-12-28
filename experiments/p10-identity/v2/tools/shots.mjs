@@ -3,7 +3,7 @@
 import { chromium } from 'playwright-core';
 
 const root = new URL('../', import.meta.url).href;
-const click = (sel) => async (p) => { await p.locator(sel).first().click({ timeout: 5000 }); };
+const click = (sel, position) => async (p) => { await p.locator(sel).first().click({ timeout: 5000, position }); };
 const screens = {
   masa: ['index.html'],
   oda: ['oda.html'],
@@ -11,7 +11,7 @@ const screens = {
   'amiral-batti': ['amiral-batti.html'],
   dama: ['dama.html', click('.tas[role=button]')],
   satranc: ['satranc.html', click('.tas[data-q="21"]')],
-  'renkli-kartlar': ['renkli-kartlar.html'],
+  'renkli-kartlar': ['renkli-kartlar.html', click('#el button.olur:nth-child(3)', { x: 22, y: 50 })],
   'mac-sonu': ['mac-sonu.html'],
   menu: ['dama.html', click('.menuac')],
 };

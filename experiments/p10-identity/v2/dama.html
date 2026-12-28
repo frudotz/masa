@@ -21,13 +21,13 @@
   .alinan { width: 100%; max-width: 212px; overflow: visible; }
   .orta { padding: 28px 0; margin: auto 0; }
   @media (max-width: 760px) {
-    .oyun { grid-template-rows: 60px 52px auto 52px 1fr; }
+    .oyun { grid-template-rows: 60px minmax(52px, .6fr) auto minmax(52px, .6fr) minmax(120px, 1.4fr); }
     .tahta { grid-row: 3; }
     .yan { display: contents; }
     .kisi { grid-column: 1; flex-direction: row !important; align-items: center; justify-content: space-between; padding: 0 14px; margin: 0 !important; }
-    .kisi.ust { grid-row: 2; } .kisi.alt { grid-row: 4; padding-top: 8px; }
+    .kisi.ust { grid-row: 2; } .kisi.alt { grid-row: 4; padding-top: 6px; }
     .kisi h2 { font-size: 22px; } .alinan { width: 190px; }
-    .orta { grid-row: 5; margin: 0; padding: 22px 18px; }
+    .orta { grid-row: 5; margin: 0; padding: 12px 18px; }
   }
 </style>
 </head>
@@ -69,7 +69,7 @@ function draw() {
   if (!paths.length) { location.href = 'mac-sonu.html'; return; }
   const eat = R.play(board, paths[0]).captured;
   $('#sira').textContent = 'Sıra sende';
-  $('#not').textContent = eat ? (eat > 1 ? `${eat} taş birden alıyorsun. En çok alan yol zorunlu.` : 'Taş almak zorunlu.') : `Çağrı ${sq(last[0])}–${sq(last.at(-1))} oynadı.`;
+  $('#not').textContent = eat ? (eat > 1 ? `${eat} taş birden alıyorsun. Damada en çok taşı almak zorunlu.` : 'Taş almak zorunlu.') : `Çağrı ${sq(last[0])}–${sq(last.at(-1))} oynadı.`;
   M.say(`Sıra sende. ${$('#not').textContent}`);
   for (const q of new Set(paths.map((p) => p[0]))) {
     const g = $(`.tas[data-q="${q}"]`);

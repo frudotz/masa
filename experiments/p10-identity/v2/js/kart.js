@@ -16,7 +16,7 @@
   }).join('L');
   /* Shapes, about 108 units across. */
   const shape = {
-    k: 'M-39-46C-33-34-26-27-19-24C-14-37-7-47 0-54C7-47 14-37 19-24C26-27 33-34 39-46C54-8 46 47 0 52C-46 47-54-8-39-46Z',
+    k: 'M-41-50C-36-40-29-33-22-30C-16-42-8-52 0-59C8-52 16-42 22-30C29-33 36-40 41-50C57-10 47 46 0 52C-47 46-57-10-41-50Z',
     m: 'M0-60C10-38 45-16 45 13A45 43 0 0 1-45 13C-45-16-10-38 0-60Z',
     y: 'M-50 54C-47 46-43 40-38 34C-58-8-26-54 50-52C58 18 16 60-29 42C-34 46-39 51-42 58Z',
     s: `M${sun}Z`,
@@ -71,15 +71,15 @@
     const dy = { k: 9, m: 13, y: -1, s: 0 }[k];
     const corner = action
       ? `<g transform="translate(-65 -110) scale(.42)" fill="${q.on}">${small(v).replaceAll(ink, q.on)}</g>`
-      : `<text class="sayi" x="-66" y="-97" font-size="${v.length > 1 ? 36 : 44}" text-anchor="middle" fill="${q.on}">${v}</text>`;
-    const cornerShape = `<path d="${shape[k]}" transform="translate(-66 -73) scale(.2)" fill="${q.on}"/>`;
-    const under = v === '6' || v === '9' ? `<path d="M-19 ${dy + 45}h38" stroke="${ink}" stroke-width="6" stroke-linecap="round" transform="scale(.86)"/>` : '';
+      : `<text class="sayi" x="-66" y="-95" font-size="${v.length > 1 ? 40 : 50}" text-anchor="middle" fill="${q.on}">${v}</text>`;
+    const cornerShape = `<path d="${shape[k]}" transform="translate(-66 -68) scale(.23)" fill="${q.on}"/>`;
+    const under = v === '6' || v === '9' ? `<path d="M-22 ${dy + 60}h44" stroke="${ink}" stroke-width="6" stroke-linecap="round" transform="scale(.86)"/>` : '';
     return (
       base(q.c) +
       `<path d="${shape[k]}" transform="scale(1.44)" fill="${paper}"/>` +
       (action
         ? `<g transform="translate(0 ${dy}) scale(1.12)" fill="${ink}">${small(v)}</g>`
-        : `<text class="sayi" y="${dy + (v.length > 1 ? 25 : 33)}" font-size="${v.length > 1 ? 74 : 96}" text-anchor="middle" fill="${ink}">${v}</text>${under}`) +
+        : `<text class="sayi" y="${dy + (v.length > 1 ? 29 : 39)}" font-size="${v.length > 1 ? 82 : 112}" text-anchor="middle" fill="${ink}">${v}</text>${under}`) +
       corner + cornerShape + `<g transform="rotate(180)">${corner}${cornerShape}</g>`
     );
   };

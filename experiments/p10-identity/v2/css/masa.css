@@ -54,6 +54,7 @@ dialog::backdrop { background: rgb(16 24 22 / .55); }
 .oyun { height: 100dvh; overflow: hidden; display: grid; grid-template-columns: minmax(64px, 1fr) var(--en) minmax(230px, 1fr); }
 .menuac { position: absolute; z-index: 5; top: 10px; left: 10px; width: 48px; height: 48px; padding: 12px; border: 0; border-radius: 8px; background: none; color: var(--yazi); cursor: pointer; }
 .menuac:hover { background: rgb(0 0 0 / .1); }
+.tahta, .yan { grid-row: 1; }
 .tahta { align-self: center; justify-self: center; width: 100%; grid-column: 2; }
 .tahta svg { width: 100%; height: auto; overflow: visible; }
 .yan { grid-column: 3; display: flex; flex-direction: column; padding: 28px 20px 28px 32px; min-width: 0; }

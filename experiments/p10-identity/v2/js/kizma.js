@@ -82,6 +82,7 @@
       const r = (outer, inner, a, b) => (a === left && b === top ? outer : a !== left && b !== top ? inner : 0);
       const tl = r(16, 60, true, true), tr = r(16, 60, false, true), br = r(16, 60, false, false), bl = r(16, 60, true, false);
       s += `<path d="M${X + tl} ${Y}H${X + 385 - tr}a${tr} ${tr} 0 0 1 ${tr} ${tr}V${Y + 385 - br}a${br} ${br} 0 0 1-${br} ${br}H${X + bl}a${bl} ${bl} 0 0 1-${bl}-${bl}V${Y + tl}a${tl} ${tl} 0 0 1 ${tl}-${tl}z" fill="${seat.c}"/>`;
+      if (names) s += `<rect class="cerceve" data-koltuk="${i}" x="${X + 20}" y="${Y + 20}" width="345" height="345" rx="30" fill="none" stroke="${seat.yazi}" stroke-width="8"/>`;
       for (const [hx, hy] of holes(i))
         s += `<circle cx="${hx * 100}" cy="${hy * 100}" r="43" fill="#f8f1dc" stroke="#2a211a" stroke-width="5"/>`;
       const name = names?.[i];
