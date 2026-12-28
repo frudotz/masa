@@ -67,5 +67,7 @@ test.each([2, 3, 4])('one lost frame of a move, %i seats', async (size) => {
     console.log(
       `${size} seats, more messages after a loss: ${extra.join(' ')}`,
     );
-  for (const count of extra) expect(count).toBeLessThanOrEqual(2 * size);
+  // One round at most: the host asks each guest, each guest asks the host, and all of them answer.
+  const round = 4 * (size - 1) + 1;
+  for (const count of extra) expect(count).toBeLessThanOrEqual(round);
 });

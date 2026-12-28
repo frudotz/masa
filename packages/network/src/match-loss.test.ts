@@ -97,48 +97,65 @@ function fault(seat: number, n: number) {
   };
 }
 
-/** Runs a case for the 1st, 2nd, ... moment until the page no longer reaches that moment. */
-async function eachMoment(run: (n: number) => Promise<boolean>) {
+/**
+ * Runs a case for the 1st, 2nd, ... moment until the page no longer reaches that moment. With `part`
+ * 0 or 1 it is every second moment, so that a slow computer has two smaller tests.
+ */
+async function eachMoment(
+  run: (n: number) => Promise<boolean>,
+  part: 0 | 1 | null = null,
+) {
   const batch = 8;
-  for (let from = 1; ; from += batch) {
-    const numbers = Array.from({ length: batch }, (_, index) => from + index);
+  const step = part === null ? 1 : 2;
+  for (let from = 1 + (part ?? 0); ; from += batch * step) {
+    const numbers = Array.from(
+      { length: batch },
+      (_, index) => from + index * step,
+    );
     const crashed = await Promise.all(numbers.map(run));
-    if (crashed.includes(false)) return from + crashed.indexOf(false) - 1;
+    if (crashed.includes(false))
+      return from + crashed.indexOf(false) * step - 1;
   }
 }
 
 describe('at any moment of a move', () => {
-  test('the host is lost for good, and no committed move with it', async () => {
-    const moments = await eachMoment(async (n) => {
-      const page = fault(0, n);
-      const table = await Table.playing(3, { crash: page.crash });
-      await table.play(1);
-      page.arm();
-      await table.act(1);
-      const crashed = table.crashed().includes(0);
-      const context = 'moment ' + n;
-      const committed = Math.max(
-        ...[1, 2].map((seat) => table.match(seat).state.head.revision),
-      );
-      await table.lose(0);
-      await table.goOnWithout(0);
-      for (const seat of [1, 2]) {
-        const { state } = table.match(seat);
-        expect(state.epochs.at(-1), context).toMatchObject({
-          number: 2,
-          authority: 1,
-        });
-        expect(state.phase, context).toBe('playing');
-        expect(state.head.revision, context).toBeGreaterThanOrEqual(committed);
-      }
-      await table.play(3);
-      expect(heads(table), context).toBe(1);
-      expect(table.violations, context).toEqual([]);
-      expect(table.equivocations(), context).toEqual([]);
-      return crashed;
-    });
-    expect(moments).toBeGreaterThan(8);
-  }, 30_000);
+  test.each([0, 1] as const)(
+    'the host is lost for good, and no committed move with it (%i of 2)',
+    async (part) => {
+      const moments = await eachMoment(async (n) => {
+        const page = fault(0, n);
+        const table = await Table.playing(3, { crash: page.crash });
+        await table.play(1);
+        page.arm();
+        await table.act(1);
+        const crashed = table.crashed().includes(0);
+        const context = 'moment ' + n;
+        const committed = Math.max(
+          ...[1, 2].map((seat) => table.match(seat).state.head.revision),
+        );
+        await table.lose(0);
+        await table.goOnWithout(0);
+        for (const seat of [1, 2]) {
+          const { state } = table.match(seat);
+          expect(state.epochs.at(-1), context).toMatchObject({
+            number: 2,
+            authority: 1,
+          });
+          expect(state.phase, context).toBe('playing');
+          expect(state.head.revision, context).toBeGreaterThanOrEqual(
+            committed,
+          );
+        }
+        await table.play(3);
+        expect(heads(table), context).toBe(1);
+        expect(table.violations, context).toEqual([]);
+        expect(table.equivocations(), context).toEqual([]);
+        return crashed;
+      }, part);
+      expect(moments).toBeGreaterThan(8);
+    },
+    30_000,
+  );
 
   test.each([1, 2])(
     'seat %i reloads during the change of members',

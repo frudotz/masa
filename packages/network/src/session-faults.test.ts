@@ -179,10 +179,13 @@ test('other settings need another yes', async () => {
 
 test('other settings end a start that is still going on', async () => {
   const [host, guest] = (await gather(lab, 2)) as [Player, Player];
+  const count = host.session['count'].bind(host.session);
+  // The last vote for the old settings arrives right after the change.
+  host.session['count'] = (vote) => {
+    host.session.setGame({ ...toy, settings: { laps: 9 } });
+    return count(vote);
+  };
   expect(host.session.startMatch()).toBeNull();
-  // The offer with the old settings is on its way to a guest who has agreed to them.
-  await vi.waitFor(() => expect(host.session['agreement']).not.toBeNull());
-  host.session.setGame({ ...toy, settings: { laps: 9 } });
   await guest.until('the change', ({ settings }) => settings !== null);
   await pause(150);
   expect(host.now.match).toBeNull();

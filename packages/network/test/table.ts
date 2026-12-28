@@ -261,10 +261,8 @@ export class Table {
           await at('saved');
           return fence;
         },
-        holds: async (...input) => {
-          await at('load');
-          return store.holds(...input);
-        },
+        // It changes nothing, so a page that ends here is one that ends at the next moment.
+        holds: (...input) => store.holds(...input),
       },
       peers: {
         send: (batch) => {

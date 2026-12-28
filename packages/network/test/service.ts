@@ -240,6 +240,10 @@ export async function playing(
       player.until('playing', ({ matchStatus }) => matchStatus === 'playing'),
     ),
   );
+  // Seats can play before the room has the START, but it takes no report of an absence yet.
+  const know = ({ session }: Player) => session['view']!.match.start !== null;
+  while (!players.every(know))
+    await new Promise((resolve) => setTimeout(resolve, 1));
   return players;
 }
 
