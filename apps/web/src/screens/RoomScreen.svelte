@@ -5,6 +5,7 @@
   import ConnectionNote from '../components/ConnectionNote.svelte';
   import Link from '../components/Link.svelte';
   import ManualExchange from '../components/ManualExchange.svelte';
+  import RulesLink from '../components/RulesLink.svelte';
   import RoomTable from '../components/RoomTable.svelte';
   import TrialControls from '../components/TrialControls.svelte';
   import {
@@ -160,6 +161,7 @@
         {t('roomChangeGame')}
       </Button>
     {/if}
+    <RulesLink {game} />
   </header>
 
   <div class="scene">

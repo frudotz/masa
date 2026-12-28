@@ -4,6 +4,7 @@
   import { Button, Dialog, Notice, ToggleField } from '@masa/ui/components';
   import { GAME_CATALOG, getGameById } from '../catalog/games';
   import ConnectionNote from '../components/ConnectionNote.svelte';
+  import RulesDialog from '../components/RulesDialog.svelte';
   import type { MatchFrame } from '../games/feed';
   import { finishSession, session } from '../games/session';
   import type { ActResult, GameUi } from '../games/types';
@@ -13,6 +14,7 @@
   import { tLocale } from '../lib/i18n';
   import { preferences } from '../lib/preferences/preferences';
   import { router } from '../lib/router/router';
+  import { playSound } from '../lib/sound';
 
   interface Props {
     gameId: string;
@@ -35,7 +37,7 @@
   let ui = $state.raw<GameUi | null>(null);
   let failed = $state(false);
   let frame = $state.raw<MatchFrame | null>(null);
-  let dialog = $state<'menu' | 'resign' | 'leave' | null>(null);
+  let dialog = $state<'menu' | 'rules' | 'resign' | 'leave' | null>(null);
   let shownRevision = 0;
   let ending = false;
 
@@ -78,6 +80,7 @@
     if (!match || !frame || !outcome || ending) return;
     if (shownRevision < (frame.events.at(-1)?.revision ?? 0)) return;
     ending = true;
+    playSound('end', 0.5);
     const { names, shared } = match;
     const { view, seat } = frame;
     setTimeout(
@@ -214,6 +217,15 @@
 >
   <ul class="menu">
     <li>
+      <button
+        type="button"
+        data-testid="menu-rules"
+        onclick={() => (dialog = 'rules')}
+      >
+        {t('navRules')}
+      </button>
+    </li>
+    <li>
       <ToggleField
         id="menu-sound"
         label={t('tableSound')}
@@ -267,6 +279,8 @@
     </li>
   </ul>
 </Dialog>
+
+<RulesDialog {game} open={dialog === 'rules'} onclose={() => (dialog = null)} />
 
 <Dialog
   open={dialog === 'resign' || dialog === 'leave'}

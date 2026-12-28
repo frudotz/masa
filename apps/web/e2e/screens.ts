@@ -14,6 +14,13 @@ export const SCREENS = [
   { name: 'color-cards', path: './table/color-cards', ready: 'cards-hand' },
   { name: 'result', path: './result', ready: 'screen-result' },
   { name: 'settings', path: './settings', ready: 'screen-settings' },
+  { name: 'rules', path: './rules', ready: 'screen-rules' },
+  { name: 'rules-chess', path: './rules/chess', ready: 'screen-rules' },
+  {
+    name: 'rules-cards',
+    path: './rules/color-cards',
+    ready: 'screen-rules',
+  },
   { name: 'about', path: './about', ready: 'screen-about' },
   { name: 'error', path: './error/quota-exhausted', ready: 'screen-error' },
 ] as const;
