@@ -91,6 +91,19 @@ G1, P-02 ile aynı anda da yürüyebilir. G1 beklenen relay oranını verir; rel
     - 320-1920 px taşma yok, axe 0 ihlal, bütün akış klavyeyle tamamlanır
     - İlk sayfa JS 180 KiB gzip altında
   suggested_agent: Antigravity Gemini
+- id: P-10
+  title: Görsel kimlik ve oyun teması
+  depends_on: [P-05]
+  allowed_paths: [apps/web, packages/ui, packages/i18n]
+  inputs: [proje sahibinin 28 Aralık 2026 isteği, P-05 ekranları]
+  neden: Arayüz çalışıyor ama yapay zekâ üretimi bir yönetim paneli gibi duruyor; oyun masası hissi yok
+  acceptance:
+    - Önce birbirinden gerçekten farklı üç yön, katalog ve masa ekranı olarak; proje sahibi birini seçer, sonra bütün ekranlara uygulanır
+    - Kaçınılacaklar: her şeyi aynı yuvarlak kartlara koymak, rozet ve bilgi kutusu yığını, tek vurgu renkli koyu panel, mor degrade, geliştirici diliyle yazılmış metin
+    - Her oyunun kendi sahnesi, malzemesi ve parçaları var; katalogda oyunun kendisi görünür, simge ve etiket listesi değil
+    - Özgün çizimler kod veya SVG ile; ticari oyunlardan ad, tahta, kart tasarımı yok; dış istek yok; yazı tipi gömülüyse lisansı açık
+    - P-05 ölçütleri korunur (axe 0, klavye, 320-1920 px, azaltılmış hareket, 180 KiB)
+  suggested_agent: Antigravity Gemini; yön seçimi proje sahibinin
 - id: P-04
   title: Taşıma ve kurtarma
   depends_on: [P-02, P-03, G1]
