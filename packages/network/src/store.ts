@@ -7,6 +7,8 @@ export type PendingAction = {
   /** Also the action id: one revision holds one action, so a repeated one has one effect. */
   readonly revision: number;
   readonly payload: Json;
+  /** Opening of a sealed payload. Sent only to the fixed dealer. */
+  readonly opening?: Json;
 };
 /** What this seat knows about one entry beyond its signatures: facts, salt, engine entry. */
 export type Secret = {

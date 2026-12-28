@@ -280,3 +280,15 @@ it('uses the post-play totals at the limit and ignores departed seats', () => {
     score: null,
   });
 });
+
+it('rotates only the first turn, keeping seat zero as dealer', () => {
+  const players = names.slice(0, 3);
+  const deal = game.create({ players }, ids);
+  const next = game.create({ players, first: 2 }, ids);
+  expect(next).toEqual({ ...deal, table: { ...deal.table, turn: 2 } });
+  refused(next, draw, 0);
+  refused(next, remove, 2);
+  expect(game.validate(next, remove, { actor: players[0]! }).ok).toBe(true);
+  for (const first of [-1, 0.5, 3])
+    expect(() => game.create({ players, first }, ids)).toThrow();
+});

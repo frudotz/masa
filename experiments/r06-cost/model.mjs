@@ -101,3 +101,16 @@ const P03_CAP = { blocks: 12, leases: 40, entriesPerMinute: 30, createsPerMinute
     'one address: minutes until no new rooms today': Math.ceil(rooms * 0.95 / P03_CAP.createsPerMinute),
   })
 }
+
+// --- P-06: a whole relayed race of 4 (Kızma Birader), the longest classic game -------------------
+// MEASURED on local workerd, binary frames that the clients hand to their sockets: two matches, by
+// the author (3,751 frames, 470 rolls) and by the reviewer (4,064 frames, 503 rolls).
+{
+  const races = [{ frames: 3751, rolls: 470 }, { frames: 4064, rolls: 503 }]
+  const [relayLimit, leases] = fit('relay', LEASE_COST, SHARE)
+  console.log('P-06: relayed race of 4')
+  console.table(races.map(({ frames, rolls }) => {
+    const used = Math.ceil(frames / LEASE)
+    return { rolls, frames, framesPerRoll: +(frames / rolls).toFixed(2), leases: used, matchesPerRoom: Math.floor(P03_CAP.leases / used), matchesPerDay: Math.floor(leases * 0.7 / used), relayLimit }
+  }))
+}
