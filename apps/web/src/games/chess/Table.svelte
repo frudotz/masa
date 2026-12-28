@@ -396,7 +396,7 @@
   .promotions svg {
     width: 100%;
   }
-  @media (max-width: 760px) {
+  @media (orientation: portrait) {
     .person {
       display: flex;
       align-items: center;

@@ -45,6 +45,7 @@
   let moving = $state<string | null>(null);
   let lifted = $state(false);
   let sending = $state(false);
+  let picked: string | null = null;
   /** What the die shows, also after its turn. */
   let top = $state(1);
   /** Why the last roll moved nothing. */
@@ -101,15 +102,18 @@
         action.from,
         before.rolled!,
       )!;
-      const pawn =
-        pawns.find((item) => item.id === picked) ??
-        pawns.find(
-          (item) => item.seat === owner && item.progress === action.from,
-        )!;
+      // Pawns on one square are alike for the rules; the one that was pressed walks.
+      const alike = pawns.filter(
+        (item) => item.seat === owner && item.progress === action.from,
+      );
+      const pawn = alike.find((item) => item.id === picked) ?? alike[0]!;
+      picked = null;
       const hit = victims(before, owner, to);
       moving = pawn.id;
       await tick();
-      for (let at = action.from + 1; at <= to; at++) {
+      // With reduced motion the pawn goes straight to its square.
+      const first = $preferences.reducedMotion ? to : action.from + 1;
+      for (let at = first; at <= to; at++) {
         lifted = true;
         put(pawn.id, at);
         await pause(150);
@@ -131,7 +135,6 @@
     note(t('raceLeft', { player: names[gone]! }));
   }
 
-  let picked = $state<string | null>(null);
   // The first props start the playback; later ones arrive through the effect below.
   // svelte-ignore state_referenced_locally
   const play = new Playback<RaceView, RaceEvent>(view, events, {
@@ -325,7 +328,7 @@
   .log li + li {
     opacity: 0.82;
   }
-  @media (max-width: 760px) {
+  @media (orientation: portrait) {
     .table {
       grid-template-rows: minmax(60px, 84px) auto 1fr;
       grid-template-columns: 100%;
@@ -333,6 +336,8 @@
     .board {
       grid-row: 2;
       grid-column: 1;
+      justify-self: center;
+      width: min(100vw, 100dvh - 290px);
     }
     .side {
       display: grid;
@@ -340,6 +345,8 @@
       grid-template-columns: minmax(0, 1fr) 150px;
       grid-column: 1;
       align-self: center;
+      justify-self: center;
+      width: min(100%, 560px);
       gap: 0 8px;
       padding: 16px 18px 40px;
     }

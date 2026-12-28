@@ -26,7 +26,7 @@
     max-width: 100%;
     overflow: visible;
   }
-  @media (max-width: 760px) {
+  @media (orientation: portrait) {
     svg {
       width: 190px;
     }

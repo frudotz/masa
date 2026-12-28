@@ -316,7 +316,7 @@
     font-size: 18px;
     line-height: 1.35;
   }
-  @media (max-width: 760px) {
+  @media (orientation: portrait) {
     .person {
       flex-direction: row;
       align-items: center;

@@ -16,15 +16,24 @@
     params?: Readonly<Record<string, string | number>>,
   ): string => tLocale($preferences.locale, key, params);
 
-  /* Where somebody put each game down, on a table of 1280 by 690. */
+  /* Where somebody put each game down, on a table of 1280 by 690; `up` on one of 800 by 960. */
   const places: Readonly<
-    Record<string, { x: number; y: number; w: number; r: number }>
+    Record<
+      string,
+      {
+        x: number;
+        y: number;
+        w: number;
+        r: number;
+        up: readonly [x: number, y: number, w: number];
+      }
+    >
   > = {
-    'race-board': { x: 40, y: 18, w: 522, r: -3 },
-    fleet: { x: 596, y: 20, w: 384, r: 2.5 },
-    chess: { x: 1020, y: 14, w: 224, r: -2 },
-    'color-cards': { x: 598, y: 346, w: 372, r: 0 },
-    checkers: { x: 1000, y: 344, w: 254, r: 4 },
+    'race-board': { x: 40, y: 18, w: 522, r: -3, up: [28, 20, 496] },
+    fleet: { x: 596, y: 20, w: 384, r: 2.5, up: [30, 650, 410] },
+    chess: { x: 1020, y: 14, w: 224, r: -2, up: [558, 24, 214] },
+    'color-cards': { x: 598, y: 346, w: 372, r: 0, up: [460, 634, 330] },
+    checkers: { x: 1000, y: 344, w: 254, r: 4, up: [552, 330, 226] },
   };
 
   let code = $state('');
@@ -92,12 +101,15 @@
 
   <ul class="table" aria-label={t('homeGamesLabel')}>
     {#each GAME_CATALOG as game (game.gameId)}
-      {const { x, y, w, r } = $derived(places[game.gameId]!)}
+      {const { x, y, w, r, up } = $derived(places[game.gameId]!)}
       <li
         class="game {game.gameId}"
         style:--x={x}
         style:--y={y}
         style:--w={w}
+        style:--up-x={up[0]}
+        style:--up-y={up[1]}
+        style:--up-w={up[2]}
         style:--r="{r}deg"
       >
         <button
@@ -273,7 +285,20 @@
     cursor: pointer;
   }
 
-  @media (max-width: 760px) {
+  /* Upright tablets: the same things, laid out higher than wide. */
+  @media (orientation: portrait) and (min-width: 761px) {
+    .table {
+      --u: min(100vw / 800, (100dvh - 130px) / 960);
+      width: calc(800 * var(--u));
+      height: calc(960 * var(--u));
+    }
+    .game {
+      top: calc(var(--up-y) * var(--u));
+      left: calc(var(--up-x) * var(--u));
+      width: calc(var(--up-w) * var(--u));
+    }
+  }
+  @media (max-width: 760px), (max-height: 480px) {
     header {
       padding: 14px 18px 0;
       gap: 8px 16px;

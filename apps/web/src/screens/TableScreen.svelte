@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { MessageKey } from '@masa/i18n';
   import { Button, Dialog, Notice, ToggleField } from '@masa/ui/components';
   import { GAME_CATALOG, getGameById } from '../catalog/games';
@@ -40,7 +41,7 @@
 
   // Someone opened the address of a table directly: start against bots.
   $effect(() => {
-    if ($session?.gameId !== gameId) void startBotMatch(gameId);
+    if ($session?.gameId !== gameId) untrack(() => void startBotMatch(gameId));
   });
 
   async function load(): Promise<void> {
@@ -56,10 +57,13 @@
   $effect(() => {
     if (!match) return;
     ending = false;
-    return match.feed.subscribe((next) => {
-      frame = next;
-      finishWhenShown();
-    });
+    const { feed } = match;
+    return untrack(() =>
+      feed.subscribe((next) => {
+        frame = next;
+        finishWhenShown();
+      }),
+    );
   });
 
   function onshown(revision: number): void {

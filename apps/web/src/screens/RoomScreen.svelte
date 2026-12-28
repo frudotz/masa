@@ -458,7 +458,7 @@
     font-weight: 500;
   }
 
-  @media (max-width: 1000px) and (min-width: 761px) {
+  @media (max-width: 1000px) and (orientation: landscape) {
     .room {
       grid-template-columns: minmax(0, 1fr) 312px;
       gap: 0 20px;
@@ -468,7 +468,12 @@
       font-size: 52px;
     }
   }
-  @media (max-width: 760px) {
+  @media (max-height: 480px) and (orientation: landscape) {
+    .scene {
+      align-self: start;
+    }
+  }
+  @media (max-width: 760px), (orientation: portrait) {
     .room {
       display: flex;
       flex-direction: column;
@@ -485,12 +490,13 @@
       font-size: 24px;
     }
     .scene {
-      width: calc(100% + 72px);
+      width: min(100% + 72px, 62dvh);
       margin: 2px -36px 0;
     }
     .side {
       flex: 1;
-      align-self: stretch;
+      align-self: center;
+      width: min(100%, 560px);
       gap: 14px;
     }
     .caption {

@@ -157,7 +157,7 @@
     gap: 10px 12px;
     margin-top: 26px;
   }
-  @media (max-width: 1000px) and (min-width: 761px) {
+  @media (max-width: 1000px) and (orientation: landscape) {
     .end {
       gap: 0 32px;
       padding: 24px;
@@ -166,7 +166,7 @@
       font-size: 44px;
     }
   }
-  @media (max-width: 760px) {
+  @media (orientation: portrait) {
     .end {
       grid-template-columns: 100%;
       align-content: space-between;
@@ -189,11 +189,14 @@
     }
     .board {
       order: 3;
-      width: min(272px, 78vw);
+      width: min(78vw, 34dvh);
+      min-width: 210px;
       justify-self: center;
     }
     .standings {
       order: 4;
+      justify-self: center;
+      width: min(100%, 520px);
       margin: 0;
     }
     .tally {
@@ -204,6 +207,8 @@
     }
     .next {
       order: 6;
+      justify-self: center;
+      width: min(100%, 520px);
       margin: 0;
     }
     .next :global(.big) {

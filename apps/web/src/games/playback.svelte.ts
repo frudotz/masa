@@ -1,13 +1,9 @@
 import { untrack } from 'svelte';
-import { get } from 'svelte/store';
-import { preferences } from '../lib/preferences/preferences';
 import type { TableEvent } from './types';
 
-/** Waits so that people can follow a move; almost nothing when motion is reduced. */
+/** Waits so that people can follow a move. Reduced motion stops movement, not the time to look. */
 export const pause = (ms: number): Promise<void> =>
-  new Promise((done) =>
-    setTimeout(done, get(preferences).reducedMotion ? Math.min(ms, 20) : ms),
-  );
+  new Promise((done) => setTimeout(done, ms));
 
 interface Script<View, Event> {
   /** The game's own `reduceView`. */

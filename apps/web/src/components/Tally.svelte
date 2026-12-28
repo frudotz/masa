@@ -28,10 +28,10 @@
     let path = '';
     shown.forEach(({ wins }, i) => {
       const y = 60 + i * 34;
-      if (wins === 0) path += penLine(random, 142, y + 3, 156, y + 2, 1);
+      if (wins === 0) path += penLine(random, 164, y + 3, 178, y + 2, 1);
       // Bundles of five, the fifth across. More than ten are written as a number.
-      for (let n = 0; n < Math.min(wins, 10); n++) {
-        const x = 144 + Math.floor(n / 5) * 78 + (n % 5) * 14;
+      for (let n = 0; n < (wins > 10 ? 0 : wins); n++) {
+        const x = 166 + Math.floor(n / 5) * 78 + (n % 5) * 14;
         path +=
           n % 5 === 4
             ? penLine(random, x - 62, y + 12, x - 2, y - 8, 1.6)
@@ -39,8 +39,8 @@
       }
     });
     path +=
-      penLine(random, 126, 44, 124, height - 12, 1.5) +
-      penLine(random, 16, 43, 250, 42, 1.5);
+      penLine(random, 150, 44, 148, height - 12, 1.5) +
+      penLine(random, 16, 43, 284, 42, 1.5);
     return penStroke(path, pen.blue, 3);
   });
   const spoken = $derived(
@@ -61,7 +61,7 @@
   <text x="22" y="33">{tLocale($preferences.locale, 'endTonight')}</text>
   {#each shown as { name, wins }, i (name)}
     <text x="22" y={70 + i * 34}>{shortName(name, 10)}</text>
-    {#if wins > 10}<text x="292" y={70 + i * 34}>{wins}</text>{/if}
+    {#if wins > 10}<text x="164" y={70 + i * 34}>{wins}</text>{/if}
   {/each}
   <!-- eslint-disable-next-line svelte/no-at-html-tags -- pen strokes made of numbers -->
   {@html strokes}

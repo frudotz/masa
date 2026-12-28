@@ -22,7 +22,7 @@
   }: Props = $props();
 </script>
 
-<!-- Two players, a square board: far player, whose turn, near player. On phones around the board. -->
+<!-- Two players, a square board: far player, whose turn, near player. On upright screens around the board. -->
 <div class="duel" bind:this={root}>
   {@render ground?.()}
   <div class="far">{@render far()}</div>
@@ -67,7 +67,7 @@
     grid-row: 3;
     padding-bottom: 28px;
   }
-  @media (max-width: 760px) {
+  @media (orientation: portrait) {
     .duel {
       grid-template-rows:
         60px minmax(50px, 0.5fr) auto minmax(50px, 0.5fr)
@@ -90,6 +90,8 @@
     }
     .board {
       grid-row: 3;
+      justify-self: center;
+      width: min(100vw, 100dvh - 310px);
     }
     .near {
       grid-row: 4;

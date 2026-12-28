@@ -1,6 +1,5 @@
 import { get, writable } from 'svelte/store';
 import type { ConnectionSeat } from '../lib/connection/types';
-import { preferences } from '../lib/preferences/preferences';
 import type { MatchFeed } from './feed';
 import { startLocal } from './local';
 import type { Outcome } from './types';
@@ -50,7 +49,7 @@ export async function openSession(
           0,
           seats.findIndex(({ isLocal }) => isLocal),
         ),
-    pace: get(preferences).reducedMotion ? 30 : 650,
+    pace: 650,
   });
   closeSession();
   current.set({ gameId, names, shared: shared !== null, feed });
