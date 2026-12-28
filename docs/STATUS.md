@@ -14,7 +14,7 @@ Phase 1, wave 2; started 2026-12-28 under the binding zero-cost constraint (mast
 | G-04 Amiral Battı | classic grid, 93 tests, two independent reviews of secrecy and verdict; merged |
 | G-05 colour cards | classic rules and bot done, 26 tests; read in full by the orchestrator; merged |
 | P-05 UI shell and design system | merged; the connection behind it is still a fake adapter. CI browser jobs now use the pinned Playwright image |
-| P-10 visual identity | second round running: a theme for the general pages and a design per game that follows its classic board; the first three directions are reference only |
+| P-10 visual identity | second round ready on branch `feat/P-10-design-2`: one table theme for the pages, each game drawn from its own object; waiting for the owner to approve what they see |
 | R-07 WebSocket Relay and budget guard | merged; 12/12 tests re-run by the orchestrator, constants corrected in ADR-0007 |
 | R-08 manual connection | merged; ADR-0008 amended after a re-run found that a stock Firefox guest gives up in 5 to 11 s. Default browser settings failed between two contexts on this Mac, so real phones are the release gate |
 | G1 real network test | link approved by the owner; needs the owner's devices |
