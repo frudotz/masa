@@ -7,7 +7,6 @@ import {
 
 const DEFAULTS: UserPreferences = {
   locale: 'tr',
-  theme: 'dark',
   reducedMotion: false,
   soundEnabled: true,
   allowRelayFallback: true,
@@ -23,7 +22,6 @@ describe('preferences storage with IndexedDB and fallback', () => {
     const updated: UserPreferences = {
       ...DEFAULTS,
       locale: 'en',
-      theme: 'light',
       reducedMotion: true,
       nickname: 'Ada',
     };
@@ -43,9 +41,9 @@ describe('preferences storage with IndexedDB and fallback', () => {
     } as unknown as IDBFactory;
 
     const storage = createPreferencesStorage(brokenFactory);
-    const backend = await storage.write({ ...DEFAULTS, theme: 'light' });
+    const backend = await storage.write({ ...DEFAULTS, locale: 'en' });
     expect(backend).toBe('memory-fallback');
-    expect((await storage.read())?.theme).toBe('light');
+    expect((await storage.read())?.locale).toBe('en');
   });
 
   test('reads and writes via a working IDBFactory implementation', async () => {
@@ -120,7 +118,7 @@ describe('preferences storage with IndexedDB and fallback', () => {
 
     // A request that succeeded inside an aborted transaction was not saved.
     abortNext = true;
-    expect(await storage.write({ ...DEFAULTS, theme: 'light' })).toBe(
+    expect(await storage.write({ ...DEFAULTS, locale: 'en' })).toBe(
       'memory-fallback',
     );
   });
@@ -128,7 +126,7 @@ describe('preferences storage with IndexedDB and fallback', () => {
   test('sanitizePreferences rejects invalid values and keeps safe defaults', () => {
     expect(
       sanitizePreferences(
-        { locale: 'de', theme: 'neon', reducedMotion: 'yes', nickname: '   ' },
+        { locale: 'de', reducedMotion: 'yes', nickname: '   ' },
         DEFAULTS,
       ),
     ).toEqual(DEFAULTS);

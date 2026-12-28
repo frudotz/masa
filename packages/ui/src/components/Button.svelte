@@ -3,53 +3,36 @@
   import type { DomMouseEvent } from '../focus-trap';
 
   interface Props {
-    variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
-    size?: 'sm' | 'md';
-    type?: 'button' | 'submit' | 'reset';
+    /** `main` is the one thing to press now: at most one on a screen. `quiet` is a text link. */
+    variant?: 'main' | 'plain' | 'quiet';
+    type?: 'button' | 'submit';
     href?: string | undefined;
     disabled?: boolean;
-    fullWidth?: boolean;
-    ariaLabel?: string | undefined;
+    big?: boolean;
     ariaPressed?: boolean | undefined;
     testId?: string | undefined;
-    target?: string | undefined;
-    rel?: string | undefined;
     onclick?: ((event: DomMouseEvent) => void) | undefined;
     children: Snippet;
   }
 
   let {
-    variant = 'secondary',
-    size = 'md',
+    variant = 'plain',
     type = 'button',
     href = undefined,
     disabled = false,
-    fullWidth = false,
-    ariaLabel = undefined,
+    big = false,
     ariaPressed = undefined,
     testId = undefined,
-    target = undefined,
-    rel = undefined,
     onclick = undefined,
     children,
   }: Props = $props();
-
-  const classes = $derived([
-    'ui-btn',
-    `ui-btn-${variant}`,
-    `ui-btn-${size}`,
-    fullWidth ? 'ui-btn-full' : '',
-  ]);
 </script>
 
-{#if href !== undefined && !disabled}
+{#if href !== undefined}
   <a
     {href}
-    class={classes}
-    aria-label={ariaLabel}
+    class={['ui-button', variant, { big }]}
     data-testid={testId}
-    {target}
-    {rel}
     {onclick}
   >
     {@render children()}
@@ -57,9 +40,8 @@
 {:else}
   <button
     {type}
-    class={classes}
     {disabled}
-    aria-label={ariaLabel}
+    class={['ui-button', variant, { big }]}
     aria-pressed={ariaPressed}
     data-testid={testId}
     {onclick}
@@ -69,88 +51,64 @@
 {/if}
 
 <style>
-  .ui-btn {
+  .ui-button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.45rem;
-    min-height: 44px;
-    min-width: 44px;
-    padding: 0.5rem 0.95rem;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border-strong);
-    background-color: var(--bg-elevated);
-    color: var(--text-primary);
-    font-weight: 600;
-    font-size: 0.9375rem;
-    line-height: 1.2;
+    gap: 10px;
+    min-height: 48px;
+    padding: 0 20px;
+    border: 2px solid var(--ink);
+    border-radius: 8px;
+    background: var(--paper);
+    color: var(--ink);
+    font-weight: 700;
+    font-stretch: 92%;
+    font-size: 18px;
+    line-height: 1.15;
+    text-align: center;
     text-decoration: none;
     cursor: pointer;
-    max-width: 100%;
-    text-align: center;
-    transition:
-      border-color var(--motion-duration) var(--motion-ease),
-      transform var(--motion-duration) var(--motion-ease);
   }
-
-  .ui-btn-sm {
+  .ui-button:hover {
+    background: #dfeae6;
+  }
+  .ui-button:active {
+    transform: translateY(2px);
+  }
+  .main {
+    background: var(--red);
+    border-color: var(--red);
+    color: #fff;
+  }
+  .main:hover {
+    background: var(--red-dark);
+    border-color: var(--red-dark);
+  }
+  .ui-button:disabled {
+    background: none;
+    border: 2px dashed currentColor;
+    color: var(--text);
+    cursor: default;
+    transform: none;
+  }
+  .quiet,
+  .quiet:hover {
     min-height: 44px;
-    padding: 0.4rem 0.75rem;
-    font-size: 0.875rem;
+    min-width: 44px;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-weight: 600;
+    font-stretch: 100%;
+    font-size: 17px;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
   }
-
-  .ui-btn-full {
-    width: 100%;
-  }
-
-  .ui-btn:hover:not(:disabled) {
-    border-color: var(--text-secondary);
-  }
-
-  .ui-btn:active:not(:disabled) {
-    transform: translateY(1px);
-  }
-
-  .ui-btn:disabled {
-    opacity: 0.52;
-    cursor: not-allowed;
-  }
-
-  .ui-btn-primary {
-    background-color: var(--accent-primary);
-    border-color: var(--accent-primary);
-    color: var(--accent-primary-ink);
-  }
-
-  .ui-btn-primary:hover:not(:disabled) {
-    background-color: var(--accent-primary-hover);
-    border-color: var(--accent-primary-hover);
-  }
-
-  .ui-btn-secondary {
-    background-color: var(--bg-elevated);
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
-
-  .ui-btn-ghost {
-    background-color: transparent;
-    border-color: var(--border-subtle);
-    color: var(--text-primary);
-  }
-
-  .ui-btn-ghost:hover:not(:disabled) {
-    background-color: var(--bg-elevated);
-  }
-
-  .ui-btn-danger {
-    background-color: var(--danger);
-    border-color: var(--danger);
-    color: var(--danger-ink);
-  }
-
-  .ui-btn-danger:hover:not(:disabled) {
-    background-color: var(--danger-hover);
-    border-color: var(--danger-hover);
+  .big {
+    min-height: 60px;
+    font-size: 23px;
   }
 </style>

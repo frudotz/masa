@@ -1,0 +1,13 @@
+{
+  "name": "p10-identity-v2",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": { "node": "24.x" },
+  "scripts": {
+    "motor": "node tools/motor.mjs",
+    "shots": "node tools/shots.mjs",
+    "play": "node tools/oyna.mjs"
+  },
+  "devDependencies": { "playwright-core": "1.66.1" }
+}

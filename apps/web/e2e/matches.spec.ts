@@ -1,0 +1,46 @@
+import { expect, test, type Page } from '@playwright/test';
+import { playBoard, playRace } from './matches';
+
+const GAMES: readonly {
+  readonly id: string;
+  readonly bots: number;
+  readonly play: (page: Page) => Promise<number>;
+}[] = [
+  { id: 'race-board', bots: 1, play: playRace },
+  { id: 'race-board', bots: 3, play: playRace },
+  { id: 'checkers', bots: 1, play: playBoard },
+  { id: 'chess', bots: 1, play: playBoard },
+];
+
+test.describe('Complete matches against bots through the interface', () => {
+  test.skip(
+    ({ browserName }) => browserName !== 'chromium',
+    'One engine is enough for whole matches; flows.spec.ts covers all three.',
+  );
+  test.setTimeout(90_000);
+
+  for (const { id, bots, play } of GAMES) {
+    test(`${id} with ${bots} bot(s) runs to its end`, async ({ page }) => {
+      const problems: string[] = [];
+      page.on('pageerror', (error) => problems.push(error.message));
+
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.clock.install();
+      await page.goto('./');
+      await page.getByTestId(`home-game-${id}`).click();
+      for (let seats = 2; seats <= bots; seats++)
+        await page.getByTestId('room-add-bot').click();
+      await page.getByTestId('room-start').click();
+
+      const presses = await play(page);
+      expect(presses).toBeGreaterThan(3);
+      await expect(page.getByTestId('result-reason')).not.toBeEmpty();
+      await expect(page.getByTestId('tally')).toBeVisible();
+      expect(problems).toEqual([]);
+
+      await page.getByTestId('result-again').click();
+      await expect(page.getByTestId('screen-table')).toBeVisible();
+      await expect(page.getByTestId('turn')).toBeVisible();
+    });
+  }
+});

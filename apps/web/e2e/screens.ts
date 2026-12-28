@@ -1,0 +1,17 @@
+/** Every address of the site with the element that shows it is ready. */
+export const SCREENS = [
+  { name: 'home', path: './', ready: 'screen-home' },
+  { name: 'room', path: './room/M4SA7K2P', ready: 'room-start' },
+  {
+    name: 'door',
+    path: './j#M4SA7K2P.inviteSecretToken;g=color-cards',
+    ready: 'door-form',
+  },
+  { name: 'race-board', path: './table/race-board', ready: 'race-die' },
+  { name: 'checkers', path: './table/checkers', ready: 'checkers-board' },
+  { name: 'chess', path: './table/chess', ready: 'chess-board' },
+  { name: 'result', path: './result', ready: 'screen-result' },
+  { name: 'settings', path: './settings', ready: 'screen-settings' },
+  { name: 'about', path: './about', ready: 'screen-about' },
+  { name: 'error', path: './error/quota-exhausted', ready: 'screen-error' },
+] as const;

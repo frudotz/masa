@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Satranç · masa</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="css/masa.css">
+<style>
+  /* Club table: a quiet mid green, dark enough for the mat, light enough for the taken black pieces. */
+  body { --en: min(100dvh - 40px, 100vw - 330px); --yazi: #eef0e6; --odak: #eef0e6; --odak-dis: #111; background: #51665c; }
+  .satranc { filter: drop-shadow(0 6px 5px rgb(0 0 0 / .4)); }
+  .kenar { font: 700 21px Asap, sans-serif; } @media (max-width: 760px) { .kenar { font-size: 24px; } }
+  .tas { transition: transform .22s ease-in-out; }
+  .tas.alindi { opacity: 0; transition: opacity .15s .12s; }
+  .kisi h2 { font-size: 26px; }
+  
+  .ele { display: flex; min-height: 34px; margin: 4px 0 0 -6px; }
+  .ele svg { width: 34px; height: 34px; margin-right: -13px; }
+  .orta { margin: auto 0; }
+  .hamleler { display: grid; grid-template-columns: 30px 72px 72px; row-gap: 4px; margin-top: 18px; font-size: 18px; }
+  .hamleler span { color: #dde4df; } .hamleler b { font-weight: 600; } .hamleler b.sonh { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 5px; text-decoration-color: #e2b93b; }
+  @media (max-width: 760px) {
+    .oyun { grid-template-rows: 60px minmax(50px, .5fr) auto minmax(50px, .5fr) minmax(190px, 1.4fr); }
+    .tahta { grid-row: 3; } .yan { display: contents; }
+    .kisi { grid-column: 1; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; margin: 0 !important; }
+    .kisi.ust { grid-row: 2; } .kisi.alt { grid-row: 4; } .kisi h2 { font-size: 22px; } .ele { margin: 0 8px 0 0; }
+    .orta { grid-row: 5; margin: 0; padding: 10px 16px; }
+    .hamleler { margin-top: 12px; }
+  }
+</style>
+</head>
+<body>
+<main class="oyun">
+  <h1 class="gizli">Satranç</h1>
+  <div class="yan">
+    <section class="kisi ust"><h2>Nazlı</h2><div class="ele" id="e1"></div></section>
+    <div class="orta"><p class="sira" id="sira"></p><p class="not" id="not"></p><div class="hamleler" id="hamleler"></div></div>
+    <section class="kisi alt"><h2>Umut</h2><div class="ele" id="e0"></div></section>
+  </div>
+  <div class="tahta" id="tahta"></div>
+</main>
+<script src="js/ortak.js"></script><script src="js/motor.js"></script><script src="js/satranc-tas.js"></script><script src="js/satranc.js"></script>
+<script>
+M.menu('Satranç');
+const $ = M.$, R = M.satrancKural, S = M.satranc;
+const sq = (q) => 'abcdefgh'[q % 8] + ((q >> 3) + 1);
+const from = (s) => s.charCodeAt(0) - 97 + 8 * (s[1] - 1);
+const harf = { k: 'Ş', q: 'V', r: 'K', b: 'F', n: 'A', p: '' }, ad = { k: 'şah', q: 'vezir', r: 'kale', b: 'fil', n: 'at', p: 'piyon' };
+let pos = R.startPosition, last = [], list = [], busy = false, picked = -1;
+const taken = [[], []];
+const note = (p, m) => {
+  const piece = p.board[m.from].toLowerCase(); const hit = p.board[m.to] !== '.' || (piece === 'p' && m.from % 8 !== m.to % 8);
+  const next = R.play(p, m); const check = R.inCheck(next) ? (R.legalMoves(next).length ? '+' : '#') : '';
+  if (piece === 'k' && Math.abs(m.from - m.to) === 2) return (m.to > m.from ? 'O-O' : 'O-O-O') + check;
+  const twin = piece !== 'p' && R.legalMoves(p).find((x) => x.to === m.to && x.from !== m.from && p.board[x.from] === p.board[m.from]);
+  const which = piece === 'p' ? (hit ? sq(m.from)[0] : '') : twin ? (twin.from % 8 === m.from % 8 ? sq(m.from)[1] : sq(m.from)[0]) : '';
+  return harf[piece] + which + (hit ? 'x' : '') + sq(m.to) + (m.promotion ? '=V' : '') + check;
+};
+const apply = (m) => {
+  const piece = pos.board[m.from]; let hit = pos.board[m.to];
+  if (piece.toLowerCase() === 'p' && m.from % 8 !== m.to % 8 && hit === '.') hit = pos.turn ? 'P' : 'p';
+  if (hit !== '.') taken[pos.turn].push(hit);
+  list.push(note(pos, m)); pos = R.play(pos, m); last = [m.from, m.to];
+};
+for (const mv of 'e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 c2c3 g8f6 d2d3 d7d6 e1g1 e8g8 f1e1 a7a6 c4b3 c5a7 h2h3 h7h6 b1d2 c8e6 d2f1 f8e8 f1g3 d6d5 e4d5 f6d5'.split(' '))
+  apply(R.legalMoves(pos).find((m) => m.from === from(mv) && m.to === from(mv.slice(2))));
+const worth = { p: 100, n: 310, b: 325, r: 500, q: 900, k: 0 };
+const value = (b) => [...b].reduce((s, p, i) => p === '.' ? s : s + (p === p.toUpperCase() ? 1 : -1) * (worth[p.toLowerCase()] + 6 * (3.5 - Math.abs(3.5 - (i % 8))) + 6 * (3.5 - Math.abs(3.5 - (i >> 3)))), 0);
+const search = (p, d, a, b) => { const mv = R.legalMoves(p); if (!mv.length) return R.inCheck(p) ? (p.turn ? 1e5 : -1e5) : 0; if (!d) return value(p.board); let v = p.turn ? 1e9 : -1e9; for (const m of mv.sort((x, y) => (p.board[y.to] !== '.') - (p.board[x.to] !== '.'))) { const s = search(R.play(p, m), d - 1, a, b); if (p.turn) { v = Math.min(v, s); b = Math.min(b, v); } else { v = Math.max(v, s); a = Math.max(a, v); } if (a >= b) break; } return v; };
+function draw() {
+  $('#tahta').innerHTML = S.svg('s', { board: pos.board, last, dar: innerWidth < 760 }, 'role="group" aria-label="Satranç tahtası"');
+  for (const s of [0, 1]) $('#e' + s).innerHTML = taken[s].sort((a, b) => worth[a.toLowerCase()] - worth[b.toLowerCase()]).map((p) => `<svg viewBox="0 0 100 100" role="img" aria-label="alınan ${ad[p.toLowerCase()]}"><use href="#s${s ? 'w' : 'b'}${p.toLowerCase()}"/></svg>`).join('');
+  let rows = ''; const start = Math.max(0, Math.floor((list.length - 1) / 2) - 3);
+  for (let i = start; i * 2 < list.length; i++) rows += `<span>${i + 1}.</span><b class="${i * 2 === list.length - 1 ? 'sonh' : ''}">${list[i * 2]}</b><b class="${i * 2 + 1 === list.length - 1 ? 'sonh' : ''}">${list[i * 2 + 1] ?? ''}</b>`;
+  $('#hamleler').innerHTML = rows;
+  const moves = R.legalMoves(pos);
+  if (!moves.length) { $('#sira').textContent = R.inCheck(pos) ? 'Mat' : 'Pat'; return; }
+  $('#sira').textContent = pos.turn ? `Sıra ${M.ek('Nazlı', 'de')}` : 'Sıra sende';
+  $('#not').textContent = R.inCheck(pos) ? 'Şah!' : '';
+  if (R.inCheck(pos)) { const k = pos.board.indexOf(pos.turn ? 'k' : 'K'); const [x, y] = S.xy(k); $('.hedefler').innerHTML = `<rect x="${x + 5}" y="${y + 5}" width="90" height="90" fill="none" stroke="#b5281c" stroke-width="10"/>`; }
+  M.say(`${$('#sira').textContent}. Son hamle ${list.at(-1)}`);
+  if (pos.turn) return;
+  for (const q of new Set(moves.map((m) => m.from))) {
+    const g = $(`.tas[data-q="${q}"]`); g.setAttribute('role', 'button'); g.setAttribute('tabindex', '0'); g.setAttribute('aria-label', `${ad[pos.board[q].toLowerCase()]} ${sq(q)}`);
+    g.insertAdjacentHTML('beforeend', '<rect width="100" height="100" fill="transparent"/><rect class="odak" x="5" y="5" width="90" height="90"/><rect class="odak" x="5" y="5" width="90" height="90"/>');
+    g.onclick = () => pick(q, moves);
+  }
+}
+function pick(q, moves) {
+  if (busy) return; M.$$('.varis,.secim').forEach((x) => x.remove());
+  if (picked === q) { picked = -1; return; } picked = q;
+  const [px, py] = S.xy(q); $('.son').insertAdjacentHTML('beforeend', `<g class="secim"><rect x="${px}" y="${py}" width="100" height="100" fill="#e2b93b"/><rect x="${px + 3}" y="${py + 3}" width="94" height="94" fill="none" stroke="#1d2a2f" stroke-width="6"/></g>`);
+  for (const m of moves.filter((x) => x.from === q && (!x.promotion || x.promotion === 'q'))) {
+    const [x, y] = S.xy(m.to); const hit = pos.board[m.to] !== '.';
+    $('.satranc').insertAdjacentHTML('beforeend', `<g class="varis" role="button" tabindex="0" aria-label="${sq(m.to)}${hit ? ' al' : ''}" transform="translate(${x} ${y})"><rect width="100" height="100" fill="transparent"/>${hit ? '<path d="M4 30V4H30M70 4H96V30M96 70V96H70M30 96H4V70" fill="none" stroke="#1d2a2f" stroke-width="8"/>' : '<circle cx="50" cy="50" r="14" fill="#1d2a2f" opacity=".72"/>'}<rect class="odak" x="5" y="5" width="90" height="90"/><rect class="odak" x="5" y="5" width="90" height="90"/></g>`);
+    $('.satranc').lastElementChild.onclick = () => play(m);
+  }
+}
+async function play(m) {
+  busy = true; picked = -1; M.$$('.varis,.secim').forEach((x) => x.remove());
+  const g = $(`.tas[data-q="${m.from}"]`); g.parentNode.append(g); const [x, y] = S.xy(m.to); $(`.tas[data-q="${m.to}"]`)?.classList.add('alindi'); g.setAttribute('transform', `translate(${x} ${y})`);
+  await M.wait(260); apply(m); draw();
+  if (pos.turn && R.legalMoves(pos).length) { await M.wait(600); const r = R.legalMoves(pos).map((c) => [search(R.play(pos, c), 1, -1e9, 1e9), c]).sort((a, b) => a[0] - b[0]); play(r[0][1]); } else busy = false;
+}
+draw();
+matchMedia('(max-width: 760px)').addEventListener('change', () => busy || draw());
+</script>
+</body>
+</html>

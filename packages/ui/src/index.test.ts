@@ -1,25 +1,7 @@
 import { describe, expect, test, vi } from 'vitest';
-import {
-  THEMES,
-  STATUS_TONE_MAP,
-  createToastController,
-  focusOutlineOffset,
-  getNextFocusTarget,
-  isTheme,
-} from './index';
+import { createToastController, getNextFocusTarget } from './index';
 
 describe('@masa/ui', () => {
-  test('focus outline offset is positive and theme guards work', () => {
-    expect(focusOutlineOffset).toMatch(/^\d+(?:\.\d+)?rem$/);
-    expect(Number.parseFloat(focusOutlineOffset)).toBeGreaterThan(0);
-    expect(THEMES).toEqual(['dark', 'light']);
-    expect(isTheme('dark')).toBe(true);
-    expect(isTheme('light')).toBe(true);
-    expect(isTheme('neon')).toBe(false);
-    expect(STATUS_TONE_MAP['quota-exhausted']).toBe('danger');
-    expect(STATUS_TONE_MAP.direct).toBe('ok');
-  });
-
   test('toast controller caps visible items, notifies subscribers, and auto-dismisses', () => {
     vi.useFakeTimers();
     try {

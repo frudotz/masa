@@ -621,6 +621,9 @@ describe('hostile input', () => {
   });
 
   test('the address rate limit answers with a typed error', async () => {
+    // Miniflare counts per minute of the wall clock. All calls have to be in the same one.
+    const left = 60_000 - (Date.now() % 60_000);
+    if (left < 10_000) await new Promise((next) => setTimeout(next, left + 50));
     const headers = { 'CF-Connecting-IP': '2001:db8:1:2:3::4' };
     const neighbour = { 'CF-Connecting-IP': '2001:db8:1:2:ffff::9' };
     const statuses = [];

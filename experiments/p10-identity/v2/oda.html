@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Oda 7KQ4 M2XB · masa</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="css/masa.css">
+<style>
+  /* One step back from the table: floor, chairs, who has come. */
+  body { background: var(--zemin); }
+  .oda { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) 372px; grid-template-rows: auto 1fr; gap: 0 36px; padding: 18px 40px 28px; }
+  .ust { grid-column: 1 / 3; display: flex; align-items: center; gap: 28px; }
+  .oda h1 { font-size: 32px; }
+  .sahne { align-self: center; justify-self: center; width: min(100%, (100dvh - 100px) * 1.125); }
+  .sahne > svg { width: 100%; height: auto; }
+  .kim { font: 800 27px Asap; font-stretch: 88%; fill: var(--murekkep); }
+  .cagir { align-self: center; display: flex; flex-direction: column; gap: 26px; }
+  .cagir > * { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .kod { font-weight: 800; font-stretch: 92%; font-size: 62px; line-height: 1; letter-spacing: .01em; width: 100%; }
+  .ne { font-size: 18px; font-weight: 600; width: 100%; margin-bottom: -8px; }
+  .kapi { border-top: 2px solid var(--murekkep); border-bottom: 2px solid var(--murekkep); padding: 16px 0; }
+  .kapi p { width: 100%; font-size: 22px; font-weight: 700; }
+  .baslat { width: 100%; min-height: 60px; font-size: 23px; }
+  @media (max-width: 760px) {
+    .oda { grid-template-columns: 100%; grid-template-rows: auto auto 1fr; padding: 10px 18px 18px; gap: 0; }
+    .ust { grid-column: 1; gap: 14px; } .oda h1 { font-size: 25px; margin-right: auto; white-space: nowrap; } .logo { font-size: 30px; }
+    .sahne { width: calc(100% + 96px); margin: 2px -48px 0; } .kim { font-size: 34px; }
+    .cagir { align-self: stretch; gap: 14px; } .kod { font-size: 54px; } .ne { display: none; } .baslat { margin-top: auto; }
+    .kapi { padding: 10px 0; } .kapi p { width: auto; margin-right: auto; }
+  }
+</style>
+</head>
+<body>
+<main class="oda">
+  <div class="ust"><a class="logo" href="index.html" aria-label="masa, ana sayfa">masa</a><h1>Kızma Birader</h1><a class="yalin" href="index.html" style="display:inline-flex;align-items:center">Değiştir</a></div>
+  <div class="sahne" id="sahne"></div>
+  <div class="cagir">
+    <div><p class="ne">Oda kodu</p><p class="kod" id="kod">7KQ4 M2XB</p><button class="dugme" id="kopya">Linki kopyala</button><button class="dugme" id="paylas">Paylaş</button></div>
+    <div class="kapi" id="kapi"><p>Nazlı kapıda.</p><button class="dugme" id="buyur">Buyur et</button><button class="yalin" id="alma">Alma</button></div>
+    <a class="dugme ana baslat" id="baslat" href="kizma-birader.html">3 kişiyle başla</a>
+  </div>
+</main>
+<p id="canli" class="gizli" aria-live="polite"></p>
+<script src="js/ortak.js"></script><script src="js/kizma.js"></script><script src="js/oda-masa.js"></script>
+<script>
+const seats = [{ ad: 'Umut', sen: true }, { ad: 'Işıl' }, { ad: 'Çağrı' }, null];
+const draw = () => {
+  const board = M.kizma.svg('o', { pawns: seats.map((s) => (s ? [-1, -1, -1, -1] : [])) }).replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
+  M.$('#sahne').innerHTML = M.odaMasa(seats, board);
+  M.$('#baslat').textContent = `${seats.filter(Boolean).length} kişiyle başla`;
+};
+draw();
+M.$('#buyur').onclick = () => { seats[3] = { ad: 'Nazlı' }; M.$('#kapi').remove(); draw(); M.say('Nazlı oturdu.'); M.$('#baslat').focus(); };
+M.$('#alma').onclick = () => { M.$('#kapi').remove(); M.say('Nazlı alınmadı.'); };
+M.$('#kopya').onclick = async (e) => { try { await navigator.clipboard.writeText(location.href); } catch { /* clipboard may be blocked from disk */ } e.target.textContent = 'Kopyalandı'; M.say('Link kopyalandı.'); setTimeout(() => (e.target.textContent = 'Linki kopyala'), 1800); };
+M.$('#paylas').onclick = () => navigator.share?.({ title: 'masa', url: location.href }).catch(() => {});
+if (!navigator.share) M.$('#paylas').hidden = true;
+</script>
+</body>
+</html>

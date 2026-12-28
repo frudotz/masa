@@ -24,7 +24,7 @@
   data-testid="toast-region"
 >
   {#each items as item (item.id)}
-    <div class={['ui-toast', `ui-toast-${item.tone}`]} data-testid="toast-item">
+    <div class="ui-toast" data-tone={item.tone} data-testid="toast-item">
       <span class="ui-toast-message">{item.message}</span>
       <button
         type="button"
@@ -54,78 +54,38 @@
 <style>
   .ui-toast-region {
     position: fixed;
-    right: var(--space-3);
-    bottom: var(--space-3);
-    left: var(--space-3);
-    z-index: var(--z-toast);
+    right: 16px;
+    bottom: 16px;
+    left: 16px;
+    z-index: 60;
     display: flex;
     flex-direction: column;
-    align-items: flex-end;
-    gap: var(--space-2);
+    align-items: center;
+    gap: 8px;
     pointer-events: none;
   }
-
   .ui-toast {
-    pointer-events: auto;
+    --focus: #fff;
+    --focus-halo: #111;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    width: min(24rem, 100%);
-    padding: 0.55rem 0.6rem 0.55rem 0.85rem;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--status-info-border);
-    background-color: var(--status-info-bg);
-    color: var(--status-info-text);
-    box-shadow: var(--shadow-card);
-  }
-
-  .ui-toast-ok {
-    border-color: var(--status-ok-border);
-    background-color: var(--status-ok-bg);
-    color: var(--status-ok-text);
-  }
-
-  .ui-toast-warn {
-    border-color: var(--status-warn-border);
-    background-color: var(--status-warn-bg);
-    color: var(--status-warn-text);
-  }
-
-  .ui-toast-danger {
-    border-color: var(--status-danger-border);
-    background-color: var(--status-danger-bg);
-    color: var(--status-danger-text);
-  }
-
-  .ui-toast-demo {
-    border-color: var(--status-demo-border);
-    background-color: var(--status-demo-bg);
-    color: var(--status-demo-text);
-  }
-
-  .ui-toast-message {
-    font-size: 0.875rem;
+    gap: 8px;
+    min-height: 48px;
+    padding: 2px 4px 2px 18px;
+    border-radius: 8px;
+    background: var(--ink);
+    color: #fff;
     font-weight: 600;
-    line-height: 1.35;
-    min-width: 0;
+    pointer-events: auto;
   }
-
   .ui-toast-dismiss {
-    flex-shrink: 0;
-    min-width: 44px;
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: inherit;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
     cursor: pointer;
-  }
-
-  .ui-toast-dismiss:hover {
-    border-color: currentColor;
   }
 </style>

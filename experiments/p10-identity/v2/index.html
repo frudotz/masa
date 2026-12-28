@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>masa · arkadaşlarla oyun</title>
+<meta name="description" content="Kızma Birader, Amiral Battı, dama, satranç ve renkli kartlar. Linki yolla, birlikte oynayın.">
+<link rel="icon" href="data:,"><link rel="stylesheet" href="css/masa.css">
+<style>
+  body { overflow-x: hidden; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 12px 32px; padding: 18px 40px 0; flex-wrap: wrap; }
+  header p { font-size: 20px; font-weight: 600; font-stretch: 94%; margin-right: auto; }
+  form { display: flex; gap: 8px; } form input { width: 176px; }
+  /* The games lie where someone put them down; --u scales the whole table. */
+  .masaustu { --u: min(100vw / 1280, (100dvh - 118px) / 690); position: relative; width: calc(1280 * var(--u)); height: calc(690 * var(--u)); margin: 0 auto; }
+  .oyunu { position: absolute; left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u)); width: calc(var(--w) * var(--u)); text-decoration: none; }
+  .oyunu .esya { display: block; rotate: var(--r); transition: rotate .2s, translate .2s; filter: drop-shadow(0 7px 6px rgb(18 50 43 / .34)); }
+  .oyunu:hover .esya, .oyunu:focus-visible .esya { rotate: 0deg; translate: 0 -6px; }
+  .oyunu svg { width: 100%; height: auto; overflow: visible; }
+  .ad { display: block; margin-top: calc(18 * var(--u)); text-align: center; }
+  .ad b { font-weight: 800; font-stretch: 88%; font-size: max(22px, calc(31 * var(--u))); line-height: 1.05; }
+  .ad i { font-style: normal; font-weight: 600; font-size: 17px; margin-left: 8px; white-space: nowrap; }
+  .oyunu:hover b { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 5px; }
+  .el { position: relative; height: calc(252 * var(--u)); }
+  .el .kart { position: absolute; width: 35%; left: 32.5%; top: 9%; transform-origin: 50% 190%; }
+  .kizma text { font: 800 62px Asap; } .kenar { font: 600 21px Asap; } .sayi { font-family: Asap; font-weight: 800; font-stretch: 88%; } .yazi { font: 28px 'Patrick Hand'; }
+  footer { margin-top: auto; display: flex; gap: 24px; padding: 0 40px 8px; font-size: 16px; align-items: center; } footer span { margin-right: auto; } footer a { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; }
+  @media (max-width: 760px) {
+    header { padding: 14px 18px 0; } header p { width: 100%; order: 3; font-size: 18px; }
+    header form { order: 2; margin-left: auto; } form input { width: 128px; padding: 0 10px; font-size: 18px; } form .dugme { padding: 0 14px; }
+    .masaustu { width: 100%; height: auto; padding: 18px 0 6px; display: flex; flex-direction: column; --u: 1px; }
+    .oyunu { position: relative; left: 0; top: 0; width: 100%; height: calc((100dvh - 194px) / 5); min-height: 122px; display: flex; align-items: center; }
+    .esya { flex: none; width: var(--pw); margin: 0 0 0 var(--pl); }
+    .ad { margin: 0; position: absolute; left: 166px; text-align: left; } .ad b { display: block; font-size: 29px; } .ad i { margin: 0; font-size: 18px; }
+    .el { height: 122px; }
+    footer { padding: 0 18px 8px; gap: 18px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1 class="logo">masa</h1>
+  <p>Oyunu seç, linki yolla, başlayın.</p>
+  <form action="oda.html"><label class="gizli" for="kod">Oda kodu</label><input type="text" id="kod" placeholder="Oda kodu" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9"><button class="dugme">Gir</button></form>
+</header>
+<main class="masaustu" id="oyunlar"></main>
+<footer><span>Masa, frudotz</span><button class="yalin" data-ac="ayar">Ayarlar</button><a href="https://github.com/frudotz/masa" id="kaynak">Kaynak kodu</a></footer>
+<dialog id="ayar" aria-labelledby="ayarb"><div class="menu"><h2 id="ayarb">Ayarlar</h2><ul>
+  <li><label for="ad">Adın <input type="text" id="ad" value="Umut" maxlength="16" style="width:170px"></label></li>
+  <li><label>Ses<input type="checkbox" role="switch" checked></label></li>
+  <li><label>Hareketleri azalt<input type="checkbox" role="switch"></label></li>
+  <li><button data-kapat>Tamam</button></li></ul></div></dialog>
+<script src="js/ortak.js"></script><script src="js/kizma.js"></script><script src="js/satranc-tas.js"></script><script src="js/satranc.js"></script><script src="js/ahsap.js"></script><script src="js/dama.js"></script><script src="js/defter.js"></script><script src="js/kart.js"></script>
+<script>
+const fan = ['k7', 'y+2', 's4', 'mdon', '*'].map((c, i) => M.kart.svg(c).replace('<svg', `<svg style="rotate:${(i - 2) * 11}deg"`)).join('');
+const games = [
+  ['Kızma Birader', '2–4 kişi', 40, 18, 522, -3, 148, -20, M.kizma.svg('k', { pawns: [[12, 41, -1, 27], [-1, 8, 40, 19], [36, -1, 5, -1], [-1, 24, 3, 42]] }, 'aria-hidden="true"')],
+  ['Amiral Battı', '2 kişi', 596, 20, 384, 2.5, 246, -112, M.defter.book()],
+  ['Satranç', '2 kişi', 1020, 14, 224, -2, 138, -14, M.satranc.svg('s', { board: 'R.BQR.K.PP...PP..BPP.NNP...........np...p.n.b..pbpp..pp.r..qr.k.', last: [45, 35] }, 'aria-hidden="true"')],
+  ['Renkli Kartlar', '2–6 kişi', 598, 346, 372, 0, 176, -30, `<span class="el" style="display:block">${fan}</span>`],
+  ['Dama', '2 kişi', 1000, 344, 254, 4, 142, -16, M.dama.svg('d', { board: '.........ww.....w.w.w.w.w....bww.b..b..w.bbb.bb..b..b.bb........' }, 'aria-hidden="true"')],
+];
+M.$('#oyunlar').innerHTML = games.map(([ad, kac, x, y, w, r, pw, pl, art]) => `<a class="oyunu" href="oda.html" style="--x:${x};--y:${y};--w:${w};--r:${r}deg;--pw:${pw}px;--pl:${pl}px"><span class="esya">${art}</span><span class="ad"><b>${ad}</b> <i>${kac}</i></span></a>`).join('');
+M.$('#kod').addEventListener('input', (e) => { const v = e.target.value.toLocaleUpperCase('en').replace(/[^A-Z0-9]/g, '').slice(0, 8); e.target.value = v.length > 4 ? `${v.slice(0, 4)} ${v.slice(4)}` : v; });
+</script>
+</body>
+</html>
