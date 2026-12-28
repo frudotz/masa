@@ -1,0 +1,398 @@
+{
+  "environment": {
+    "date": "2026-12-28T12:55:16.316Z",
+    "node": "v24.24.0",
+    "platform": "darwin",
+    "release": "27.2.0",
+    "arch": "arm64",
+    "browserMajors": {
+      "chromium": "158",
+      "firefox": "159",
+      "webkit": "27",
+      "chromiumPlain": "158",
+      "firefoxPlain": "159"
+    }
+  },
+  "modes": [
+    {
+      "mode": "direct",
+      "attempts": 30,
+      "passed": 30,
+      "joinMs": {
+        "n": 60,
+        "p50": 10.3,
+        "p95": 16.8
+      },
+      "firstActionRttMs": {
+        "n": 60,
+        "p50": 0.4,
+        "p95": 4.4
+      },
+      "offlineRttMs": {
+        "n": 30,
+        "p50": 0.3,
+        "p95": 1.1
+      },
+      "signalMs": {
+        "n": 30,
+        "p50": 98.1,
+        "p95": 122
+      },
+      "reloadMs": {
+        "n": 30,
+        "p50": 34.2,
+        "p95": 48.9
+      },
+      "transferMs": {
+        "n": 30,
+        "p50": 28,
+        "p95": 37.5
+      },
+      "singleWinners": 30,
+      "staleRejected": 30
+    },
+    {
+      "mode": "relay",
+      "attempts": 30,
+      "passed": 30,
+      "joinMs": {
+        "n": 60,
+        "p50": 133.4,
+        "p95": 148.2
+      },
+      "firstActionRttMs": {
+        "n": 60,
+        "p50": 0.5,
+        "p95": 2.9
+      },
+      "offlineRttMs": {
+        "n": 30,
+        "p50": 0.6,
+        "p95": 1
+      },
+      "signalMs": {
+        "n": 30,
+        "p50": 90,
+        "p95": 119.6
+      },
+      "reloadMs": {
+        "n": 30,
+        "p50": 164.8,
+        "p95": 188.9
+      },
+      "transferMs": {
+        "n": 30,
+        "p50": 148.3,
+        "p95": 167.7
+      },
+      "singleWinners": 30,
+      "staleRejected": 30,
+      "burstBytesPerAction": {
+        "n": 30,
+        "p50": 422.93333333333334,
+        "p95": 422.93333333333334
+      },
+      "burstActions": 900
+    }
+  ],
+  "minute": {
+    "bytes": 2798,
+    "actions": 6,
+    "ms": 60002.8
+  },
+  "counts": [
+    {
+      "browser": "chromium",
+      "players": 2,
+      "mode": "direct",
+      "lifecycle": {
+        "http": 4,
+        "upgrades": 2,
+        "wsIn": 5,
+        "wsOut": 9,
+        "rowsRead": 9,
+        "rowsWritten": 9,
+        "alarmSets": 4,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 2
+      }
+    },
+    {
+      "browser": "chromium",
+      "players": 2,
+      "mode": "relay",
+      "lifecycle": {
+        "http": 4,
+        "upgrades": 2,
+        "wsIn": 5,
+        "wsOut": 9,
+        "rowsRead": 9,
+        "rowsWritten": 9,
+        "alarmSets": 4,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 2
+      }
+    },
+    {
+      "browser": "chromium",
+      "players": 3,
+      "mode": "direct",
+      "lifecycle": {
+        "http": 6,
+        "upgrades": 3,
+        "wsIn": 10,
+        "wsOut": 19,
+        "rowsRead": 12,
+        "rowsWritten": 12,
+        "alarmSets": 4,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 3
+      }
+    },
+    {
+      "browser": "chromium",
+      "players": 3,
+      "mode": "relay",
+      "lifecycle": {
+        "http": 6,
+        "upgrades": 3,
+        "wsIn": 10,
+        "wsOut": 19,
+        "rowsRead": 12,
+        "rowsWritten": 12,
+        "alarmSets": 5,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 3
+      }
+    },
+    {
+      "browser": "chromium",
+      "players": 4,
+      "mode": "direct",
+      "lifecycle": {
+        "http": 8,
+        "upgrades": 4,
+        "wsIn": 15,
+        "wsOut": 31,
+        "rowsRead": 15,
+        "rowsWritten": 15,
+        "alarmSets": 5,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 4
+      }
+    },
+    {
+      "browser": "chromium",
+      "players": 4,
+      "mode": "relay",
+      "lifecycle": {
+        "http": 8,
+        "upgrades": 4,
+        "wsIn": 15,
+        "wsOut": 31,
+        "rowsRead": 15,
+        "rowsWritten": 15,
+        "alarmSets": 5,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 4
+      }
+    },
+    {
+      "browser": "firefox",
+      "players": 2,
+      "mode": "direct",
+      "lifecycle": {
+        "http": 4,
+        "upgrades": 2,
+        "wsIn": 11,
+        "wsOut": 15,
+        "rowsRead": 9,
+        "rowsWritten": 9,
+        "alarmSets": 4,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 2
+      }
+    },
+    {
+      "browser": "firefox",
+      "players": 2,
+      "mode": "relay",
+      "lifecycle": {
+        "http": 4,
+        "upgrades": 2,
+        "wsIn": 5,
+        "wsOut": 9,
+        "rowsRead": 9,
+        "rowsWritten": 9,
+        "alarmSets": 4,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 2
+      }
+    },
+    {
+      "browser": "firefox",
+      "players": 3,
+      "mode": "direct",
+      "lifecycle": {
+        "http": 6,
+        "upgrades": 3,
+        "wsIn": 22,
+        "wsOut": 31,
+        "rowsRead": 12,
+        "rowsWritten": 12,
+        "alarmSets": 4,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 3
+      }
+    },
+    {
+      "browser": "firefox",
+      "players": 3,
+      "mode": "relay",
+      "lifecycle": {
+        "http": 6,
+        "upgrades": 3,
+        "wsIn": 10,
+        "wsOut": 19,
+        "rowsRead": 12,
+        "rowsWritten": 12,
+        "alarmSets": 4,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 3
+      }
+    },
+    {
+      "browser": "firefox",
+      "players": 4,
+      "mode": "direct",
+      "lifecycle": {
+        "http": 8,
+        "upgrades": 4,
+        "wsIn": 33,
+        "wsOut": 49,
+        "rowsRead": 15,
+        "rowsWritten": 15,
+        "alarmSets": 5,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 4
+      }
+    },
+    {
+      "browser": "firefox",
+      "players": 4,
+      "mode": "relay",
+      "lifecycle": {
+        "http": 8,
+        "upgrades": 4,
+        "wsIn": 15,
+        "wsOut": 31,
+        "rowsRead": 15,
+        "rowsWritten": 15,
+        "alarmSets": 6,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 4
+      }
+    },
+    {
+      "browser": "webkit",
+      "players": 2,
+      "mode": "relay",
+      "lifecycle": {
+        "http": 4,
+        "upgrades": 2,
+        "wsIn": 5,
+        "wsOut": 9,
+        "rowsRead": 9,
+        "rowsWritten": 9,
+        "alarmSets": 4,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 2
+      }
+    },
+    {
+      "browser": "webkit",
+      "players": 3,
+      "mode": "relay",
+      "lifecycle": {
+        "http": 6,
+        "upgrades": 3,
+        "wsIn": 10,
+        "wsOut": 19,
+        "rowsRead": 12,
+        "rowsWritten": 12,
+        "alarmSets": 4,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 3
+      }
+    },
+    {
+      "browser": "webkit",
+      "players": 4,
+      "mode": "relay",
+      "lifecycle": {
+        "http": 8,
+        "upgrades": 4,
+        "wsIn": 15,
+        "wsOut": 31,
+        "rowsRead": 15,
+        "rowsWritten": 15,
+        "alarmSets": 5,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 4
+      }
+    }
+  ],
+  "matrix": {
+    "attempts": 32,
+    "passed": 19
+  },
+  "recovery": {
+    "attempts": 64,
+    "passed": 64
+  }
+}
