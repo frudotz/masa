@@ -33,15 +33,16 @@ export const INVITE_ENTRIES = 20;
  * Budget blocks one room may ever use. ASSUMED, a generous evening of 12 h with four seats:
  * ten matches with two changes of members each and ten reconnects per seat. From the measured
  * steps in docs/research/P-03-room-service.md this is about 90 HTTP requests, 280 rows and
- * 500 messages, so 3 blocks. One more for midnight and one spare.
+ * 500 messages, so 3 blocks. Phones that lose their socket on every change of app need far more
+ * reconnects than that. A block is only taken when it is needed, so the rest costs nothing.
  */
-export const ROOM_BLOCKS = 5;
+export const ROOM_BLOCKS = 12;
 /**
- * What one seat other than the owner's may use of that, in messages: a third of the 5 x 240.
+ * What one seat other than the owner's may use of that, in messages: a third of the 12 x 240.
  * An HTTP request counts 7 and a write 2 on top, because a block has 240 / 36 / 94 of them. The
- * same evening takes such a seat about 310.
+ * same evening takes such a seat about 310, and one reconnect about 20.
  */
-export const SEAT_SHARE = 400;
+export const SEAT_SHARE = 960;
 export const REQUEST_POINTS = 7;
 export const WRITE_POINTS = 2;
 /** Relay leases one room may ever use: ten such matches of 150 moves take 30, plus a third. */

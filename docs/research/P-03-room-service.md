@@ -56,7 +56,7 @@ Limits per seat, all of which go on after a reconnect and start fresh for the ne
 - 150 messages and frames per minute, then 4008. No seat is closed because of another one's traffic.
 - 20 faults in 10 minutes, then 4008. Faults are `format`, `refused` and messages after a `quota` of the `room` lane. Relay frames after the end of the relay quota are no faults: each socket is told once, and the rest is dropped.
 - 20 chosen writes in 10 minutes, then the error `rate`: a new key, `missing`, `admit`, `lock`, `next`. Commands that change nothing write nothing. `return` is not limited, because others could use that to keep a seat out.
-- For every seat but the owner's, 400 points of the room cap below, then `quota` with reason `seat`. A message is 1 point, an HTTP request 7, a chosen write 2 more.
+- For every seat but the owner's, 960 points of the room cap below, then `quota` with reason `seat`. A message is 1 point, an HTTP request 7, a chosen write 2 more.
 
 `leave` and the owner's `kick` work without any budget.
 
@@ -121,15 +121,15 @@ Costs are MEASURED by `cost.test.ts`. Shares are calculated by `model.mjs` from 
 | Write such as `missing` or `lock` | 0 | 0.05 | 1 | 20 per 10 minutes; seat share, for the owner the room cap |
 | Rotate, owner only | 0 | 1.05 | 4 | 5 per 10 minutes; room cap |
 
-**Room cap:** 5 blocks and 40 relay leases for the whole life of a room. A generous evening (ASSUMED: 12 h, four seats, ten matches of 150 moves with two member changes each, ten reconnects per seat) needs 3 blocks and 30 leases.
+**Room cap:** 12 blocks and 40 relay leases for the whole life of a room. A generous evening (ASSUMED: 12 h, four seats, ten matches of 150 moves with two member changes each, ten reconnects per seat) needs 3 blocks and 30 leases. The rest is for phones that reconnect on every change of app; a block is taken only when it is needed.
 
-**Seat share:** 400 points are at most 1.7 blocks. The same evening takes a guest about 310.
+**Seat share:** 960 points are at most 4 blocks. The same evening takes a guest about 310.
 
 | Attacker | At most per day |
 |---|---|
-| One hostile guest that stays | 1.7 of the room's 5 blocks, 0.4% of the project's; 4.3% of its relay leases |
-| One hostile guest that leaves and joins again | about 3.3 of the 5 blocks, then its invite is used up |
-| One hostile owner, per room | 1.1% of the project's room blocks and 4.3% of its relay leases |
+| One hostile guest that stays | 4 of the room's 12 blocks, 0.9% of the project's; 4.3% of its relay leases |
+| One hostile guest that leaves and joins again | about 8 of the 12 blocks (calculated), then its invite is used up |
+| One hostile owner, per room | 2.7% of the project's room blocks and 4.3% of its relay leases |
 | One address: joins, resumes, sockets | 43% of the account's DO requests |
 | One address: creates | no new rooms after 86 minutes; 14% of the account's DO requests |
 | One address: requests of any kind | **100% of the account's Worker requests**, because a refused request counts too |
@@ -138,7 +138,7 @@ Remaining limits, all outages and never a bill:
 - A new player starts without faults and with a new share, so an abuser that leaves and joins again does too. What is left to it: about 20 entries per invite, fewer the more it used. Only the owner can make a new invite.
 - An invite can be used up on purpose, or its three knock places kept busy. Honest visitors are then refused until the owner makes a new one.
 - Two or three hostile guests together can still use up a room, and one can use up its relay leases. The others can go on directly or in a new room.
-- The share also meets an honest guest with a bad connection: after about 20 reconnects in one room it is refused for good (`seat`) and needs a new room.
+- The share also meets an honest guest with a bad connection: after about 48 reconnects in one room (calculated) it is refused for good (`seat`) and needs a new room.
 - The address figures ASSUME an exact rate limiter. The platform's own limiter counts per location, so many locations or addresses pass more.
 
 ## Rules broken on purpose

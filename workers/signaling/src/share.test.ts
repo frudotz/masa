@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { hashOf, startLab, token } from '../test/lab';
 import type { Client, Lab } from '../test/lab';
 import { frameTo, guest, seen } from '../test/rules';
+import { SEAT_SHARE } from './limits';
 
 /** What one seat does must not hurt the others, and honest play must not look like abuse. */
 let lab: Lab;
@@ -214,7 +215,9 @@ describe('the lifetime cap of a room', () => {
       body: { error: 'quota', reason: 'seat' },
     });
     const { allowance } = JSON.parse((await lab.room(room)).rows[0]!);
-    expect(allowance.total).toBeLessThanOrEqual(3);
+    expect(allowance.total).toBeLessThanOrEqual(
+      1 + Math.ceil(SEAT_SHARE / 240),
+    );
     await other.reconnect();
     await host.ask({ type: 'kick', seat: 1 }, 'invite');
   });
@@ -223,7 +226,7 @@ describe('the lifetime cap of a room', () => {
     const { room, secret, seats } = await lab.table(3);
     const again = (invite: string) =>
       lab.post('/v1/join', { room, secret: invite, ...guest().body });
-    for (let round = 0; round < 4; round++) {
+    for (let used = 90; used < SEAT_SHARE; used += 90) {
       await lab.advance(60_000);
       expect(await flood(seats[1]!, STATE, 90)).toBe('open');
     }

@@ -86,7 +86,7 @@ console.table(Object.fromEntries([2, 3, 4].flatMap(n => {
 })))
 
 // P-03 limits against one attacker, at the default share. Per action: MEASURED in cost.test.ts ("attacker").
-const P03_CAP = { blocks: 5, leases: 40, entriesPerMinute: 30, createsPerMinute: 5, seatPoints: 400 } // limits.ts and wrangler.toml
+const P03_CAP = { blocks: 12, leases: 40, entriesPerMinute: 30, createsPerMinute: 5, seatPoints: 960 } // limits.ts and wrangler.toml
 {
   const [, rooms] = fit('rooms', ROOM, SHARE), [, leases] = fit('relay', LEASE_COST, SHARE)
   const entries = P03_CAP.entriesPerMinute * 1440, creates = P03_CAP.createsPerMinute * 1440
