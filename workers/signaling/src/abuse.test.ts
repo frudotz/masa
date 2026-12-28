@@ -66,6 +66,8 @@ async function pour(
 describe('one room cannot use up the day', () => {
   test('valid messages buy a limited number of blocks, then the sender is closed', () =>
     inLab(async (lab) => {
+      // Keep the simulated traffic within one UTC quota day.
+      await lab.advance(DAY - (lab.now() % DAY));
       const { room, seats } = await lab.table(2);
       // The owner, because a guest is stopped earlier by its share.
       const open = await pour(lab, seats[0]!, STATE, 240 * (ROOM_BLOCKS + 2));
