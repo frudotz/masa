@@ -28,6 +28,10 @@ test.describe('Accessibility (axe-core 0 violations in both themes + reduced mot
       await page.goto('./settings', { waitUntil: 'networkidle' });
       await page.getByTestId('settings-theme-select').selectOption(theme);
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await expect(page.locator('html')).toHaveAttribute(
+        'data-preferences-saved',
+        'true',
+      );
 
       for (const screen of SCREENS) {
         await page.goto(screen.path, { waitUntil: 'networkidle' });

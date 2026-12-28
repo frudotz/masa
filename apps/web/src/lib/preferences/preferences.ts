@@ -53,32 +53,56 @@ const internalStore = writable<PreferencesState>({
 
 applyToDocument(defaults);
 
+let changedByUser = false;
+let pendingWrites = 0;
+
+/** `true` once every change is durable. Shown on the root element for tests and diagnostics. */
+function markSaved(): void {
+  if (typeof document === 'undefined') return;
+  document.documentElement.dataset['preferencesSaved'] = String(
+    pendingWrites === 0,
+  );
+}
+
 async function hydrate(): Promise<void> {
   const stored = await storage.read();
   const current = get(internalStore);
-  const merged = stored
-    ? sanitizePreferences(stored, defaults)
-    : {
-        locale: current.locale,
-        theme: current.theme,
-        reducedMotion: current.reducedMotion,
-        soundEnabled: current.soundEnabled,
-        allowRelayFallback: current.allowRelayFallback,
-        nickname: current.nickname,
-      };
+  // A change made while the database was opening is newer than what it holds.
+  const merged =
+    stored && !changedByUser
+      ? sanitizePreferences(stored, defaults)
+      : {
+          locale: current.locale,
+          theme: current.theme,
+          reducedMotion: current.reducedMotion,
+          soundEnabled: current.soundEnabled,
+          allowRelayFallback: current.allowRelayFallback,
+          nickname: current.nickname,
+        };
   applyToDocument(merged);
   internalStore.set({
     ...merged,
     storageBackend: storage.backend,
     hydrated: true,
   });
+  markSaved();
 }
 
 if (typeof window !== 'undefined') {
   void hydrate();
 }
 
+function track(write: Promise<void>): void {
+  pendingWrites++;
+  markSaved();
+  void write.finally(() => {
+    pendingWrites--;
+    markSaved();
+  });
+}
+
 function updateAndPersist(patch: Partial<UserPreferences>): void {
+  changedByUser = true;
   let nextPrefs: UserPreferences | null = null;
   internalStore.update((current) => {
     const merged: UserPreferences = {
@@ -107,9 +131,11 @@ function updateAndPersist(patch: Partial<UserPreferences>): void {
       nickname:
         (nextPrefs as UserPreferences).nickname.trim() || defaults.nickname,
     };
-    void storage.write(toWrite).then((backend) => {
-      internalStore.update((cur) => ({ ...cur, storageBackend: backend }));
-    });
+    track(
+      storage.write(toWrite).then((backend) => {
+        internalStore.update((cur) => ({ ...cur, storageBackend: backend }));
+      }),
+    );
   }
 }
 
@@ -126,6 +152,7 @@ export const preferences = {
     updateAndPersist({ allowRelayFallback }),
   setNickname: (nickname: string): void => updateAndPersist({ nickname }),
   reset: (): void => {
+    changedByUser = true;
     const fresh = detectSystemDefaults();
     applyToDocument(fresh);
     internalStore.set({
@@ -133,11 +160,13 @@ export const preferences = {
       storageBackend: storage.backend,
       hydrated: true,
     });
-    void storage.clear().then(() => {
-      internalStore.update((cur) => ({
-        ...cur,
-        storageBackend: storage.backend,
-      }));
-    });
+    track(
+      storage.clear().then(() => {
+        internalStore.update((cur) => ({
+          ...cur,
+          storageBackend: storage.backend,
+        }));
+      }),
+    );
   },
 };

@@ -122,6 +122,10 @@ test.describe('Shell, zero external requests, lazy game slot, legal, and storage
     await page.getByTestId('settings-theme-select').selectOption('light');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-preferences-saved',
+      'true',
+    );
 
     // Reload and confirm IndexedDB restored preferences.
     await page.reload({ waitUntil: 'networkidle' });

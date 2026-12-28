@@ -50,6 +50,7 @@ describe('preferences storage with IndexedDB and fallback', () => {
 
   test('reads and writes via a working IDBFactory implementation', async () => {
     const storeMap = new Map<string, unknown>();
+    let abortNext = false;
 
     const mockFactory = {
       open() {
@@ -61,8 +62,13 @@ describe('preferences storage with IndexedDB and fallback', () => {
           createObjectStore() {},
           transaction() {
             const tx: Record<string, unknown> = {};
-            return {
-              ...tx,
+            // The transaction completes after its request, or aborts when told to.
+            setTimeout(() => {
+              const outcome = abortNext ? 'onabort' : 'oncomplete';
+              abortNext = false;
+              (tx[outcome] as (() => void) | undefined)?.();
+            });
+            return Object.assign(tx, {
               objectStore() {
                 return {
                   get(key: string) {
@@ -91,7 +97,7 @@ describe('preferences storage with IndexedDB and fallback', () => {
                   },
                 };
               },
-            };
+            });
           },
           close() {},
         };
@@ -111,6 +117,12 @@ describe('preferences storage with IndexedDB and fallback', () => {
 
     await storage.clear();
     expect(await storage.read()).toBeNull();
+
+    // A request that succeeded inside an aborted transaction was not saved.
+    abortNext = true;
+    expect(await storage.write({ ...DEFAULTS, theme: 'light' })).toBe(
+      'memory-fallback',
+    );
   });
 
   test('sanitizePreferences rejects invalid values and keeps safe defaults', () => {

@@ -83,6 +83,8 @@ export function createPreferencesStorage(
 ): PreferencesStorageAdapter {
   let memoryCache: UserPreferences | null = null;
   let activeBackend: StorageBackend = 'indexeddb';
+  // One open connection keeps the time between a change and its transaction short.
+  let connection: Promise<IDBDatabase> | null = null;
 
   function resolveFactory(): IDBFactory | null {
     if (idbFactory !== undefined) return idbFactory;
@@ -104,20 +106,30 @@ export function createPreferencesStorage(
     if (!factory) {
       throw new Error('IndexedDB unavailable');
     }
-    const db = await openPreferencesDb(factory);
+    connection ??= openPreferencesDb(factory).then((db) => {
+      const forget = () => {
+        connection = null;
+      };
+      db.onclose = forget;
+      db.onversionchange = () => {
+        db.close();
+        forget();
+      };
+      return db;
+    });
     try {
+      const db = await connection;
       return await new Promise<T>((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, mode);
-        const store = tx.objectStore(STORE_NAME);
-        const req = run(store);
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () =>
-          reject(req.error ?? new Error('IndexedDB request failed'));
+        const req = run(tx.objectStore(STORE_NAME));
+        // A successful request can still be rolled back. Only `complete` is durable.
+        tx.oncomplete = () => resolve(req.result);
         tx.onabort = () =>
           reject(tx.error ?? new Error('IndexedDB transaction aborted'));
       });
-    } finally {
-      db.close();
+    } catch (error) {
+      connection = null;
+      throw error;
     }
   }
 
