@@ -43,15 +43,28 @@ Differences from `apps/web`'s `ConnectionAdapter`:
 
 ## Rules of the match adapter
 
-1. Each step runs in one chain per tab and one Web Lock per match: read the durable state, `transitionEpoch`, write, **read again**, sign what `signingIntents` names, release the lock, send.
+1. Each step runs in one chain per tab and one Web Lock per match: read the durable state, `transitionEpoch`, write, **read again**, sign what `signingIntents` names, release the lock, send. See "Fence" for a lock that fails.
 2. One transaction holds the compare-and-swap of the record, the new log rows, the move and the secret of the entry. It counts only after `complete`.
 3. A seat has at most one stored move per revision, and the revision is its action id. So a repeated move has one effect.
 4. After a reload everything is sent from the stored state. A seat that is behind gets the missing rows.
 5. The rules of the game are checked before `gameChecked: true`.
 6. A lost seat pauses the match. It can come back for the first 30 s without any alternative. Then the players may choose to go on, and the room closes the way back only when all of them have. After 120 s, or 30 s of missing agreement, the match ends without a result. All timers are one-shot.
-7. A failed write stops the step before any signature. The seat asks for the current state again after 1 s, three times at most.
+7. A failed write stops the step before any signature. The problem `storage` stays until a write works again. A retry writes first, and only then asks others.
+8. **Against standing still:** while the match is unfinished and a linked seat, or the own disk, owes this page its next step, it sends one SYNC after 4, 8, 16, 32 and 64 s and then stops. Progress or a new link starts anew. Nobody owes anything while a player thinks, so thinking costs nothing. A page that should have a match but has no START asks for it by the same rule.
+9. A proposal and its detail are one item. An item longer than a packet or relay frame goes in numbered parts, up to 65,535 bytes. A detail above that ends in `game-failed` at the host, before anything is stored.
+10. Times of an absence and of a change of members are stored with the state. A reload does not start a deadline again.
+11. Only seats in the START get anything of a match: no proposal, detail, SYNC or certificate goes to a later visitor.
+12. A guest signs a START only for the terms and the authority it saw when its player pressed ready. The vote is stored first, one for each match id and roster. Changed terms need a new ready. If an unfinished start with other terms was signed already, the host registers new relay keys once, which gives a new roster.
+13. A player's choice to go on belongs to one absence (`away.since`).
+14. A hostile guest is bounded: one BASE per seat, 16 pieces of evidence, the log at most every 2 s per link, the START certificate at most every 2 s, and only the authority can cause `entry-refused`.
 
-The room cuts off a seat with too many refused messages. The client therefore sends nothing after `quota` until `resetAt` (text and relay apart; `leave` and `kick` are free), at most 120 messages a minute, reports an absence once per room view, and repeats a `remove` only after a new connection.
+### Fence
+
+A tab that gets the lock and did not hold it last raises a stored number. Each signature is preceded by a read that compares this number and the version. The same read happens again after the last signature of a step, before anything is sent. If it fails, everything of that step is thrown away and the step starts again.
+
+What remains: if the Web Lock itself fails, another tab can take over between the last read and the sending. On a direct link that is only the release of the lock; on the relay the encryption of the frame comes on top. Both take milliseconds (ASSUMED, not measured). A vote can then leave although the other tab has just stored a consent. A signature can also be *made* in the time between the read and WebCrypto's answer, but it does not leave the page. WebCrypto cannot run inside an IndexedDB transaction, so this cannot be closed completely. Seat records are written under their own lock on what is stored at that moment.
+
+The room cuts off a seat with too many refused messages. The client therefore sends nothing after `quota` until `resetAt` (text and relay apart; `leave` and `kick` are free), at most 120 messages a minute, reports an absence at most three times while the room shows that seat online (each time four times later), and repeats a `remove` only after a new connection.
 
 A guest has about 48 reconnects in one room. The backoff therefore starts again only after 5 steady minutes. While the browser is offline, or the page is hidden and all its links of a running match are direct, no try is made. Each `online` or `visibilitychange` then allows one.
 
@@ -101,25 +114,27 @@ MEASURED, `MEASURE=1 corepack pnpm vitest run packages/network/src/cost.test.ts 
 | of the host | 3 | 4 | 5 | `n + 2` |
 
 - A move writes no text message, so it costs no signaling. A direct move costs the room nothing. `experiments/r06-cost/model.mjs` stays valid and slightly pessimistic.
-- The largest frame was 3,753 of 4,096 bytes (four seats, toy game with one number per move). A broadcast to three guests has 1,333 bytes per seat. An entry with larger facts goes out as three frames instead of one, which makes a move cost `n + 4` (calculated).
+- The largest frame was 3,771 of 4,096 bytes (four seats, toy game with one number per move). A broadcast to three guests has 1,333 bytes per seat. An entry with larger facts goes out as three frames instead of one, which makes a move cost `n + 4` (calculated). A detail above about 4,000 bytes adds one frame per guest and further 4,000 bytes.
+- **Rule 8** adds nothing to a move without a loss: the table above did not change. After one lost frame a move cost 1, 2 and 2 more messages (lost proposal; 2, 3 and 4 seats) and 3, 5 and 7 more (lost vote), MEASURED once each in the same test. One round is `4(n - 1) + 1` at most and there are five, so a seat that never answers costs at most 65 frames for one move at four seats (calculated). `model.mjs` has no row for lost frames and none is needed for its normal case.
+- A second start with other terms, after one that did not finish, costs one `register`.
 - **Setup of one direct link: two messages from each side**, one description and one `candidates`. Candidates wait for the end of gathering, at most 500 ms. MEASURED in Chromium and Firefox for a first setup, a guest reload and a host reload (`table.spec.ts`, three repeats), and with ten trickled candidates in the fake network (`transport.test.ts`). A STUN answer that takes longer than 500 ms costs one more; how often is BLOCKED until G1.
 - A new socket of the hub or of a guest costs no signaling while the direct link stands. An ICE restart costs one setup again.
 - P-03 counted one setup per guest. START costs one message.
 
-Size, minified and gzipped with esbuild: lobby 4.6 KiB, network 13.6 KiB, together with protocol and engine 23.1 KiB. The first route today has 49.6 of 180 KiB and does not load them yet.
+Size, minified and gzipped with esbuild: lobby 5.0 KiB, network 16.1 KiB, together with protocol and engine 25.9 KiB. The first route today has 49.6 of 180 KiB and does not load them yet.
 
 ## Deviations
 
 - The room reports an absent seat after 3 s without a link (hub) or 8 s (guest, if the room still shows the hub online), so that a short break costs no row.
 - A closed page is noticed at different speed. In Chromium on loopback the direct three-seat test took 14.8 s against 3.7 s in Firefox (one run), mostly waiting for ICE to notice.
 - The same link opened twice in one browser takes the same seat, and the older tab stops. This makes a repeated `join` safe.
-- Error `rate` on the socket is not repeated by itself. The next room state leads to a new report of an absence.
+- After error `rate` the client waits two minutes, after `unavailable` 8 s, and then sends once more what the room still lacks.
 - `retryConnection` does nothing before the `resetAt` of a used up quota.
 
 ## Needs from others
 
 - **Protocol:** START has no offer message. The client uses an unsigned note between hub and guest; the votes under it are signed and checked. Proof that the authority signed two entries reaches only the guest that saw them, because guests have no link to each other.
-- **P-05/UI:** the differences above. A removal needs a clear question to every remaining player (`asked`), and `used-up` needs "open a new room". An invite can be used up too: visitors then get `refused` until the owner calls `rotateInvite()`.
+- **P-05/UI:** the differences above. `setReady(true)` does nothing before the table is there (`gameId`), and `ready` falls back to false when the owner changes the game. A removal needs a clear question to every remaining player (`asked`), and `used-up` needs "open a new room". An invite can be used up too: visitors then get `refused` until the owner calls `rotateInvite()`.
 - **P-06:** a `Game` port (`decide, detail, check, apply`). `packages/network/test/toy.ts` is a template on the real engine. Hidden games need another detail for each viewer, so they cannot use one broadcast.
 - **Hosting:** the site needs `connect-src` for the room service, and `ALLOWED_ORIGINS` if it has another origin.
 - **P-09:** `packages/network/src/manual` is untouched.
@@ -135,7 +150,9 @@ Size, minified and gzipped with esbuild: lobby 4.6 KiB, network 13.6 KiB, togeth
 
 The first CI runs on a small machine failed in places that were never seen here. One was a gap in the product: no snapshot followed when the 30 s of a lost seat ended, so a page would not have offered the choice. `removal.possible` now changes by itself. The others were tests that took a fixed wait for the end of all work.
 
-MEASURED on the final code: both packages 30 of 30 runs clean with 10 at once plus 6 busy loops, 5 of 5 on the slow cores only (`taskpolicy -b`, 65 s instead of 11 s per run). Session, cost, transport and lobby tests alone: 99 of 99. The two-tab check alone: 20 of 20 on the slow cores. Browser: 121 Chromium tests with `THROTTLE=12` (each page 1 to 12 times slower, 77 of them next to 8 busy loops), and 22 in Chromium and Firefox on the slow cores.
+After the fixes of the independent review, load runs failed in four more places, all of them tests: a wait for a state that lasted a moment, a bound for lost frames that was guessed and is now derived, a loss of a seat before the room had the START (it takes no report then), and one test that was too long for the slow cores and is now two.
+
+MEASURED after that: both packages 40 of 40 runs clean with 10 at once plus 6 busy loops, 5 of 5 on the slow cores only (`taskpolicy -b`). Session tests alone: 58 of 58. The two-tab check alone: 22 of 22 on the slow cores. Browser: 121 Chromium tests with `THROTTLE=12` (each page 1 to 12 times slower, 77 of them next to 8 busy loops), and 22 in Chromium and Firefox on the slow cores.
 
 ## Running the browser tests on macOS
 
