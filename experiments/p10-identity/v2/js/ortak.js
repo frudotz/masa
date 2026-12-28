@@ -26,3 +26,38 @@ addEventListener('DOMContentLoaded', () => {
     }),
   );
 });
+/** Turkish suffixes for names: Çağrı'da, Umut'un, Işıl'ı. */
+M.ek = (name, kind) => {
+  const vowels = [...name.toLocaleLowerCase('tr')].filter((c) => 'aeıioöuü'.includes(c));
+  const v = vowels[vowels.length - 1] ?? 'e';
+  const back = 'aıou'.includes(v);
+  const last = name.toLocaleLowerCase('tr').at(-1);
+  const open = 'aeıioöuü'.includes(last);
+  const high = { a: 'ı', ı: 'ı', e: 'i', i: 'i', o: 'u', u: 'u', ö: 'ü', ü: 'ü' }[v];
+  if (kind === 'de') return `${name}'${'fstkçşhp'.includes(last) ? 't' : 'd'}${back ? 'a' : 'e'}`;
+  if (kind === 'in') return `${name}'${open ? 'n' : ''}${high}n`;
+  return `${name}'${open ? 'y' : ''}${high}`;
+};
+/** Menu button and settings sheet. Every game page calls this once. */
+M.menu = (title) => {
+  document.body.insertAdjacentHTML(
+    'afterbegin',
+    `<button class="menuac" data-ac="menu" aria-label="Menü"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20M2 12h20M2 19h20" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>
+    <dialog id="menu" aria-labelledby="menubaslik"><div class="menu"><h2 id="menubaslik">${title}</h2><ul>
+    <li><label>Ses<input type="checkbox" role="switch" checked></label></li>
+    <li><label>Hareketleri azalt<input type="checkbox" role="switch"${M.reduced ? ' checked' : ''}></label></li>
+    <li><a href="#" data-kapat>Nasıl oynanır?</a></li>
+    <li><a href="mac-sonu.html">Pes et</a></li>
+    <li><a href="oda.html">Masaya dön</a></li>
+    <li><button data-kapat>Oyuna devam</button></li></ul></div></dialog><p id="canli" class="gizli" aria-live="polite"></p>`,
+  );
+  const calm = M.$$('#menu input')[1];
+  calm.addEventListener('change', () => (M.reduced = calm.checked));
+};
+/** Enter and space work on SVG buttons. */
+addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('svg [role=button]')) {
+    e.preventDefault();
+    e.target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  }
+});

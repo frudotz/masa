@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kızma Birader · masa</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="css/masa.css">
+<style>
+  body { --en: min(100dvh - 24px, 100vw - 330px); }
+  .kizma { filter: drop-shadow(0 10px 10px rgb(20 40 35 / .28)); }
+  .kizma text { font: 800 62px Asap, sans-serif; font-stretch: 88%; }
+  .kizma .sirada text { text-decoration: underline; text-decoration-thickness: 7px; text-underline-offset: 12px; }
+  .piyon { transition: transform .16s linear; }
+  .piyon.eve { transition: transform .5s cubic-bezier(.3, 0, .3, 1); }
+  .piyon .govde { transition: translate .16s; }
+  .piyon.olur .govde { translate: 0 -11px; }
+  .piyon.olur:hover .govde { translate: 0 -20px; }
+  .piyon.adim .govde { translate: 0 -24px; }
+  .el { margin-top: auto; }
+  .zar { display: block; width: 164px; padding: 0; margin: 10px 0 0 -18px; border: 0; background: none; cursor: pointer; border-radius: 20px; }
+  .zar[disabled] { cursor: default; }
+  .zar svg { width: 100%; overflow: visible; }
+  .olan { font-size: 18px; margin-top: 14px; min-height: 76px; }
+  .olan li + li { opacity: .82; }
+  @media (max-width: 760px) {
+    .el { margin: 0; display: grid; grid-template-columns: 1fr 150px; gap: 0 8px; }
+    .zar { width: 150px; margin: 4px 0 0; grid-column: 2; grid-row: 1 / 4; }
+    .sira { padding-top: 14px; }
+  }
+</style>
+</head>
+<body>
+<main class="oyun">
+  <h1 class="gizli">Kızma Birader</h1>
+  <div class="tahta" id="tahta"></div>
+  <div class="yan"><div class="el">
+    <p class="sira" id="sira"></p><p class="not" id="not"></p>
+    <button class="zar" id="zar" aria-label="Zarı at"><svg viewBox="0 0 100 100" aria-hidden="true"></svg></button>
+    <ul class="olan" id="olan"></ul>
+  </div></div>
+</main>
+<script src="js/ortak.js"></script><script src="js/zar.js"></script><script src="js/kizma.js"></script>
+<script>
+M.menu('Kızma Birader');
+const K = M.kizma, $ = M.$;
+const names = ['Umut', 'Işıl', 'Çağrı', 'Nazlı'];
+const pawns = [[12, 41, -1, 27], [-1, 8, 40, 19], [36, -1, 5, -1], [-1, 24, 3, 42]];
+const dice = [4, 3, 6, 2, 5]; const random = M.rng(21);
+let turn = 0, value = 0, busy = false;
+$('#tahta').innerHTML = K.svg('k', { pawns, names, turn }, 'role="group" aria-label="Kızma Birader tahtası"');
+const el = (s, i) => $(`.piyon[data-s="${s}"][data-i="${i}"]`);
+const log = (t) => { $('#olan').insertAdjacentHTML('afterbegin', `<li>${t}</li>`); M.$$('#olan li').slice(3).forEach((x) => x.remove()); M.say(t); };
+const abs = (s, step) => (K.seats[s].start + step) % 40;
+const legal = (s, v) => pawns[s].flatMap((step, i) => {
+  const to = step < 0 ? (v === 6 ? 0 : -9) : step + v;
+  if (to < 0 || to > 43 || pawns[s].includes(to)) return [];
+  if (to > 40 && pawns[s].some((o) => o >= 40 && o > step && o < to)) return [];
+  return [{ i, to }];
+});
+const victim = (s, to) => {
+  if (to < 0 || to >= 40) return null;
+  for (let o = 0; o < 4; o++) if (o !== s) { const i = pawns[o].findIndex((p) => p >= 0 && p < 40 && abs(o, p) === abs(s, to)); if (i >= 0) return [o, i]; }
+  return null;
+};
+const put = (s, i, step) => {
+  const [x, y] = K.place(s, i, step); const g = el(s, i);
+  g.setAttribute('transform', `translate(${M.n(x * 100)} ${M.n(y * 100 + 14)})`); g.dataset.y = y;
+};
+const order = () => { const box = $('.piyonlar'); const f = document.activeElement; [...box.children].sort((a, b) => a.transform.baseVal[0].matrix.f - b.transform.baseVal[0].matrix.f).forEach((g) => box.append(g)); if (box.contains(f)) f.focus(); };
+const clear = () => { $('.hedefler').innerHTML = ''; M.$$('.piyon.olur').forEach((g) => { g.classList.remove('olur'); g.removeAttribute('role'); g.removeAttribute('tabindex'); M.$$('.odak,.alan', g).forEach((x) => x.remove()); }); };
+const status = (a, b = '') => { $('#sira').textContent = a; $('#not').textContent = b; };
+const setTurn = (t) => {
+  turn = t; value = 0;
+  M.$$('.kizma .ad').forEach((g) => g.classList.toggle('sirada', +g.dataset.koltuk === t));
+  $('#zar').disabled = t !== 0;
+  if (t === 0) status('Sıra sende', 'Zarı at.'); else status(`Sıra ${M.ek(names[t], 'de')}`);
+};
+async function move(s, i, to) {
+  busy = true; clear();
+  const hit = victim(s, to); const g = el(s, i);
+  const from = pawns[s][i];
+  for (let q = from < 0 ? 0 : from + 1; q <= to; q++) { g.classList.add('adim'); put(s, i, q); order(); await M.wait(150); g.classList.remove('adim'); await M.wait(50); }
+  pawns[s][i] = to;
+  if (hit) { const [o, k] = hit; pawns[o][k] = -1; el(o, k).classList.add('eve'); put(o, k, -1); log(`${names[s]}, ${M.ek(names[o], 'in')} piyonunu yedi`); await M.wait(520); el(o, k).classList.remove('eve'); }
+  order(); busy = false;
+  if (pawns[s].every((p) => p >= 40)) { location.href = 'mac-sonu.html'; return; }
+  next(value === 6 ? s : (s + 1) % 4);
+}
+async function next(t) { setTurn(t); if (t !== 0) { await M.wait(700); roll(); } }
+async function roll() {
+  if (busy || value) return; busy = true; $('#zar').disabled = true;
+  const s = turn; const v = dice.length ? dice.shift() : 1 + Math.floor(random() * 6);
+  await M.roll($('#zar svg'), v); value = v; busy = false;
+  $('#zar').setAttribute('aria-label', `Zar: ${v}`);
+  log(`${names[s]} ${v} attı`);
+  const moves = legal(s, v);
+  if (!moves.length) { if (s === 0) status('Sıra sende', `${v} geldi, oynayacak piyonun yok.`); await M.wait(900); next(v === 6 ? s : (s + 1) % 4); return; }
+  if (s !== 0) { const best = moves.find((m) => victim(s, m.to)) ?? moves.find((m) => pawns[s][m.i] < 0) ?? moves.at(-1); await M.wait(450); move(s, best.i, best.to); return; }
+  const bite = moves.map((m) => victim(0, m.to)).find(Boolean);
+  status('Sıra sende', bite ? `${v} geldi. ${M.ek(names[bite[0]], 'in')} piyonunu yiyebilirsin.` : `${v} geldi. Bir piyon seç.`);
+  for (const m of moves) {
+    const g = el(0, m.i); const [x, y] = K.place(0, m.i, m.to); const eat = victim(0, m.to);
+    g.classList.add('olur'); g.setAttribute('role', 'button'); g.setAttribute('tabindex', '0');
+    g.setAttribute('aria-label', `Piyonu ${v} ilerlet${eat ? `, ${M.ek(names[eat[0]], 'in')} piyonunu ye` : ''}`);
+    g.insertAdjacentHTML('afterbegin', '<ellipse class="halka" cy="2" rx="45" ry="24" fill="none" stroke="#16211f" stroke-width="13"/><ellipse class="halka" cy="2" rx="45" ry="24" fill="none" stroke="#fff" stroke-width="6"/>');
+    g.insertAdjacentHTML('beforeend', '<rect class="alan" x="-62" y="-102" width="124" height="136" fill="transparent"/><rect class="odak" x="-50" y="-100" width="100" height="132" rx="14"/><rect class="odak" x="-50" y="-100" width="100" height="132" rx="14"/>');
+    g.onclick = () => { if (!busy && g.classList.contains('olur')) { M.$$('.halka').forEach((h) => h.remove()); move(0, m.i, m.to); } };
+    $('.hedefler').insertAdjacentHTML('beforeend', `<g transform="translate(${x * 100} ${y * 100})">${eat ? '<circle r="49" fill="none" stroke="#16211f" stroke-width="15"/><circle r="49" fill="none" stroke="#fff" stroke-width="7" stroke-dasharray="26 12.500"/>' : `<circle r="17" fill="${K.seats[0].c}" stroke="#16211f" stroke-width="4"/>`}</g>`);
+  }
+}
+$('#zar svg').innerHTML = M.die(2);
+$('#zar').onclick = roll;
+log('Çağrı 5 attı'); log('Nazlı 2 attı');
+setTurn(0);
+</script>
+</body>
+</html>
