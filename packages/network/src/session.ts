@@ -88,6 +88,8 @@ export type SessionSnapshot = {
   readonly knocks: readonly Knock[];
   /** Set while the owner has not answered this visitor's knock. */
   readonly knockUntil: number | null;
+  /** Nobody else can join. */
+  readonly locked: boolean;
   readonly gameId: string | null;
   readonly settings: Json;
   readonly seats: readonly SessionSeat[];
@@ -161,7 +163,7 @@ export class Session {
   private choice: { readonly match: string; readonly seat: number } | null =
     null;
   private asked = '';
-  private readonly online = () => this.retryConnection();
+  private readonly wake = () => this.client?.wake();
 
   constructor(private readonly options: SessionOptions) {
     this.clock = options.clock ?? systemClock;
@@ -177,9 +179,11 @@ export class Session {
       locks: options.locks ?? navigator.locks,
       fetch: options.fetch ?? fetch.bind(globalThis),
       WebSocket: options.WebSocket ?? WebSocket,
+      mayConnect: () => this.needsRoom(),
     };
     this.snapshot = this.describe();
-    globalThis.addEventListener?.('online', this.online);
+    globalThis.addEventListener?.('online', this.wake);
+    globalThis.document?.addEventListener('visibilitychange', this.wake);
   }
 
   getSnapshot(): SessionSnapshot {
@@ -318,7 +322,8 @@ export class Session {
   close(): void {
     this.reset();
     this.listeners.clear();
-    globalThis.removeEventListener?.('online', this.online);
+    globalThis.removeEventListener?.('online', this.wake);
+    globalThis.document?.removeEventListener('visibilitychange', this.wake);
     void this.database.close();
   }
 
@@ -344,6 +349,22 @@ export class Session {
   private isLinked(seat: number): boolean {
     const path = this.transport?.path(seat);
     return path === 'direct' || path === 'relay';
+  }
+
+  /** A phone loses its socket with each change of app. A direct match can wait for the player. */
+  private needsRoom(): boolean {
+    if (globalThis.navigator?.onLine === false) return false;
+    const { view, transport } = this;
+    const isDirect =
+      this.match !== null &&
+      !this.isOver &&
+      !!view?.seats.every(
+        ({ seat }) =>
+          seat === view.you ||
+          (view.you !== view.hub && seat !== view.hub) ||
+          transport?.path(seat) === 'direct',
+      );
+    return !isDirect || globalThis.document?.visibilityState !== 'hidden';
   }
 
   private async join(
@@ -793,6 +814,7 @@ export class Session {
       invite: client?.invite ?? null,
       knocks: view?.knocks ?? [],
       knockUntil: client?.knockUntil ?? null,
+      locked: view?.locked ?? false,
       gameId: this.table?.game ?? this.match?.game ?? null,
       settings: this.table?.terms.settings ?? null,
       seats: (view?.seats ?? []).map(({ seat, name, online }) => ({

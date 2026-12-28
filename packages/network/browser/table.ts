@@ -67,7 +67,17 @@ export class Player {
     readonly page: Page,
     private readonly place: Place,
     private readonly way: Way,
-  ) {}
+  ) {
+    page.on('websocket', (socket) =>
+      socket.on('framesent', ({ payload }) => {
+        if (typeof payload !== 'string') return;
+        const type = /^\{"type":"(description|candidates)"/.exec(payload)?.[1];
+        if (type) this.signals.push(type);
+      }),
+    );
+  }
+  /** Kinds of the signaling messages this player has sent. */
+  readonly signals: string[] = [];
 
   /** Loads the page. After the first time this is a reload. */
   async load(): Promise<void> {

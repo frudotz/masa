@@ -82,6 +82,55 @@ test('a direct match ends properly although the room service dies', async ({
   expect((await players[1]!.now()).service?.state).not.toBe('open');
 });
 
+test('a direct setup costs each side two signaling messages', async ({
+  browser,
+  browserName,
+}) => {
+  test.skip(browserName === 'webkit', NO_CANDIDATES);
+  const players = await start(browser, 2, 'direct');
+  const [host, guest] = players as [Player, Player];
+  // Longer than candidates are held back.
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 800));
+  const once = ['candidates', 'description'];
+  for (let setup = 1; setup <= 3; setup++) {
+    await settled();
+    for (const { signals } of players)
+      expect(signals.splice(0).sort()).toEqual(once);
+    await (setup % 2 ? guest : host).reload();
+    for (const player of players)
+      await player.until({ status: 'playing', mode: 'direct' });
+  }
+});
+
+test('a hidden page in a direct match leaves the room service alone', async ({
+  browser,
+  browserName,
+}) => {
+  test.skip(browserName === 'webkit', NO_CANDIDATES);
+  const players = await start(browser, 2, 'direct');
+  const { page } = players[1]!;
+  const show = (state: 'hidden' | 'visible') =>
+    page.evaluate((state) => {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: state,
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, state);
+  let requests = 0;
+  page.on('request', () => requests++);
+  await show('hidden');
+  await lab!.stop();
+  lab = null;
+  await page.waitForFunction(() => table.now.service?.state === 'waiting');
+  for (let minute = 0; minute < 5; minute++) await players[1]!.skip(60_000);
+  await move(players);
+  expect(requests).toBe(0);
+  await show('visible');
+  await expect.poll(() => requests).toBe(1);
+  same(await finish(players));
+});
+
 test('two seats play to the result over the relay', async ({ browser }) => {
   const players = await start(browser, 2, 'relay');
   same(await finish(players));

@@ -55,7 +55,8 @@ class FakeChannel {
     const copy = data.slice().buffer;
     queueMicrotask(() => {
       this.bufferedAmount -= data.length;
-      this.other?.onmessage?.({ data: copy });
+      if (this.other?.readyState === 'open')
+        this.other.onmessage?.({ data: copy });
       if (this.bufferedAmount <= this.bufferedAmountLowThreshold)
         this.onbufferedamountlow?.();
     });

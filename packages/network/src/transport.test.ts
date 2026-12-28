@@ -12,7 +12,7 @@ describe('direct links', () => {
   test('connect every guest with the hub and need few signals', async () => {
     const star = await Star.of(4);
     expect(star.paths()).toEqual(Array(6).fill('direct'));
-    star.clock.advance(100);
+    star.clock.advance(500);
     // A description and a batch of candidates in each direction, for each guest.
     expect(star.signals).toHaveLength(3 * 4);
     star.send(0, [1, 2, 3], 'hello');
@@ -25,6 +25,34 @@ describe('direct links', () => {
       ['0:hello'],
     ]);
     expect(star.frames).toEqual([]);
+  });
+
+  test('send all candidates of a setup in one message', async () => {
+    const star = await Star.of(2);
+    star.clock.advance(500);
+    const batches = () =>
+      star.signals.flatMap(({ signal }) =>
+        signal.type === 'candidates' ? [signal.candidates.length] : [],
+      );
+    expect(batches()).toEqual([2, 2]);
+    // Another network: ten candidates that come one by one, the last ones from a slow STUN server.
+    const [peer] = star.rtc.peers;
+    const find = (candidate: object | null) =>
+      peer!.onicecandidate!({ candidate });
+    for (let count = 0; count < 10; count++) {
+      find({ candidate: 'fake', sdpMid: '0', sdpMLineIndex: count });
+      star.clock.advance(45);
+    }
+    expect(batches()).toEqual([2, 2]);
+    // The end of gathering ends the wait.
+    find(null);
+    expect(batches()).toEqual([2, 2, 10]);
+    // Without that end they do not wait forever.
+    find({ candidate: 'fake', sdpMid: '0', sdpMLineIndex: 0 });
+    star.clock.advance(499);
+    expect(batches()).toHaveLength(3);
+    star.clock.advance(1);
+    expect(batches()).toEqual([2, 2, 10, 1]);
   });
 
   test('go on without the room', async () => {
@@ -54,8 +82,15 @@ describe('direct links', () => {
 
   test.each([0, 1])('are made again after seat %i reloads', async (seat) => {
     const star = await Star.of(2);
+    star.clock.advance(500);
+    star.signals.length = 0;
     await star.reload(seat);
+    // A guest cannot know at once that the hub has lost the link.
+    star.clock.advance(1_000);
+    await star.idle();
+    star.clock.advance(500);
     expect(star.paths()).toEqual(['direct', 'direct']);
+    expect(star.signals).toHaveLength(4);
     star.send(0, [1], 'one');
     star.send(1, [0], 'two');
     await star.idle();
@@ -65,13 +100,19 @@ describe('direct links', () => {
 
   test('survive a new connection of the hub to the room', async () => {
     const star = await Star.of(2);
+    star.clock.advance(500);
     const before = star.rtc.peers.length;
+    star.signals.length = 0;
     star.change((view) => ({
       ...view,
       seats: view.seats.map((seat) => ({ ...seat, connection: 2 })),
     }));
     await star.idle();
+    star.clock.advance(60_000);
+    await star.idle();
     expect(star.paths()).toEqual(['direct', 'direct']);
+    // A phone reconnects often. That must not cost the room anything more.
+    expect(star.signals).toEqual([]);
     expect(star.rtc.peers).toHaveLength(before);
     expect(star.seats[1]!.links).toEqual(['+0']);
   });
@@ -91,10 +132,28 @@ describe('direct links', () => {
     expect(guest!.connectionState).not.toBe('closed');
     star.rtc.works = true;
     star.clock.advance(1);
-    await star.idle();
     expect(guest!.connectionState).toBe('closed');
+    expect(star.seats[1]!.transport.path(0)).toBe('connecting');
+    star.clock.advance(1_000);
+    await star.idle();
     expect(star.paths()).toEqual(['direct', 'direct']);
     expect(star.seats[1]!.links).toEqual(['+0', '-0', '+0']);
+  });
+
+  test('do not call the page of a hub that is just being reloaded', async () => {
+    const star = await Star.of(2);
+    star.clock.advance(500);
+    star.signals.length = 0;
+    // The browser closes the link of the old page before the room knows of the new one.
+    for (const peer of star.rtc.live) peer.channel.onclose?.();
+    await star.idle();
+    star.clock.advance(300);
+    expect(star.signals).toEqual([]);
+    await star.reload(0);
+    star.clock.advance(500);
+    await star.idle();
+    expect(star.paths()).toEqual(['direct', 'direct']);
+    expect(star.signals).toHaveLength(4);
   });
 
   test('hold back what the other side does not read', async () => {

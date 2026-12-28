@@ -1,8 +1,11 @@
 import type { Candidate, Clock, Signal } from '@masa/lobby';
 import { PACKET_BYTES } from './packet';
 
-/** Candidates of this long travel in one message, because each one counts against the free quota. */
-const BATCH_MS = 100;
+/**
+ * Candidates wait for the end of gathering, but not longer than this, and travel in one message:
+ * each message counts against the seat's share of the room. A STUN answer normally comes sooner.
+ */
+const BATCH_MS = 500;
 const MAX_CANDIDATES = 40;
 /** A dead path often comes back by itself. The guest restarts ICE early in this time. */
 const RESTART_MS = 1_500;
@@ -10,8 +13,13 @@ export const RECOVER_MS = 5_000;
 const HIGH_WATER = 65_536;
 const QUEUE_BYTES = 2 * 1_048_576;
 
-const TAG = /^a=x-masa:([\w-]{1,40})\.(\d{1,6}|gone)\r?\n/m;
-export type Tag = { readonly id: string; readonly round: number | 'gone' };
+/** Asks over the link itself whether the other page still has it. That costs no signaling. */
+const PROBE_MS = 1_000;
+const PING = 1;
+const PONG = 2;
+
+const TAG = /^a=x-masa:([\w-]{1,40})\.(\d{1,6})\r?\n/m;
+export type Tag = { readonly id: string; readonly round: number };
 
 /** Names the link and the offer that a description belongs to. SDP itself cannot tell. */
 export const withTag = (sdp: string, { id, round }: Tag): string =>
@@ -20,7 +28,7 @@ export function readTag(sdp: string): Tag | null {
   const match = TAG.exec(sdp);
   if (!match) return null;
   const [, id, round] = match;
-  return { id: id!, round: round === 'gone' ? round : Number(round) };
+  return { id: id!, round: Number(round) };
 }
 
 export type Rtc = {
@@ -31,8 +39,8 @@ type LinkEvents = {
   signal(signal: Signal): void;
   opened(): void;
   packet(packet: Uint8Array): void;
-  /** Once, also when setup failed. */
-  closed(): void;
+  /** Once, also when setup failed. `unknown`: the page on the other side does not have it. */
+  closed(unknown: boolean): void;
 };
 
 /**
@@ -51,6 +59,7 @@ export class Link {
   private cancelBatch: (() => void) | null = null;
   private cancelRestart = () => {};
   private cancelRecover = () => {};
+  private cancelProbe = () => {};
   private readonly queue: Uint8Array<ArrayBuffer>[] = [];
   private queued = 0;
   private over = false;
@@ -79,16 +88,27 @@ export class Link {
     };
     channel.onclose = () => this.close();
     channel.onmessage = ({ data }) => {
-      if (data instanceof ArrayBuffer && data.byteLength <= PACKET_BYTES)
-        this.on.packet(new Uint8Array(data));
-      else this.close();
+      if (!(data instanceof ArrayBuffer) || data.byteLength > PACKET_BYTES)
+        return this.close();
+      this.cancelProbe();
+      const packet = new Uint8Array(data);
+      // A real packet is never this short.
+      if (packet.length > 1) this.on.packet(packet);
+      else if (packet[0] === PING) this.send(new Uint8Array([PONG]));
     };
     peer.onicecandidate = ({ candidate }) => this.gather(candidate);
     peer.onconnectionstatechange = () => this.changed();
     if (role === 'guest') this.offer(false);
   }
 
-  /** Looks for a new path. Also asks the hub whether it still has this link. */
+  /** Closes the link unless the other side answers soon. */
+  probe(): void {
+    if (!this.send(new Uint8Array([PING]))) return;
+    this.cancelProbe();
+    this.cancelProbe = this.clock.after(PROBE_MS, () => this.close(true));
+  }
+
+  /** Looks for a new path. */
   restart(): void {
     if (this.role === 'guest') this.offer(true);
   }
@@ -126,17 +146,18 @@ export class Link {
     return this.open;
   }
 
-  close(): void {
+  close(unknown = false): void {
     if (this.over) return;
     this.over = true;
     this.open = false;
     this.cancelBatch?.();
     this.cancelRestart();
     this.cancelRecover();
+    this.cancelProbe();
     this.peer.onicecandidate = null;
     this.peer.onconnectionstatechange = null;
     this.peer.close();
-    this.on.closed();
+    this.on.closed(unknown);
   }
 
   private run(step: () => Promise<void>): void {

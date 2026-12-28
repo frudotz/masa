@@ -238,10 +238,10 @@ export async function play(
     if (match!.result) return;
     const seatOf = (player: Player) =>
       player.now.seats.find(({ isLocal }) => isLocal)!.seat;
-    // Nobody plays this fast. The room and its client both limit messages per 10 s.
-    if (move % 10 === 9) {
-      await first.lab.advance(10_000);
-      for (const player of players) player.clock.skip(10_000);
+    // Nobody plays this fast. The room and its client both limit messages per minute.
+    if (move % 20 === 19) {
+      await first.lab.advance(60_000);
+      for (const player of players) player.clock.skip(60_000);
     }
     const mover = () =>
       players.find((player) => seatOf(player) === first.toy!.turn);

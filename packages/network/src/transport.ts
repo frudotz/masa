@@ -6,13 +6,14 @@ import type {
   Roster,
   Signal,
 } from '@masa/lobby';
+import { isUsedUp } from '@masa/lobby';
 import {
   encodeRelay,
   parseRelay,
   RELAY_BROADCAST,
   relayPayloadLimit,
 } from '@masa/protocol';
-import { Link, readTag, withTag } from './link';
+import { Link, readTag } from './link';
 import type { Rtc } from './link';
 import { pack, PACKET_BYTES, unpack } from './packet';
 import type { Item } from './packet';
@@ -23,6 +24,11 @@ import type { RelayCipher } from './relay';
 export const DIRECT_MS = 10_000;
 /** While the relay carries a seat, direct is tried again this often, each time after a longer wait. */
 const REDIAL = { first: 30_000, tries: 3 };
+/**
+ * After a direct link is lost. If the hub's page was reloaded, the room says so in this time, and an
+ * offer to the old page would be wasted.
+ */
+const REPLACE_MS = 1_000;
 /** A refused relay frame is lost. The state is sent again after this. */
 const REPEAT = { ms: 1_000, tries: 3 };
 
@@ -64,6 +70,8 @@ type Peer = {
   current: boolean;
   /** Direct had its chance. */
   relay: boolean;
+  /** A new link follows within `REPLACE_MS`. */
+  soon: boolean;
   path: Path;
   /** Relay keys and epoch of the last announcement. */
   ident: string;
@@ -162,24 +170,13 @@ export class Transport {
     if (!tag || signal.kind !== (isHub ? 'offer' : 'answer')) return;
     if (!isHub) {
       if (tag.id !== peer.link?.id) return;
-      // The hub was reloaded and has nothing left of this link.
-      if (tag.round === 'gone') return this.dial(peer, peer.dialled, true);
       if (tag.round !== peer.link.round) return;
       peer.current = true;
       return peer.link.accept(signal, tag.round);
     }
-    if (tag.round === 'gone') return;
     if (tag.id !== peer.link?.id) {
-      if (tag.round > 1) {
-        const sdp = withTag('v=0\r\n', { id: tag.id, round: 'gone' });
-        this.options.room.send({
-          type: 'description',
-          kind: 'answer',
-          sdp,
-          to: from,
-        });
-        return;
-      }
+      // A restart of a link that this page no longer has. The guest gives it up by itself.
+      if (tag.round > 1) return;
       this.connect(peer, tag.id, 'hub');
     }
     peer.current = true;
@@ -214,7 +211,7 @@ export class Transport {
     if (code === 'relay-off') this.blocked = { reason: 'relay-off' };
     else if (code === 'quota' && lane === 'relay')
       this.blocked = {
-        reason: reason === 'room' ? 'used-up' : 'quota',
+        reason: isUsedUp(reason) ? 'used-up' : 'quota',
         resetAt: resetAt ?? 0,
       };
     else if (code === 'offline' || code === 'epoch' || code === 'refused') {
@@ -272,6 +269,7 @@ export class Transport {
         link: null,
         current: false,
         relay: this.options.rtc === null,
+        soon: false,
         path: 'down',
         ident: '',
         dialled: 0,
@@ -294,11 +292,11 @@ export class Transport {
     peer.path = 'down';
   }
 
-  /** Guest only. An open link is kept and asked to prove that the hub still knows it. */
-  private dial(peer: Peer, connection: number, fresh = false): void {
+  /** Guest only. An open link is kept if the hub still has it. */
+  private dial(peer: Peer, connection: number): void {
     peer.dialled = connection;
     if (!this.options.rtc) return;
-    if (peer.link?.open && !fresh) return peer.link.restart();
+    if (peer.link?.open) return peer.link.probe();
     this.connect(peer, newId(), 'guest');
   }
 
@@ -307,6 +305,7 @@ export class Transport {
     if (!rtc) return;
     const old = peer.link;
     peer.link = null;
+    peer.soon = false;
     peer.cancel();
     old?.close();
     const link: Link = new Link(id, role, rtc, clock, {
@@ -326,8 +325,8 @@ export class Transport {
         on.changed();
       },
       packet: (packet) => this.deliver(peer, packet),
-      closed: () => {
-        if (peer.link === link) this.lost(peer, role);
+      closed: (unknown) => {
+        if (peer.link === link) this.lost(peer, role, unknown);
       },
     });
     peer.link = link;
@@ -340,12 +339,13 @@ export class Transport {
     this.refresh(peer);
   }
 
-  private lost(peer: Peer, role: 'guest' | 'hub'): void {
+  private lost(peer: Peer, role: 'guest' | 'hub', unknown: boolean): void {
     const { room, clock, on } = this.options;
     const wasDirect = peer.path === 'direct';
     peer.link = null;
     peer.cancel();
     const redial = () => {
+      peer.soon = false;
       const hub = room.view?.seats.find(({ seat }) => seat === peer.seat);
       if (room.open && hub?.online) this.dial(peer, hub.connection);
       // The next view that shows the hub online calls it.
@@ -354,8 +354,11 @@ export class Transport {
     };
     if (!wasDirect) peer.relay = true;
     if (role === 'guest' && !this.over) {
-      if (wasDirect) redial();
-      else if (peer.redials < REDIAL.tries)
+      if (unknown) redial();
+      else if (wasDirect) {
+        peer.soon = true;
+        peer.cancel = clock.after(REPLACE_MS, redial);
+      } else if (peer.redials < REDIAL.tries)
         peer.cancel = clock.after(REDIAL.first * 2 ** peer.redials++, redial);
     }
     this.refresh(peer);
@@ -370,7 +373,7 @@ export class Transport {
       ? 'direct'
       : relay
         ? 'relay'
-        : peer.link
+        : peer.link || peer.soon
           ? 'connecting'
           : 'down';
     const linked = peer.path === 'direct' || peer.path === 'relay';
