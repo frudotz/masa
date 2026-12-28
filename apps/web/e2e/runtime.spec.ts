@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -19,7 +21,6 @@ test.use({
 /** Headless test bundle, independent of the UI entry and its asset budget. */
 test('the runtime survives a real page reload, rotates and changes games', async ({
   browser,
-  baseURL,
 }) => {
   test.setTimeout(90000);
   const output = await build({
@@ -40,7 +41,15 @@ test('the runtime survives a real page reload, rotates and changes games', async
   if (!chunk || !('output' in chunk) || chunk.output[0]?.type !== 'chunk')
     throw new Error('Missing runtime bundle');
   const script = chunk.output[0].code;
-  const origin = new URL(baseURL!).origin;
+  // A real address: Chromium keeps a page from a mocked response away from local servers.
+  const site = createServer((_, response) => {
+    response.setHeader('Content-Type', 'text/html');
+    response.end('<!doctype html><title>Runtime</title>');
+  });
+  await new Promise<void>((resolve) =>
+    site.listen(0, '127.0.0.1', () => resolve()),
+  );
+  const origin = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
   const lab = await startLab({ vars: { ALLOWED_ORIGINS: origin } });
   const service = (await lab.mf.ready).origin;
   const host = await browser.newPage(),
@@ -55,13 +64,7 @@ test('the runtime survives a real page reload, rotates and changes games', async
   };
   try {
     for (const page of [host, guest]) {
-      await page.route(origin + '/runtime-test', (route) =>
-        route.fulfill({
-          contentType: 'text/html',
-          body: '<!doctype html><title>Runtime</title>',
-        }),
-      );
-      await page.goto(origin + '/runtime-test');
+      await page.goto(origin);
       await load(page);
     }
     const invite = await host.evaluate(async () => {
@@ -128,5 +131,6 @@ test('the runtime survives a real page reload, rotates and changes games', async
     await host.close();
     await guest.close();
     await lab.stop();
+    site.close();
   }
 });
