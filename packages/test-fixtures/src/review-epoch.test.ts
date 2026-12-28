@@ -1,10 +1,15 @@
 import { expect, test } from 'vitest';
 import {
   authenticate,
+  bodyHash,
   encodeWire,
+  prepareAuthorityEntry,
   signBody,
   signingIntents,
+  transitionEpoch,
 } from '@masa/protocol';
+import type { WireMessage } from '@masa/protocol';
+import { sha256 } from './test-support.test-helper';
 import {
   match,
   Model,
@@ -21,7 +26,7 @@ function fixed<T>(
   test(name, async () => desired(await arrange()));
 }
 
-const window = { kind: 'removal-window' } as const;
+const window = (seat: number) => ({ kind: 'removal-window', seat }) as const;
 const consent = { kind: 'consent' } as const;
 const pause = (absent: number) => ({ kind: 'pause', absent }) as const;
 const chooseBase = { kind: 'choose-base' } as const;
@@ -48,7 +53,7 @@ async function commitMove(
 
 async function grantRemoval(game: Model, removed: number, seats: number[]) {
   for (const seat of seats)
-    for (const event of [pause(removed), window, consent])
+    for (const event of [pause(removed), window(removed), consent])
       await game.handle(seat, event);
   await game.grant();
   for (const seat of seats) await game.deliver(seat, game.grants.at(-1)!);
@@ -244,7 +249,7 @@ test('sound: one made-up consent tip only stalls, it never moves the base', asyn
   const game = await model(4);
   await commitMove(game, 0, [0, 1, 2, 3]);
   for (const seat of [1, 2])
-    for (const event of [pause(0), window, consent])
+    for (const event of [pause(0), window(0), consent])
       await game.handle(seat, event);
   const body = game.states[1]!.consent!;
   await game.publish(
@@ -263,4 +268,82 @@ test('sound: one made-up consent tip only stalls, it never moves the base', asyn
     });
   }
   expect(encodeWire(game.grants[0]!).length).toBeGreaterThan(0);
+});
+
+// Findings of the second review, on the fixes for the first.
+test('a copied draft with another body is refused', async () => {
+  const game = await model(3);
+  const root = { revision: 0, hash: game.start.id };
+  const draft = await prepareAuthorityEntry(
+    sha256,
+    game.body(root, 1, 0, null),
+  );
+  const forged = { ...draft, body: game.body(root, 1, 0, 0) };
+  const offer = (item: typeof draft) =>
+    transitionEpoch(game.states[0]!, { kind: 'offer', draft: item }).kind;
+  expect([offer(forged), offer(draft)]).toEqual(['none', 'store']);
+});
+
+test('an entry with an input but no player never becomes the base', async () => {
+  const game = await model(3);
+  const root = { revision: 0, hash: game.start.id };
+  const body = { ...game.body(root, 1, 0, 0), input: game.start.id };
+  await game.publish(0, body, false);
+  for (const event of [pause(2), window(2), consent])
+    await game.handle(1, event);
+  const tip = { revision: 1, hash: await bodyHash(sha256, body) };
+  await game.publish(0, { ...game.states[1]!.consent!, seat: 0, tip }, false);
+  await game.grant();
+  await game.deliver(1, game.grants[0]!);
+  await game.deliver(1, game.proposals[0]!.message.entry);
+  await game.handle(1, chooseBase);
+  expect(game.states[1]).toMatchObject({ localBase: null, history: [] });
+});
+
+test('a removed seat catches up from what the others store', async () => {
+  const game = await model(3);
+  // Seat 2 votes for the first move but never sees its certificate. The second one wins.
+  await game.offer(0, null, 'none');
+  for (const seat of [0, 1, 2])
+    await game.deliver(seat, game.proposals[0]!.message);
+  for (const seat of [0, 1])
+    await game.deliver(seat, game.voteCertificates()[0]!);
+  await game.offer(0, 0, 'none');
+  for (const seat of [0, 1])
+    await game.deliver(seat, game.proposals[1]!.message);
+  await changeMembers(game, 2, [0, 1]);
+  const rows: WireMessage[] = game.states[1]!.history.flatMap(
+    ({ signed, action, proof }) => [
+      { kind: 'PROPOSAL' as const, entry: signed, action },
+      proof,
+    ],
+  );
+  for (const message of [game.grants[0]!, ...rows])
+    await game.deliver(2, message);
+  expect(game.states[2]).toMatchObject({
+    phase: 'removed',
+    result: { winners: [0] },
+  });
+});
+
+test('a removed host cannot stop a seat that already signed the base', async () => {
+  const game = await model(4);
+  await grantRemoval(game, 0, [1, 2, 3]);
+  for (const seat of [1, 2, 3]) await game.handle(seat, chooseBase);
+  const root = { revision: 0, hash: game.start.id };
+  for (let entry = 0; entry < 2; entry++)
+    await game.publish(0, game.body(root, 1, 0, null), false);
+  for (const { message } of game.entries.values())
+    await game.deliver(2, message);
+  await game.deliver(2, game.openings[0]!);
+  expect(game.states[2]).toMatchObject({ phase: 'playing', endReason: null });
+  expect(game.states[2]!.clash).toHaveLength(2);
+});
+
+test('the proof of the open epoch survives later moves', async () => {
+  const game = await model(4);
+  await changeMembers(game, 3, [0, 1, 2]);
+  await commitMove(game, 0, [0, 1, 2]);
+  expect(game.states[1]!.head.revision).toBe(1);
+  expect(game.states[1]!.openingProof).toEqual(game.openings[0]);
 });

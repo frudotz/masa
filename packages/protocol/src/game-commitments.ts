@@ -121,6 +121,8 @@ export function diceRound(scope: DiceScope): DiceRound {
  * Call once per verified new epoch, with the selected base's dice state. If authority and
  * contributor both stay, the same commitment and nonce stay too: the authority may already know
  * the result, so a leaving guest must not buy it a new roll.
+ * The contributor must not get one either. So the authority sends DICE_REVEAL only after the draft
+ * ENTRY with this roll is durable: then every later base contains the roll.
  */
 export function retryDice(
   round: DiceRound,

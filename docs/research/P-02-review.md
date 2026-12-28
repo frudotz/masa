@@ -3,6 +3,8 @@
 2026-12-28. Reviewed commit `d83dd19`. Reviewer did not write the package. No production code was changed.
 
 > **Resolution, same day.** All findings are accepted. H1 to H5, M1, M3 to M9 and L1 to L4 are fixed in the package. M2 is an ordering rule for the room service (ADR-0003 step 1, P-03 acceptance). The review tests now state the wanted behaviour as plain tests, so `REVIEW_RAW` below is history. The text below describes `d83dd19`.
+>
+> **Second review, of the fixes (`3565d68`).** No split history and no lost move. Three holes in liveness or fairness (a contributor could try again after seeing the dice secret, the proof of an open epoch was forgotten, a blink cancelled the removal permission) and six smaller points; all are fixed and tested, except the dice order, which is a rule for the game runtime (P-06). Its campaign replaced the first liveness test.
 
 **Verdict: ACCEPT WITH CHANGES.** No way was found to give two honest seats different committed histories or to lose a committed move. H1 to H5 should be fixed before P-03, P-04 and the hidden-information games build on this contract: H1 to H4 end or block matches in which everybody is honest, and H5 publishes hidden cards.
 

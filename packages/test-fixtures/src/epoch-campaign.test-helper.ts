@@ -89,7 +89,7 @@ async function run(
     } else if (action < 0.76 && step > 15) {
       await model.handle(seat, { kind: 'pause', absent: loser }, crash);
     } else if (action < 0.8) {
-      await model.handle(seat, { kind: 'removal-window' }, crash);
+      await model.handle(seat, { kind: 'removal-window', seat: loser }, crash);
     } else if (action < 0.82) {
       await model.handle(seat, { kind: 'reconnect', seat: loser }, crash);
     } else if (action < 0.88) {
@@ -135,8 +135,15 @@ async function run(
       return model.handle(seat, { kind: 'pause', absent: loser }, crash);
     }
     if (state.phase === 'paused') {
-      if (!state.removalAllowed)
-        return model.handle(seat, { kind: 'removal-window' }, crash);
+      const extra = state.absent.find((item) => item !== state.removable);
+      if (state.removable !== null && extra !== undefined)
+        return model.handle(seat, { kind: 'reconnect', seat: extra }, crash);
+      if (state.removable === null)
+        return model.handle(
+          seat,
+          { kind: 'removal-window', seat: loser },
+          crash,
+        );
       if (!state.consent) return model.handle(seat, { kind: 'consent' }, crash);
       await model.grant();
       if (grant) await model.deliver(seat, grant, crash);
