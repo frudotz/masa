@@ -8,7 +8,9 @@ Phase 1, wave 2; started 2026-12-28 under the binding zero-cost constraint (mast
 | P-01 monorepo and CI | merged; check, 62 tests, build, bundle and three browser engines re-run by the orchestrator; 10 planted violations rejected. GitHub Actions enabled on 2026-12-28 after the owner made the repository public and approved it |
 | P-02 SDK, engine, protocol | merged after two independent reviews (`docs/research/P-02-review.md`); 145 tests and three browser engines pass |
 | P-03 room service | merged after three review rounds; 280 tests on local workerd, nothing deployed. Real Cloudflare behaviour stays BLOCKED until the first approved deploy |
-| P-04 transport and recovery | PR #7; findings of two independent reviews fixed (14 and 7), 744 tests pass; last short look at the fixes running. Loopback only, real networks wait for G1 |
+| P-04 transport and recovery | merged after three review rounds; 744 tests. Four small follow-ups in progress (`fix/lobby-rejoin`). Loopback only, real networks wait for G1 |
+| P-06 game runtime | in progress on `feat/P-06-runtime` |
+| P-09 manual connection | in progress on `feat/P-09-manual` |
 | G-02, G-03 draughts and chess rules | merged (rules only, no UI, bot or clock); perft and an independent capture search agree |
 | G-01 Kızma Birader | classic rules and bot replace the invented race; merged, 71 tests |
 | G-04 Amiral Battı | classic grid, 93 tests, two independent reviews of secrecy and verdict; merged |
