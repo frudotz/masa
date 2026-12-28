@@ -1,0 +1,106 @@
+name: Phase 1 CI
+
+on:
+  pull_request:
+    paths: &phase1_paths
+      - '*'
+      - '.github/workflows/**'
+      - 'apps/**'
+      - 'packages/**'
+      - 'workers/**'
+      - 'games/**'
+      - 'scripts/**'
+  push:
+    branches: [main]
+    paths: *phase1_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  COREPACK_DEFAULT_TO_LATEST: '0'
+
+jobs:
+  validation:
+    name: ${{ matrix.task }}
+    if: vars.MASA_ACTIONS_ZERO_COST == 'verified'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [Check, Test, Build, Supply chain]
+    steps:
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - &node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - &store
+        name: Locate pnpm store
+        id: pnpm-store
+        run: echo "path=$(corepack pnpm store path)" >> "$GITHUB_OUTPUT"
+      - &pnpm_cache
+        name: Cache pnpm store
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: ${{ runner.os }}-${{ runner.arch }}-pnpm-${{ hashFiles('package.json', 'pnpm-lock.yaml') }}
+      - &install
+        name: Install locked dependencies
+        run: corepack pnpm install --frozen-lockfile
+      - name: Check types, lint, format and policies
+        if: matrix.task == 'Check'
+        run: |
+          corepack pnpm check
+          corepack pnpm check:workflow
+      - name: Run unit and property tests
+        if: matrix.task == 'Test'
+        run: corepack pnpm test
+      - name: Build and enforce compressed bundle budgets
+        if: matrix.task == 'Build'
+        run: |
+          corepack pnpm build
+          corepack pnpm check:bundle
+      - name: Check licences, advisories and secrets, and generate SBOMs
+        if: matrix.task == 'Supply chain'
+        run: |
+          corepack pnpm exec run-p check:licenses check:audit check:secrets sbom:generate
+
+  playwright:
+    name: Playwright (${{ matrix.engine }})
+    if: vars.MASA_ACTIONS_ZERO_COST == 'verified'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    steps:
+      - *checkout
+      - *node
+      - *store
+      - *pnpm_cache
+      - *install
+      - name: Cache Playwright browser
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-${{ runner.arch }}-playwright-${{ matrix.engine }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Install selected browser and Linux libraries
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: corepack pnpm exec playwright install --with-deps "$ENGINE"
+      - name: Run browser smoke test
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: corepack pnpm test:e2e --project "$ENGINE"

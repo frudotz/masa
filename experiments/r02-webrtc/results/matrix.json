@@ -1,0 +1,3477 @@
+{
+  "environment": {
+    "date": "2026-12-28T12:55:16.316Z",
+    "node": "v24.24.0",
+    "platform": "darwin",
+    "release": "27.2.0",
+    "arch": "arm64",
+    "browserMajors": {
+      "chromium": "158",
+      "firefox": "159",
+      "webkit": "27",
+      "chromiumPlain": "158",
+      "firefoxPlain": "159"
+    }
+  },
+  "rows": [
+    {
+      "engines": [
+        "chromium",
+        "chromium"
+      ],
+      "mode": "direct",
+      "faults": false,
+      "minute": false,
+      "status": "PASS",
+      "joinMs": [
+        13.1
+      ],
+      "rttMs": [
+        0.6
+      ],
+      "gathering": [
+        [
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ]
+      ],
+      "paths": [
+        [
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "host",
+            "sent": 2382,
+            "received": 2706
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "host",
+            "sent": 2706,
+            "received": 2382
+          }
+        ]
+      ],
+      "setup": {
+        "http": 4,
+        "upgrades": 2,
+        "wsIn": 5,
+        "wsOut": 8,
+        "rowsRead": 6,
+        "rowsWritten": 6,
+        "alarmSets": 2,
+        "alarms": 0,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 0,
+        "closed": 0
+      },
+      "lifecycle": {
+        "http": 4,
+        "upgrades": 2,
+        "wsIn": 5,
+        "wsOut": 9,
+        "rowsRead": 9,
+        "rowsWritten": 9,
+        "alarmSets": 4,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 2
+      }
+    },
+    {
+      "engines": [
+        "chromium",
+        "chromium"
+      ],
+      "mode": "relay",
+      "faults": false,
+      "minute": false,
+      "status": "PASS",
+      "joinMs": [
+        84
+      ],
+      "rttMs": [
+        0.5,
+        0.5,
+        0.3,
+        0.2,
+        0.3,
+        0.2,
+        0.2,
+        0.2,
+        0.2,
+        0.2,
+        0.2,
+        0.2,
+        0.2,
+        0.3,
+        0.1,
+        0.2,
+        0.2,
+        0.2,
+        0.2,
+        0.1,
+        0.2,
+        0.2,
+        0.3,
+        0.2,
+        0.2,
+        0.2,
+        0.2,
+        0.1,
+        0.3,
+        0.1,
+        0.2
+      ],
+      "gathering": [
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ]
+      ],
+      "paths": [
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 2381,
+            "received": 2704
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 2704,
+            "received": 2381
+          }
+        ]
+      ],
+      "setup": {
+        "http": 4,
+        "upgrades": 2,
+        "wsIn": 5,
+        "wsOut": 8,
+        "rowsRead": 6,
+        "rowsWritten": 6,
+        "alarmSets": 2,
+        "alarms": 0,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 0,
+        "closed": 0
+      },
+      "bytes": 12688,
+      "actions": 30,
+      "before": [
+        2704,
+        2381
+      ],
+      "after": [
+        12364,
+        5409
+      ],
+      "projectedMinuteBytes": 2537.6,
+      "lifecycle": {
+        "http": 4,
+        "upgrades": 2,
+        "wsIn": 5,
+        "wsOut": 9,
+        "rowsRead": 9,
+        "rowsWritten": 9,
+        "alarmSets": 4,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 2
+      }
+    },
+    {
+      "engines": [
+        "chromium",
+        "chromium",
+        "chromium"
+      ],
+      "mode": "direct",
+      "faults": false,
+      "minute": false,
+      "status": "PASS",
+      "joinMs": [
+        10.6,
+        10.3
+      ],
+      "rttMs": [
+        0.4,
+        0.3
+      ],
+      "gathering": [
+        [
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          },
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ]
+      ],
+      "paths": [
+        [
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "host",
+            "sent": 2383,
+            "received": 2707
+          },
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "host",
+            "sent": 2382,
+            "received": 2705
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "host",
+            "sent": 2705,
+            "received": 2382
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "host",
+            "sent": 2707,
+            "received": 2383
+          }
+        ]
+      ],
+      "setup": {
+        "http": 6,
+        "upgrades": 3,
+        "wsIn": 10,
+        "wsOut": 16,
+        "rowsRead": 8,
+        "rowsWritten": 8,
+        "alarmSets": 2,
+        "alarms": 0,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 0,
+        "closed": 0
+      },
+      "lifecycle": {
+        "http": 6,
+        "upgrades": 3,
+        "wsIn": 10,
+        "wsOut": 19,
+        "rowsRead": 12,
+        "rowsWritten": 12,
+        "alarmSets": 4,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 3
+      }
+    },
+    {
+      "engines": [
+        "chromium",
+        "chromium",
+        "chromium"
+      ],
+      "mode": "relay",
+      "faults": false,
+      "minute": false,
+      "status": "PASS",
+      "joinMs": [
+        136.6,
+        83.3
+      ],
+      "rttMs": [
+        0.7,
+        0.6,
+        0.4,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.2,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.2,
+        0.3,
+        0.3,
+        0.2,
+        0.2,
+        0.3,
+        0.1,
+        0.3,
+        0.2,
+        0.3,
+        0.2,
+        0.3,
+        0.1,
+        0.3,
+        0.3,
+        0.2,
+        0.2,
+        0.2,
+        0.3,
+        0.1
+      ],
+      "gathering": [
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          },
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ]
+      ],
+      "paths": [
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 2416,
+            "received": 4170
+          },
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 2381,
+            "received": 2708
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 4170,
+            "received": 2416
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 2708,
+            "received": 2381
+          }
+        ]
+      ],
+      "setup": {
+        "http": 6,
+        "upgrades": 3,
+        "wsIn": 10,
+        "wsOut": 16,
+        "rowsRead": 8,
+        "rowsWritten": 8,
+        "alarmSets": 3,
+        "alarms": 0,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 0,
+        "closed": 0
+      },
+      "bytes": 12688,
+      "actions": 30,
+      "before": [
+        4170,
+        2416
+      ],
+      "after": [
+        13830,
+        5444
+      ],
+      "projectedMinuteBytes": 2537.6,
+      "lifecycle": {
+        "http": 6,
+        "upgrades": 3,
+        "wsIn": 10,
+        "wsOut": 19,
+        "rowsRead": 12,
+        "rowsWritten": 12,
+        "alarmSets": 5,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 3
+      }
+    },
+    {
+      "engines": [
+        "chromium",
+        "chromium",
+        "chromium",
+        "chromium"
+      ],
+      "mode": "direct",
+      "faults": false,
+      "minute": false,
+      "status": "PASS",
+      "joinMs": [
+        11.5,
+        12.9,
+        12.7
+      ],
+      "rttMs": [
+        0.5,
+        0.4,
+        0.4
+      ],
+      "gathering": [
+        [
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          },
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          },
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ]
+      ],
+      "paths": [
+        [
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "host",
+            "sent": 2385,
+            "received": 2707
+          },
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "host",
+            "sent": 2381,
+            "received": 2706
+          },
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "host",
+            "sent": 2381,
+            "received": 2707
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "host",
+            "sent": 2707,
+            "received": 2385
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "host",
+            "sent": 2707,
+            "received": 2381
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "host",
+            "sent": 2706,
+            "received": 2381
+          }
+        ]
+      ],
+      "setup": {
+        "http": 8,
+        "upgrades": 4,
+        "wsIn": 15,
+        "wsOut": 25,
+        "rowsRead": 10,
+        "rowsWritten": 10,
+        "alarmSets": 3,
+        "alarms": 0,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 0,
+        "closed": 0
+      },
+      "lifecycle": {
+        "http": 8,
+        "upgrades": 4,
+        "wsIn": 15,
+        "wsOut": 31,
+        "rowsRead": 15,
+        "rowsWritten": 15,
+        "alarmSets": 5,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 4
+      }
+    },
+    {
+      "engines": [
+        "chromium",
+        "chromium",
+        "chromium",
+        "chromium"
+      ],
+      "mode": "relay",
+      "faults": false,
+      "minute": false,
+      "status": "PASS",
+      "joinMs": [
+        137.5,
+        82.1,
+        81.9
+      ],
+      "rttMs": [
+        0.6,
+        0.5,
+        0.4,
+        0.9,
+        0.5,
+        0.4,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.2,
+        0.3,
+        0.3,
+        0.2,
+        0.3,
+        0.3,
+        0.4,
+        0.5,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.4,
+        0.3,
+        0.3,
+        0.4,
+        0.2,
+        0.4,
+        0.4,
+        0.3
+      ],
+      "gathering": [
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          },
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          },
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ]
+      ],
+      "paths": [
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 2381,
+            "received": 2707
+          },
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 2381,
+            "received": 2706
+          },
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 2382,
+            "received": 2706
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 2707,
+            "received": 2381
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 2706,
+            "received": 2382
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 2706,
+            "received": 2381
+          }
+        ]
+      ],
+      "setup": {
+        "http": 8,
+        "upgrades": 4,
+        "wsIn": 15,
+        "wsOut": 25,
+        "rowsRead": 10,
+        "rowsWritten": 10,
+        "alarmSets": 3,
+        "alarms": 0,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 0,
+        "closed": 0
+      },
+      "bytes": 12688,
+      "actions": 30,
+      "before": [
+        2707,
+        2381
+      ],
+      "after": [
+        12367,
+        5409
+      ],
+      "projectedMinuteBytes": 2537.6,
+      "lifecycle": {
+        "http": 8,
+        "upgrades": 4,
+        "wsIn": 15,
+        "wsOut": 31,
+        "rowsRead": 15,
+        "rowsWritten": 15,
+        "alarmSets": 5,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 4
+      }
+    },
+    {
+      "engines": [
+        "firefox",
+        "firefox"
+      ],
+      "mode": "direct",
+      "faults": false,
+      "minute": false,
+      "status": "PASS",
+      "joinMs": [
+        30
+      ],
+      "rttMs": [
+        0
+      ],
+      "gathering": [
+        [
+          {
+            "host": 4,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 4,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ]
+      ],
+      "paths": [
+        [
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "prflx",
+            "sent": 1517,
+            "received": 1660
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "host",
+            "sent": 1660,
+            "received": 1517
+          }
+        ]
+      ],
+      "setup": {
+        "http": 4,
+        "upgrades": 2,
+        "wsIn": 11,
+        "wsOut": 14,
+        "rowsRead": 6,
+        "rowsWritten": 6,
+        "alarmSets": 2,
+        "alarms": 0,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 0,
+        "closed": 0
+      },
+      "lifecycle": {
+        "http": 4,
+        "upgrades": 2,
+        "wsIn": 11,
+        "wsOut": 15,
+        "rowsRead": 9,
+        "rowsWritten": 9,
+        "alarmSets": 4,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 2
+      }
+    },
+    {
+      "engines": [
+        "firefox",
+        "firefox"
+      ],
+      "mode": "relay",
+      "faults": false,
+      "minute": false,
+      "status": "PASS",
+      "joinMs": [
+        32
+      ],
+      "rttMs": [
+        1,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "gathering": [
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ]
+      ],
+      "paths": [
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1517,
+            "received": 1661
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1661,
+            "received": 1517
+          }
+        ]
+      ],
+      "setup": {
+        "http": 4,
+        "upgrades": 2,
+        "wsIn": 5,
+        "wsOut": 8,
+        "rowsRead": 6,
+        "rowsWritten": 6,
+        "alarmSets": 2,
+        "alarms": 0,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 0,
+        "closed": 0
+      },
+      "bytes": 12962,
+      "actions": 30,
+      "before": [
+        1661,
+        1517
+      ],
+      "after": [
+        11475,
+        4665
+      ],
+      "projectedMinuteBytes": 2592.4,
+      "lifecycle": {
+        "http": 4,
+        "upgrades": 2,
+        "wsIn": 5,
+        "wsOut": 9,
+        "rowsRead": 9,
+        "rowsWritten": 9,
+        "alarmSets": 4,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 2
+      }
+    },
+    {
+      "engines": [
+        "firefox",
+        "firefox",
+        "firefox"
+      ],
+      "mode": "direct",
+      "faults": false,
+      "minute": false,
+      "status": "PASS",
+      "joinMs": [
+        17,
+        17
+      ],
+      "rttMs": [
+        0,
+        0
+      ],
+      "gathering": [
+        [
+          {
+            "host": 4,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          },
+          {
+            "host": 4,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 4,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 4,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ]
+      ],
+      "paths": [
+        [
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "prflx",
+            "sent": 1515,
+            "received": 1664
+          },
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "prflx",
+            "sent": 1514,
+            "received": 1662
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "host",
+            "sent": 1662,
+            "received": 1514
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "host",
+            "sent": 1664,
+            "received": 1515
+          }
+        ]
+      ],
+      "setup": {
+        "http": 6,
+        "upgrades": 3,
+        "wsIn": 22,
+        "wsOut": 28,
+        "rowsRead": 8,
+        "rowsWritten": 8,
+        "alarmSets": 2,
+        "alarms": 0,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 0,
+        "closed": 0
+      },
+      "lifecycle": {
+        "http": 6,
+        "upgrades": 3,
+        "wsIn": 22,
+        "wsOut": 31,
+        "rowsRead": 12,
+        "rowsWritten": 12,
+        "alarmSets": 4,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 3
+      }
+    },
+    {
+      "engines": [
+        "firefox",
+        "firefox",
+        "firefox"
+      ],
+      "mode": "relay",
+      "faults": false,
+      "minute": false,
+      "status": "PASS",
+      "joinMs": [
+        38,
+        37
+      ],
+      "rttMs": [
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      "gathering": [
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          },
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ]
+      ],
+      "paths": [
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1516,
+            "received": 1661
+          },
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1516,
+            "received": 1661
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1661,
+            "received": 1516
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1661,
+            "received": 1516
+          }
+        ]
+      ],
+      "setup": {
+        "http": 6,
+        "upgrades": 3,
+        "wsIn": 10,
+        "wsOut": 16,
+        "rowsRead": 8,
+        "rowsWritten": 8,
+        "alarmSets": 2,
+        "alarms": 0,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 0,
+        "closed": 0
+      },
+      "bytes": 12962,
+      "actions": 30,
+      "before": [
+        1661,
+        1516
+      ],
+      "after": [
+        11475,
+        4664
+      ],
+      "projectedMinuteBytes": 2592.4,
+      "lifecycle": {
+        "http": 6,
+        "upgrades": 3,
+        "wsIn": 10,
+        "wsOut": 19,
+        "rowsRead": 12,
+        "rowsWritten": 12,
+        "alarmSets": 4,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 3
+      }
+    },
+    {
+      "engines": [
+        "firefox",
+        "firefox",
+        "firefox",
+        "firefox"
+      ],
+      "mode": "direct",
+      "faults": false,
+      "minute": false,
+      "status": "PASS",
+      "joinMs": [
+        23,
+        22,
+        25
+      ],
+      "rttMs": [
+        0,
+        0,
+        1
+      ],
+      "gathering": [
+        [
+          {
+            "host": 4,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          },
+          {
+            "host": 4,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          },
+          {
+            "host": 4,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 4,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 4,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 4,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ]
+      ],
+      "paths": [
+        [
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "prflx",
+            "sent": 1515,
+            "received": 1661
+          },
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "prflx",
+            "sent": 1514,
+            "received": 1662
+          },
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "prflx",
+            "sent": 1517,
+            "received": 1662
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "host",
+            "sent": 1661,
+            "received": 1515
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "host",
+            "sent": 1662,
+            "received": 1514
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "host",
+            "sent": 1662,
+            "received": 1517
+          }
+        ]
+      ],
+      "setup": {
+        "http": 8,
+        "upgrades": 4,
+        "wsIn": 33,
+        "wsOut": 43,
+        "rowsRead": 10,
+        "rowsWritten": 10,
+        "alarmSets": 3,
+        "alarms": 0,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 0,
+        "closed": 0
+      },
+      "lifecycle": {
+        "http": 8,
+        "upgrades": 4,
+        "wsIn": 33,
+        "wsOut": 49,
+        "rowsRead": 15,
+        "rowsWritten": 15,
+        "alarmSets": 5,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 4
+      }
+    },
+    {
+      "engines": [
+        "firefox",
+        "firefox",
+        "firefox",
+        "firefox"
+      ],
+      "mode": "relay",
+      "faults": false,
+      "minute": false,
+      "status": "PASS",
+      "joinMs": [
+        57,
+        57,
+        57
+      ],
+      "rttMs": [
+        0,
+        1,
+        1,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      "gathering": [
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          },
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          },
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ]
+      ],
+      "paths": [
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1515,
+            "received": 1663
+          },
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1515,
+            "received": 1660
+          },
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1515,
+            "received": 1661
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1660,
+            "received": 1515
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1661,
+            "received": 1515
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1663,
+            "received": 1515
+          }
+        ]
+      ],
+      "setup": {
+        "http": 8,
+        "upgrades": 4,
+        "wsIn": 15,
+        "wsOut": 25,
+        "rowsRead": 10,
+        "rowsWritten": 10,
+        "alarmSets": 4,
+        "alarms": 0,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 0,
+        "closed": 0
+      },
+      "bytes": 12962,
+      "actions": 30,
+      "before": [
+        1660,
+        1515
+      ],
+      "after": [
+        11474,
+        4663
+      ],
+      "projectedMinuteBytes": 2592.4,
+      "lifecycle": {
+        "http": 8,
+        "upgrades": 4,
+        "wsIn": 15,
+        "wsOut": 31,
+        "rowsRead": 15,
+        "rowsWritten": 15,
+        "alarmSets": 6,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 4
+      }
+    },
+    {
+      "engines": [
+        "webkit",
+        "webkit"
+      ],
+      "mode": "direct",
+      "faults": false,
+      "minute": false,
+      "status": "FAIL",
+      "stage": "open",
+      "gathering": [
+        [
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": false,
+            "state": "new",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": false,
+            "state": "new",
+            "errors": 0
+          }
+        ]
+      ]
+    },
+    {
+      "engines": [
+        "webkit",
+        "webkit"
+      ],
+      "mode": "relay",
+      "faults": false,
+      "minute": false,
+      "status": "PASS",
+      "joinMs": [
+        151
+      ],
+      "rttMs": [
+        1,
+        2,
+        0,
+        1,
+        1,
+        0,
+        1,
+        0,
+        1,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1
+      ],
+      "gathering": [
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ]
+      ],
+      "paths": [
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1293,
+            "received": 1460
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1460,
+            "received": 1293
+          }
+        ]
+      ],
+      "setup": {
+        "http": 4,
+        "upgrades": 2,
+        "wsIn": 5,
+        "wsOut": 8,
+        "rowsRead": 6,
+        "rowsWritten": 6,
+        "alarmSets": 2,
+        "alarms": 0,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 0,
+        "closed": 0
+      },
+      "bytes": 12688,
+      "actions": 30,
+      "before": [
+        1460,
+        1293
+      ],
+      "after": [
+        11120,
+        4321
+      ],
+      "projectedMinuteBytes": 2537.6,
+      "lifecycle": {
+        "http": 4,
+        "upgrades": 2,
+        "wsIn": 5,
+        "wsOut": 9,
+        "rowsRead": 9,
+        "rowsWritten": 9,
+        "alarmSets": 4,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 2
+      }
+    },
+    {
+      "engines": [
+        "webkit",
+        "webkit",
+        "webkit"
+      ],
+      "mode": "direct",
+      "faults": false,
+      "minute": false,
+      "status": "FAIL",
+      "stage": "open",
+      "gathering": [
+        [
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": false,
+            "state": "new",
+            "errors": 0
+          },
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": false,
+            "state": "new",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": false,
+            "state": "new",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": false,
+            "state": "new",
+            "errors": 0
+          }
+        ]
+      ]
+    },
+    {
+      "engines": [
+        "webkit",
+        "webkit",
+        "webkit"
+      ],
+      "mode": "relay",
+      "faults": false,
+      "minute": false,
+      "status": "PASS",
+      "joinMs": [
+        153,
+        152
+      ],
+      "rttMs": [
+        1,
+        1,
+        1,
+        1,
+        0,
+        1,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0
+      ],
+      "gathering": [
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          },
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ]
+      ],
+      "paths": [
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1293,
+            "received": 1460
+          },
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1296,
+            "received": 1459
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1460,
+            "received": 1293
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1459,
+            "received": 1296
+          }
+        ]
+      ],
+      "setup": {
+        "http": 6,
+        "upgrades": 3,
+        "wsIn": 10,
+        "wsOut": 16,
+        "rowsRead": 8,
+        "rowsWritten": 8,
+        "alarmSets": 2,
+        "alarms": 0,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 0,
+        "closed": 0
+      },
+      "bytes": 12688,
+      "actions": 30,
+      "before": [
+        1460,
+        1293
+      ],
+      "after": [
+        11120,
+        4321
+      ],
+      "projectedMinuteBytes": 2537.6,
+      "lifecycle": {
+        "http": 6,
+        "upgrades": 3,
+        "wsIn": 10,
+        "wsOut": 19,
+        "rowsRead": 12,
+        "rowsWritten": 12,
+        "alarmSets": 4,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 3
+      }
+    },
+    {
+      "engines": [
+        "webkit",
+        "webkit",
+        "webkit",
+        "webkit"
+      ],
+      "mode": "direct",
+      "faults": false,
+      "minute": false,
+      "status": "FAIL",
+      "stage": "open",
+      "gathering": [
+        [
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": false,
+            "state": "new",
+            "errors": 0
+          },
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": false,
+            "state": "new",
+            "errors": 0
+          },
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": false,
+            "state": "new",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": false,
+            "state": "new",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": false,
+            "state": "new",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": false,
+            "state": "new",
+            "errors": 0
+          }
+        ]
+      ]
+    },
+    {
+      "engines": [
+        "webkit",
+        "webkit",
+        "webkit",
+        "webkit"
+      ],
+      "mode": "relay",
+      "faults": false,
+      "minute": false,
+      "status": "PASS",
+      "joinMs": [
+        174,
+        174,
+        176
+      ],
+      "rttMs": [
+        1,
+        1,
+        1,
+        2,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        1
+      ],
+      "gathering": [
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          },
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          },
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ]
+      ],
+      "paths": [
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1294,
+            "received": 1462
+          },
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1294,
+            "received": 1459
+          },
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1293,
+            "received": 1459
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1459,
+            "received": 1294
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1462,
+            "received": 1294
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1459,
+            "received": 1293
+          }
+        ]
+      ],
+      "setup": {
+        "http": 8,
+        "upgrades": 4,
+        "wsIn": 15,
+        "wsOut": 25,
+        "rowsRead": 10,
+        "rowsWritten": 10,
+        "alarmSets": 3,
+        "alarms": 0,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 0,
+        "closed": 0
+      },
+      "bytes": 12688,
+      "actions": 30,
+      "before": [
+        1459,
+        1294
+      ],
+      "after": [
+        11119,
+        4322
+      ],
+      "projectedMinuteBytes": 2537.6,
+      "lifecycle": {
+        "http": 8,
+        "upgrades": 4,
+        "wsIn": 15,
+        "wsOut": 31,
+        "rowsRead": 15,
+        "rowsWritten": 15,
+        "alarmSets": 5,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 4
+      }
+    },
+    {
+      "engines": [
+        "chromiumPlain",
+        "chromiumPlain"
+      ],
+      "mode": "direct",
+      "faults": false,
+      "minute": false,
+      "status": "FAIL",
+      "stage": "open",
+      "gathering": [
+        [
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 1,
+            "loopback": 0,
+            "complete": true,
+            "state": "new",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 1,
+            "loopback": 0,
+            "complete": true,
+            "state": "new",
+            "errors": 0
+          }
+        ]
+      ]
+    },
+    {
+      "engines": [
+        "chromiumPlain",
+        "chromiumPlain",
+        "chromiumPlain"
+      ],
+      "mode": "direct",
+      "faults": false,
+      "minute": false,
+      "status": "FAIL",
+      "stage": "open",
+      "gathering": [
+        [
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 1,
+            "loopback": 0,
+            "complete": true,
+            "state": "new",
+            "errors": 0
+          },
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 1,
+            "loopback": 0,
+            "complete": true,
+            "state": "new",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 1,
+            "loopback": 0,
+            "complete": true,
+            "state": "new",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 1,
+            "loopback": 0,
+            "complete": true,
+            "state": "new",
+            "errors": 0
+          }
+        ]
+      ]
+    },
+    {
+      "engines": [
+        "chromiumPlain",
+        "chromiumPlain",
+        "chromiumPlain",
+        "chromiumPlain"
+      ],
+      "mode": "direct",
+      "faults": false,
+      "minute": false,
+      "status": "FAIL",
+      "stage": "open",
+      "gathering": [
+        [
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 1,
+            "loopback": 0,
+            "complete": true,
+            "state": "new",
+            "errors": 0
+          },
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 1,
+            "loopback": 0,
+            "complete": true,
+            "state": "new",
+            "errors": 0
+          },
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 1,
+            "loopback": 0,
+            "complete": true,
+            "state": "new",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 1,
+            "loopback": 0,
+            "complete": true,
+            "state": "new",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 1,
+            "loopback": 0,
+            "complete": true,
+            "state": "new",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 1,
+            "loopback": 0,
+            "complete": true,
+            "state": "new",
+            "errors": 0
+          }
+        ]
+      ]
+    },
+    {
+      "engines": [
+        "firefoxPlain",
+        "firefoxPlain"
+      ],
+      "mode": "direct",
+      "faults": false,
+      "minute": false,
+      "status": "FAIL",
+      "stage": "open",
+      "gathering": [
+        [
+          {
+            "host": 16,
+            "relay": 0,
+            "mdns": 16,
+            "loopback": 0,
+            "complete": true,
+            "state": "failed",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 16,
+            "relay": 0,
+            "mdns": 16,
+            "loopback": 0,
+            "complete": true,
+            "state": "failed",
+            "errors": 0
+          }
+        ]
+      ]
+    },
+    {
+      "engines": [
+        "firefoxPlain",
+        "firefoxPlain"
+      ],
+      "mode": "relay",
+      "faults": false,
+      "minute": false,
+      "status": "FAIL",
+      "stage": "open",
+      "gathering": [
+        [
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "failed",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "failed",
+            "errors": 0
+          }
+        ]
+      ]
+    },
+    {
+      "engines": [
+        "firefoxPlain",
+        "firefoxPlain",
+        "firefoxPlain"
+      ],
+      "mode": "direct",
+      "faults": false,
+      "minute": false,
+      "status": "FAIL",
+      "stage": "open",
+      "gathering": [
+        [
+          {
+            "host": 20,
+            "relay": 0,
+            "mdns": 20,
+            "loopback": 0,
+            "complete": true,
+            "state": "failed",
+            "errors": 0
+          },
+          {
+            "host": 20,
+            "relay": 0,
+            "mdns": 20,
+            "loopback": 0,
+            "complete": true,
+            "state": "failed",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 20,
+            "relay": 0,
+            "mdns": 20,
+            "loopback": 0,
+            "complete": true,
+            "state": "failed",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 20,
+            "relay": 0,
+            "mdns": 20,
+            "loopback": 0,
+            "complete": true,
+            "state": "failed",
+            "errors": 0
+          }
+        ]
+      ]
+    },
+    {
+      "engines": [
+        "firefoxPlain",
+        "firefoxPlain",
+        "firefoxPlain"
+      ],
+      "mode": "relay",
+      "faults": false,
+      "minute": false,
+      "status": "FAIL",
+      "stage": "open",
+      "gathering": [
+        [
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "failed",
+            "errors": 0
+          },
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "failed",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "failed",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "failed",
+            "errors": 0
+          }
+        ]
+      ]
+    },
+    {
+      "engines": [
+        "firefoxPlain",
+        "firefoxPlain",
+        "firefoxPlain",
+        "firefoxPlain"
+      ],
+      "mode": "direct",
+      "faults": false,
+      "minute": false,
+      "status": "FAIL",
+      "stage": "open",
+      "gathering": [
+        [
+          {
+            "host": 24,
+            "relay": 0,
+            "mdns": 24,
+            "loopback": 0,
+            "complete": true,
+            "state": "failed",
+            "errors": 0
+          },
+          {
+            "host": 16,
+            "relay": 0,
+            "mdns": 16,
+            "loopback": 0,
+            "complete": true,
+            "state": "failed",
+            "errors": 0
+          },
+          {
+            "host": 24,
+            "relay": 0,
+            "mdns": 24,
+            "loopback": 0,
+            "complete": true,
+            "state": "failed",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 24,
+            "relay": 0,
+            "mdns": 24,
+            "loopback": 0,
+            "complete": true,
+            "state": "failed",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 24,
+            "relay": 0,
+            "mdns": 24,
+            "loopback": 0,
+            "complete": true,
+            "state": "failed",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 20,
+            "relay": 0,
+            "mdns": 20,
+            "loopback": 0,
+            "complete": true,
+            "state": "failed",
+            "errors": 0
+          }
+        ]
+      ]
+    },
+    {
+      "engines": [
+        "firefoxPlain",
+        "firefoxPlain",
+        "firefoxPlain",
+        "firefoxPlain"
+      ],
+      "mode": "relay",
+      "faults": false,
+      "minute": false,
+      "status": "FAIL",
+      "stage": "open",
+      "gathering": [
+        [
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "failed",
+            "errors": 0
+          },
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "failed",
+            "errors": 0
+          },
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "failed",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "failed",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "failed",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "failed",
+            "errors": 0
+          }
+        ]
+      ]
+    },
+    {
+      "engines": [
+        "chromium",
+        "firefox"
+      ],
+      "mode": "direct",
+      "faults": false,
+      "minute": false,
+      "status": "PASS",
+      "joinMs": [
+        13
+      ],
+      "rttMs": [
+        0
+      ],
+      "gathering": [
+        [
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 4,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ]
+      ],
+      "paths": [
+        [
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "host",
+            "sent": 1328,
+            "received": 1649
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "host",
+            "remote": "host",
+            "sent": 1649,
+            "received": 1328
+          }
+        ]
+      ],
+      "setup": {
+        "http": 4,
+        "upgrades": 2,
+        "wsIn": 8,
+        "wsOut": 11,
+        "rowsRead": 6,
+        "rowsWritten": 6,
+        "alarmSets": 2,
+        "alarms": 0,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 0,
+        "closed": 0
+      },
+      "lifecycle": {
+        "http": 4,
+        "upgrades": 2,
+        "wsIn": 8,
+        "wsOut": 12,
+        "rowsRead": 9,
+        "rowsWritten": 9,
+        "alarmSets": 4,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 2
+      }
+    },
+    {
+      "engines": [
+        "chromium",
+        "firefox"
+      ],
+      "mode": "relay",
+      "faults": false,
+      "minute": false,
+      "status": "PASS",
+      "joinMs": [
+        146
+      ],
+      "rttMs": [
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      "gathering": [
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ]
+      ],
+      "paths": [
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1327,
+            "received": 1650
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1650,
+            "received": 1327
+          }
+        ]
+      ],
+      "setup": {
+        "http": 4,
+        "upgrades": 2,
+        "wsIn": 5,
+        "wsOut": 8,
+        "rowsRead": 6,
+        "rowsWritten": 6,
+        "alarmSets": 2,
+        "alarms": 0,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 0,
+        "closed": 0
+      },
+      "bytes": 12722,
+      "actions": 30,
+      "before": [
+        1650,
+        1327
+      ],
+      "after": [
+        11344,
+        4355
+      ],
+      "projectedMinuteBytes": 2544.4,
+      "lifecycle": {
+        "http": 4,
+        "upgrades": 2,
+        "wsIn": 5,
+        "wsOut": 9,
+        "rowsRead": 9,
+        "rowsWritten": 9,
+        "alarmSets": 4,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 2
+      }
+    },
+    {
+      "engines": [
+        "chromium",
+        "webkit"
+      ],
+      "mode": "direct",
+      "faults": false,
+      "minute": false,
+      "status": "FAIL",
+      "stage": "open",
+      "gathering": [
+        [
+          {
+            "host": 1,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": true,
+            "state": "new",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 0,
+            "mdns": 0,
+            "loopback": 0,
+            "complete": false,
+            "state": "new",
+            "errors": 0
+          }
+        ]
+      ]
+    },
+    {
+      "engines": [
+        "chromium",
+        "webkit"
+      ],
+      "mode": "relay",
+      "faults": false,
+      "minute": false,
+      "status": "PASS",
+      "joinMs": [
+        139
+      ],
+      "rttMs": [
+        1,
+        1,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1
+      ],
+      "gathering": [
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ]
+      ],
+      "paths": [
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1312,
+            "received": 1677
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 1677,
+            "received": 1312
+          }
+        ]
+      ],
+      "setup": {
+        "http": 4,
+        "upgrades": 2,
+        "wsIn": 5,
+        "wsOut": 8,
+        "rowsRead": 6,
+        "rowsWritten": 6,
+        "alarmSets": 2,
+        "alarms": 0,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 0,
+        "closed": 0
+      },
+      "bytes": 12688,
+      "actions": 30,
+      "before": [
+        1677,
+        1312
+      ],
+      "after": [
+        11337,
+        4340
+      ],
+      "projectedMinuteBytes": 2537.6,
+      "lifecycle": {
+        "http": 4,
+        "upgrades": 2,
+        "wsIn": 5,
+        "wsOut": 9,
+        "rowsRead": 9,
+        "rowsWritten": 9,
+        "alarmSets": 4,
+        "alarms": 1,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 1,
+        "closed": 2
+      }
+    },
+    {
+      "engines": [
+        "chromium",
+        "chromium"
+      ],
+      "mode": "relay",
+      "faults": false,
+      "minute": true,
+      "status": "PASS",
+      "joinMs": [
+        76.5
+      ],
+      "rttMs": [
+        0.5,
+        0.3,
+        0.3,
+        0.2,
+        0.3,
+        0.2,
+        0.3,
+        0.2,
+        0.3,
+        0.3,
+        0.3,
+        0.2,
+        0.2,
+        0.2,
+        0.2,
+        0.2,
+        0.3,
+        0.2,
+        0.3,
+        0.2,
+        0.2,
+        0.2,
+        0.2,
+        0.2,
+        0.3,
+        0.1,
+        0.3,
+        0.2,
+        0.2,
+        0.2,
+        0.3
+      ],
+      "gathering": [
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ],
+        [
+          {
+            "host": 0,
+            "relay": 1,
+            "mdns": 0,
+            "loopback": 1,
+            "complete": true,
+            "state": "connected",
+            "errors": 0
+          }
+        ]
+      ],
+      "paths": [
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 2382,
+            "received": 2706
+          }
+        ],
+        [
+          {
+            "selection": "transport",
+            "local": "relay",
+            "remote": "relay",
+            "sent": 2706,
+            "received": 2382
+          }
+        ]
+      ],
+      "setup": {
+        "http": 4,
+        "upgrades": 2,
+        "wsIn": 5,
+        "wsOut": 8,
+        "rowsRead": 6,
+        "rowsWritten": 6,
+        "alarmSets": 2,
+        "alarms": 0,
+        "boots": 1,
+        "restored": 0,
+        "deleted": 0,
+        "closed": 0
+      },
+      "bytes": 12688,
+      "actions": 30,
+      "before": [
+        2706,
+        2382
+      ],
+      "after": [
+        12366,
+        5410
+      ],
+      "projectedMinuteBytes": 2537.6,
+      "minuteMs": 60002.8,
+      "minuteBytes": 2798,
+      "minuteActions": 6,
+      "lifecycle": {
+        "http": 4,
+        "upgrades": 2,
+        "wsIn": 5,
+        "wsOut": 9,
+        "rowsRead": 10,
+        "rowsWritten": 9,
+        "alarmSets": 4,
+        "alarms": 1,
+        "boots": 2,
+        "restored": 2,
+        "deleted": 1,
+        "closed": 2
+      }
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+assets/
+docs/
+experiments/
+pnpm-lock.yaml
+**/dist/
+playwright-report/
+test-results/

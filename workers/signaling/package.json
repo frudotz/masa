@@ -1,0 +1,11 @@
+{
+  "name": "@masa/signaling",
+  "version": "0.0.0",
+  "type": "module",
+  "private": true,
+  "exports": "./src/index.ts",
+  "scripts": {
+    "check:types": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json --noEmit false --outDir dist"
+  }
+}

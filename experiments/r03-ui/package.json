@@ -1,0 +1,35 @@
+{
+  "name": "r03-ui-poc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "check": "svelte-check --tsconfig ./tsconfig.json --threshold warning",
+    "build": "node scripts/build-all.mjs",
+    "build:root-history": "VITE_BASE_PATH=/ VITE_ROUTING_MODE=history VITE_OUT_DIR=dist/root-history vite build",
+    "build:subpath-history": "VITE_BASE_PATH=/masa/ VITE_ROUTING_MODE=history VITE_OUT_DIR=dist/subpath-history vite build",
+    "build:root-hash": "VITE_BASE_PATH=/ VITE_ROUTING_MODE=hash VITE_OUT_DIR=dist/root-hash vite build",
+    "build:subpath-hash": "VITE_BASE_PATH=/masa/ VITE_ROUTING_MODE=hash VITE_OUT_DIR=dist/subpath-hash vite build",
+    "build:baseline": "vite build --config vite.baseline.config.ts",
+    "measure:bundles": "node scripts/measure-bundles.mjs",
+    "measure:perf": "node scripts/measure-perf.mjs",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "svelte": "5.63.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
+    "@types/node": "24.19.5",
+    "axe-core": "4.14.1",
+    "svelte-check": "4.8.2",
+    "typescript": "6.0.3",
+    "vite": "8.4.6"
+  }
+}

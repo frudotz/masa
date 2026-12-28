@@ -1,0 +1,66 @@
+{
+  "cost": {
+    "rooms": {
+      "worker": 36,
+      "requests": 55,
+      "activeMs": 94100,
+      "writes": 94
+    },
+    "relay": {
+      "worker": 0,
+      "requests": 31,
+      "activeMs": 30100,
+      "writes": 1
+    }
+  },
+  "projections": [
+    {
+      "share": 0,
+      "roomsHard": 0,
+      "leasesHard": 0,
+      "rooms": 0,
+      "code": 0,
+      "first": 0,
+      "leases": 0,
+      "matches2p": 0,
+      "matches4pSerial": 0,
+      "matches4pBest": 0
+    },
+    {
+      "share": 0.25,
+      "roomsHard": 159,
+      "leasesHard": 241,
+      "rooms": 152,
+      "code": 136,
+      "first": 170,
+      "leases": 206,
+      "matches2p": 152,
+      "matches4pSerial": 85,
+      "matches4pBest": 103
+    },
+    {
+      "share": 0.5,
+      "roomsHard": 319,
+      "leasesHard": 483,
+      "rooms": 304,
+      "code": 272,
+      "first": 339,
+      "leases": 412,
+      "matches2p": 304,
+      "matches4pSerial": 170,
+      "matches4pBest": 206
+    },
+    {
+      "share": 1,
+      "roomsHard": 638,
+      "leasesHard": 967,
+      "rooms": 607,
+      "code": 543,
+      "first": 678,
+      "leases": 823,
+      "matches2p": 607,
+      "matches4pSerial": 339,
+      "matches4pBest": 411
+    }
+  ]
+}

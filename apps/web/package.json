@@ -1,0 +1,22 @@
+{
+  "name": "@masa/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "check:types": "svelte-check --tsconfig ./tsconfig.json",
+    "build": "vite build",
+    "preview": "vite preview --host localhost --strictPort"
+  },
+  "dependencies": {
+    "@masa/i18n": "workspace:*",
+    "@masa/ui": "workspace:*",
+    "svelte": "5.63.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
+    "svelte-check": "4.8.2",
+    "vite": "8.4.6"
+  }
+}

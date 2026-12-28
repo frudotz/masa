@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "lib": ["ES2023", "DOM"]
+  },
+  "include": [
+    "playwright.config.ts",
+    "vitest.config.ts",
+    "apps/web/e2e/**/*.ts",
+    "packages/**/*.test.ts",
+    "workers/**/*.test.ts",
+    "games/**/*.test.ts"
+  ]
+}
