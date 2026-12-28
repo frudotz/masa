@@ -2,13 +2,15 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "types": ["node"],
-    "lib": ["ES2023", "DOM"]
+    "lib": ["ES2023", "DOM"],
+    "resolveJsonModule": true
   },
   "include": [
     "playwright.config.ts",
     "vitest.config.ts",
     "apps/web/e2e/**/*.ts",
     "packages/**/*.test.ts",
+    "packages/test-fixtures/browser/**/*.ts",
     "workers/**/*.test.ts",
     "games/**/*.test.ts"
   ]

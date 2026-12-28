@@ -107,9 +107,30 @@ importers:
         specifier: workspace:*
         version: link:../protocol
 
-  packages/protocol: {}
+  packages/protocol:
+    dependencies:
+      '@masa/game-engine':
+        specifier: workspace:*
+        version: link:../game-engine
+      '@masa/game-sdk':
+        specifier: workspace:*
+        version: link:../game-sdk
 
-  packages/test-fixtures: {}
+  packages/test-fixtures:
+    dependencies:
+      '@masa/game-engine':
+        specifier: workspace:*
+        version: link:../game-engine
+      '@masa/game-sdk':
+        specifier: workspace:*
+        version: link:../game-sdk
+      '@masa/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+    devDependencies:
+      vite:
+        specifier: 8.4.6
+        version: 8.4.6(@types/node@24.19.5)(yaml@2.9.0)
 
   packages/ui:
     dependencies:
