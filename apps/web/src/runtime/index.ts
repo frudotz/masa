@@ -293,10 +293,11 @@ export class Runtime {
       const match = this.session?.match;
       const port = this.port;
       if (!port || !match || !action) return 'not-playing';
-      const { members, number: epoch } = match.state.epochs.at(-1)!;
+      const { epochs } = match.state;
+      const { members, number: epoch } = epochs.at(-1)!;
       const revision = match.state.head.revision + 1;
       const move = await port.submit(
-        { members, epoch, revision, start: match.start, at: 0 },
+        { members, epoch, epochs, revision, start: match.start, at: 0 },
         action,
       );
       if (!move) return 'illegal-action';

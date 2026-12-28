@@ -248,10 +248,12 @@ export class Replay extends Port {
         if (intent || epoch <= 1) return null;
         input = { type: 'remove-seat', seat: removed };
         facts = { removed };
-        if (round && epoch !== round.epoch) {
-          round = retryDice(round, { epoch, members, authority: hub });
-          if (!round.commitment) requested = false;
-        }
+        // One seat leaves with each GRANT, and who replaces the contributor depends on the order.
+        for (const { number, members, authority } of at.epochs)
+          if (round && number > round.epoch) {
+            round = retryDice(round, { epoch: number, members, authority });
+            if (!round.commitment) requested = false;
+          }
       } else if (!intent) {
         if (round || state.rolled !== null || state.end) return null;
       } else if (input?.type === 'roll') {
@@ -306,7 +308,13 @@ export class Replay extends Port {
       ? engine.rules.reduce(after, forced.event, at.at)
       : after;
     let future: string | null = null;
-    if ('pawns' in next && !next.end && next.rolled === null) {
+    // Seats that left before this one was taken out follow at once. The turn may still be theirs.
+    const isSettled =
+      !('pawns' in next) ||
+      order.every(
+        (seat, i) => members.includes(seat) || next.status[i] === 'removed',
+      );
+    if ('pawns' in next && !next.end && next.rolled === null && isSettled) {
       const roller = order[next.turn]!;
       if (round && !members.includes(round.roller)) {
         round = { ...round, roller };

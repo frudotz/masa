@@ -60,6 +60,8 @@ export type Position = {
   readonly revision: number;
   readonly at: number;
   readonly members: readonly number[];
+  /** Every epoch up to this one, as granted. */
+  readonly epochs: EpochState['epochs'];
 };
 export type Decision = {
   /** Digest of the event, made with `eventDigest`. */
@@ -659,10 +661,16 @@ export class Match {
   private async apply({ tip, signed, action }: CommittedEntry): Promise<void> {
     const { epoch, revision, at } = signed.body;
     const secret = this.secrets.get(tip.hash);
-    const members = this.state.epochs.find(
-      ({ number }) => number === epoch,
-    )!.members;
-    const position = { start: this.start, epoch, revision, at, members };
+    const epochs = this.state.epochs.filter(({ number }) => number <= epoch);
+    const { members } = epochs.at(-1)!;
+    const position = {
+      start: this.start,
+      epoch,
+      revision,
+      at,
+      members,
+      epochs,
+    };
     try {
       if (secret === undefined) throw new Error('Missing secret');
       await this.options.game.apply(
@@ -1176,7 +1184,8 @@ export class Match {
   private position(at: number): Position {
     const { number: epoch, members } = current(this.state);
     const revision = this.state.head.revision + 1;
-    return { start: this.start, epoch, revision, at, members };
+    const { epochs } = this.state;
+    return { start: this.start, epoch, revision, at, members, epochs };
   }
 
   private lastTime(): number {
