@@ -151,6 +151,9 @@ test.describe('Ways through the site', () => {
     await expect(page.getByTestId('door-form')).toBeVisible();
     await expect(page.getByTestId('invite-cleared')).toBeVisible();
     await expect(page.getByTestId('trust-note')).toHaveText(HAND_NOTICE);
+    await expect(page.getByTestId('address-note')).toHaveText(
+      'Doğrudan bağlanınca masadakilerin cihazları birbirinin ağ adresini görür.',
+    );
     await page.getByTestId('door-name-input').fill('Derya');
     await page.getByTestId('door-knock').click();
     await expect(page.getByTestId('room-ready')).toBeVisible();
@@ -189,6 +192,10 @@ test.describe('Ways through the site', () => {
     await choose.selectOption('quota-exhausted');
     await expect(page.getByTestId('connection-note')).toContainText(
       '00:00 UTC',
+    );
+    // What still works without the quota.
+    await expect(page.getByTestId('connection-note')).toContainText(
+      'Süren doğrudan maçlar, aynı cihazda oyun ve botlar çalışıyor.',
     );
 
     await choose.selectOption('relay-disabled');

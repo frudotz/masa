@@ -7,6 +7,7 @@ async function playOn(
   page: Page,
   offers: string,
   choose: (count: number, turn: number) => number,
+  position?: { readonly x: number; readonly y: number },
 ): Promise<number> {
   const result = page.locator(RESULT);
   const offer = page.locator(offers);
@@ -20,7 +21,7 @@ async function playOn(
     // The offer can go away between counting and pressing, for example when the match ends.
     await offer
       .nth(choose(count, turn))
-      .click({ timeout: 2_000 })
+      .click({ timeout: 2_000, ...(position && { position }) })
       .catch(() => undefined);
   }
   throw new Error('The match did not end');
@@ -40,3 +41,46 @@ export const playBoard = (page: Page): Promise<number> =>
     '[data-target], [data-testid$="-board"]:not(:has([data-target])) .piece[role="button"], [data-testid^="promote-"]',
     (count, turn) => (turn * 7 + 3) % count,
   );
+
+/** Shoots along a fixed pattern. Small squares are aimed at first. */
+export const playFleet = (page: Page): Promise<number> =>
+  playOn(
+    page,
+    '[data-testid="fleet-ready"]:enabled, [data-testid="fleet-fire"], [data-testid="target-sea"]:not(:has([data-testid="fleet-fire"])) [data-cell]',
+    (count, turn) => (turn * 7 + 3) % count,
+  );
+
+/** Plays what fits, says "tek kart", names colours in turn and draws when nothing fits. */
+export const playCards = (page: Page): Promise<number> =>
+  playOn(
+    page,
+    [
+      '[data-colour]',
+      '[data-testid="cards-announce"]',
+      '.cloth:not(:has([data-colour], [data-testid="cards-announce"], [aria-pressed="true"])) [data-testid="card-playable"]',
+      '.cloth:not(:has([data-colour], [data-testid="cards-announce"])) [data-testid="card-playable"][aria-pressed="true"]',
+      '.cloth:not(:has([data-testid="card-playable"])) [data-testid="cards-deck"][aria-disabled="false"]',
+    ].join(', '),
+    (count, turn) => turn % count,
+    // Only the corner of a card in the hand is free.
+    { x: 30, y: 40 },
+  );
+
+/** The same cards and layouts on every run: replaces the random source of the page. */
+export const seedRandom = (page: Page, seed: number): Promise<unknown> =>
+  page.addInitScript((start) => {
+    let state = start;
+    crypto.getRandomValues = <T extends ArrayBufferView | null>(into: T): T => {
+      if (!into) return into;
+      const bytes = new Uint8Array(
+        into.buffer,
+        into.byteOffset,
+        into.byteLength,
+      );
+      for (let i = 0; i < bytes.length; i++) {
+        state = (Math.imul(state, 1664525) + 1013904223) | 0;
+        bytes[i] = state >>> 24;
+      }
+      return into;
+    };
+  }, seed);
