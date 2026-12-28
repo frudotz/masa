@@ -1,4 +1,4 @@
-import { bytesToHex, hash } from '@masa/game-engine';
+import { bytesToHex, canonicalBytes, hash } from '@masa/game-engine';
 import {
   diceCommitment,
   encodeRelay,
@@ -24,12 +24,19 @@ export async function goldenVectors(
     if ('body' in message)
       vectors['signing ' + kind] = await digest(signingBytes(message.body));
   }
-  vectors['unicode and key order'] = await hash(sha256, 'golden', {
+  const action = examples.ACTION;
+  if (!action || !('body' in action) || action.body.kind !== 'ACTION')
+    throw new Error('Missing signed ACTION fixture');
+  vectors['wire ACTION bytes'] = bytesToHex(encodeWire(action));
+  vectors['signing ACTION bytes'] = bytesToHex(signingBytes(action.body));
+  const unicode = {
     ş: 'İığ\u2028🎲',
     z: [0, -7, Number.MAX_SAFE_INTEGER],
     a: { é: true, e: null },
     '\ud83c\udfb2': '"\\\u0001',
-  });
+  } as const;
+  vectors['unicode and key order bytes'] = bytesToHex(canonicalBytes(unicode));
+  vectors['unicode and key order'] = await hash(sha256, 'golden', unicode);
   const start = await hash(sha256, 'golden', 'start');
   vectors['dice commitment'] = await diceCommitment(
     sha256,

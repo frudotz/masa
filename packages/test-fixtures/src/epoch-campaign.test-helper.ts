@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import type { WireMessage } from '@masa/protocol';
 import { match, Model } from './epoch-harness.test-helper';
 import type { Fault } from './epoch-harness.test-helper';
@@ -224,4 +225,19 @@ export async function campaign(
     }
   }
   return { ...tally, failures };
+}
+
+/** Samples replayable network schedules and shrinks a failing schedule's seed. */
+export async function fastCheckCampaign(
+  information: 'open' | 'hidden',
+  seed: number,
+): Promise<Tally> {
+  const tally: Tally = { commits: 0, changes: 0, clashes: 0, results: 0 };
+  await fc.assert(
+    fc.asyncProperty(fc.integer({ min: 1, max: 0xffff_ffff }), (schedule) =>
+      run(schedule, 'none', information, tally, true),
+    ),
+    { seed, numRuns: 1_000 },
+  );
+  return tally;
 }
