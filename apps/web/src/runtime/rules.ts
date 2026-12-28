@@ -1,0 +1,282 @@
+import { Authority, ENGINE_VERSION } from '@masa/game-engine';
+import type { AuthorityEntry, Checkpoint } from '@masa/game-engine';
+import type { GameModule, Json } from '@masa/game-sdk';
+import { webCryptoP256, fleetCommitment } from '@masa/protocol';
+import { checkers, legalActions as jumps } from '@masa/game-checkers';
+import { chess, legalActions as moves } from '@masa/game-chess';
+import {
+  colorCards,
+  legalActions as plays,
+  chooseAction as play,
+  needsShuffle,
+} from '@masa/game-color-cards';
+import type { CardState, CardAction } from '@masa/game-color-cards';
+import {
+  fleet,
+  duty,
+  matchOf,
+  targets,
+  placeFleet,
+  chooseAction as shoot,
+  opens,
+  isLegalLayout,
+} from '@masa/game-fleet';
+import type { Layout, Secret, FleetState } from '@masa/game-fleet';
+import {
+  raceBoard,
+  legalActions as steps,
+  chooseAction as step,
+} from '@masa/game-race-board';
+
+const modules = {
+  checkers,
+  chess,
+  fleet,
+  'color-cards': colorCards,
+  'race-board': raceBoard,
+};
+export type GameId = keyof typeof modules;
+type Rules = (typeof modules)[GameId];
+export type View = ReturnType<Rules['project']>;
+export type Action =
+  | Parameters<Rules['decide']>[1]
+  | { readonly type: 'place'; readonly layout?: Layout };
+type State = ReturnType<Rules['create']>;
+type Event = Parameters<Rules['reduce']>[1];
+export type Projection = ReturnType<Rules['projectEvent']>;
+type Config = { players: readonly string[]; first?: number };
+export type Save = Checkpoint<State>;
+export type Result = { readonly winners: readonly number[] };
+export type Entry = AuthorityEntry<Event>;
+export const sha = webCryptoP256(crypto.subtle).sha256;
+export const name = (seat: number) => 'seat-' + seat;
+export const player = (seat: number) =>
+  ({ kind: 'player', playerId: name(seat) }) as const;
+export const spectator = { kind: 'spectator' } as const;
+
+export function terms(game: GameId, first = 0) {
+  const { information, version: rules } = modules[game].manifest;
+  return { game, information, rules, settings: { first } };
+}
+export function supports(game: string, count: number): game is GameId {
+  return (
+    Object.hasOwn(modules, game) &&
+    count >= 2 &&
+    count <= (game === 'color-cards' ? 6 : game === 'race-board' ? 4 : 2)
+  );
+}
+export function rotate<T>(items: readonly T[], first: number) {
+  return [...items.slice(first), ...items.slice(0, first)];
+}
+export function random(sides: number) {
+  const limit = Math.floor(2 ** 32 / sides) * sides;
+  let word: number;
+  do word = crypto.getRandomValues(new Uint32Array(1))[0]!;
+  while (word >= limit);
+  return word % sides;
+}
+export function salt() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)), (v) =>
+    v.toString(16).padStart(2, '0'),
+  ).join('');
+}
+export function shuffle() {
+  const order = Array.from({ length: 108 }, (_, id) => id);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = random(i + 1);
+    [order[i], order[j]] = [order[j]!, order[i]!];
+  }
+  return order;
+}
+export function layout(input?: Layout): Secret {
+  const ships = input ?? placeFleet(random);
+  if (!isLegalLayout(ships)) throw new Error('Invalid layout');
+  return { layout: ships, salt: salt() };
+}
+export const commitFleet =
+  (start: string) => (seat: number, ships: Layout, value: string) =>
+    fleetCommitment(sha, start, seat, ships, value);
+
+export function turns(view: View): readonly number[] {
+  if ('table' in view) return view.table.end ? [] : [view.table.turn];
+  if ('shots' in view) return duty(matchOf(view)).seats;
+  return view.end ? [] : [view.turn];
+}
+export function legal(view: View, seat: number): Action[] {
+  if (seat < 0 || turns(view).length === 0) return [];
+  const resign = { type: 'resign' } as const;
+  if ('table' in view)
+    return view.table.status[seat] === 'playing'
+      ? [...plays(view), resign]
+      : [];
+  if ('shots' in view) {
+    const match = matchOf(view);
+    const { phase, seats } = duty(match);
+    const actions: Action[] = view.end ? [] : [resign];
+    if (!seats.includes(seat)) return actions;
+    if (phase === 'placing') actions.unshift({ type: 'place' });
+    else if (phase === 'fire')
+      return [
+        ...targets(match, seat).map(
+          (cell) => ({ type: 'fire', cell }) as const,
+        ),
+        ...actions,
+      ];
+    else {
+      const move = shoot(view, view.players[seat]!);
+      if (move) actions.unshift(move);
+      if (phase === 'opening') actions.push({ type: 'withhold', seat });
+    }
+    return actions;
+  }
+  const own = view.turn === seat;
+  if ('pawns' in view)
+    return view.status[seat] === 'playing'
+      ? [...(own ? steps(view) : []), resign]
+      : [];
+  const actions: Action[] = own
+    ? 'ep' in view
+      ? moves(view)
+      : jumps(view)
+    : [];
+  if (view.offer === -1) actions.push({ type: 'offer-draw' });
+  else if (view.offer !== seat) actions.push({ type: 'accept-draw' });
+  return [...actions, resign];
+}
+
+/** Bots consume exactly the same projection as a player. */
+export function choose(view: View, seat: number): Action | null {
+  if ('table' in view) return play(view);
+  if ('pawns' in view) return step(view, view.players[seat]!);
+  if ('shots' in view)
+    return duty(matchOf(view)).phase === 'placing'
+      ? { type: 'place' }
+      : shoot(view, view.players[seat]!);
+  if (view.turn !== seat) return null;
+  if ('ep' in view) {
+    const actions = moves(view);
+    return (
+      actions.find((move) => move.type === 'claim-draw') ??
+      actions.find(
+        (move) => move.type === 'move' && view.board[move.to] !== '.',
+      ) ??
+      actions[0] ??
+      null
+    );
+  }
+  return jumps(view)[0] ?? null;
+}
+
+/** A single module owns all the state and events of this engine for its lifetime. */
+export class Engine {
+  private constructor(
+    readonly rules: GameModule<
+      State,
+      Json,
+      Event,
+      View,
+      Projection,
+      Config,
+      readonly number[] | null
+    >,
+    private readonly engine: Authority<
+      State,
+      Json,
+      Event,
+      View,
+      Projection,
+      Config,
+      readonly number[] | null
+    >,
+    public state: State,
+  ) {}
+  static async create(
+    game: GameId,
+    id: string,
+    order: readonly number[],
+    first: number,
+    facts: readonly number[] | null = null,
+    saved?: Save,
+  ) {
+    const rules: Engine['rules'] = modules[game];
+    const players = order.map(name);
+    const engine = saved
+      ? await Authority.resume(rules, sha, saved)
+      : await Authority.create(rules, sha, {
+          matchId: id,
+          players,
+          epoch: 1,
+          at: 0,
+          config: { players, first },
+          facts,
+        });
+    return new Engine(rules, engine, (await engine.checkpoint()).state);
+  }
+  project(seat: number | null) {
+    return this.rules.project(
+      this.state,
+      seat === null ? spectator : player(seat),
+    );
+  }
+  save() {
+    return this.engine.checkpoint();
+  }
+  async prepare(
+    actor: number,
+    action: Json,
+    at: number,
+    epoch: number,
+    facts: Json,
+  ) {
+    while (this.engine.position.epoch < epoch)
+      await this.engine.openEpoch(this.engine.position.epoch + 1);
+    const { revision, matchId } = this.engine.position;
+    const prepared = await this.engine.prepare(
+      name(actor),
+      {
+        version: ENGINE_VERSION,
+        matchId,
+        epoch,
+        expectedRevision: revision,
+        actionId: revision + 1,
+        action,
+      },
+      () => ({ at, facts }),
+    );
+    if (!prepared.ok || prepared.value.duplicate) return null;
+    return prepared.value.entry;
+  }
+  next(entry: Entry) {
+    return this.rules.reduce(this.state, entry.event, entry.head.at);
+  }
+  async apply(entry: Entry) {
+    await this.engine.applyCertified(entry);
+    this.state = this.next(entry);
+  }
+  result(state = this.state): Result | null {
+    const result = this.rules.result(state);
+    return (
+      result && {
+        winners: result.winners
+          .map((id) => Number(id.slice(5)))
+          .sort((a, b) => a - b),
+      }
+    );
+  }
+}
+
+export function cardFacts(state: CardState, action: CardAction) {
+  return needsShuffle(state, action) ? shuffle() : null;
+}
+export async function fleetFacts(
+  state: FleetState,
+  start: string,
+  seat: number,
+  action: Action,
+  secret: Secret | null,
+) {
+  if (action.type === 'commit') return secret;
+  if (action.type === 'reveal')
+    return opens(commitFleet(start), state, seat, action.layout, action.salt);
+  return null;
+}
