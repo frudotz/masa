@@ -1,0 +1,132 @@
+import {
+  EMPTY_ROOM_MS,
+  RESUMES,
+  ROOM_LIFE_MS,
+  SEATS,
+  TICKET_MS,
+} from './limits';
+import type { Match } from './match';
+import { same } from './secrets';
+
+/** Every credential in here is a SHA-256 hash. */
+export type Ticket = { readonly hash: string; readonly until: number };
+export type Seat = {
+  readonly seat: number;
+  readonly name: string;
+  resume: string;
+  /** Lets a client repeat a resume whose answer it lost. */
+  previous: string | null;
+  ticket: Ticket | null;
+  /** Counts accepted sockets. Only the newest one is valid. */
+  connection: number;
+  /** Identifies the signing key. A seat number that is used again gets a new session. */
+  session: number;
+  signingKey: string | null;
+  resumes: { from: number; used: number };
+};
+export type Knock = {
+  readonly id: string;
+  readonly name: string;
+  readonly resume: string;
+  readonly until: number;
+  ticket: Ticket | null;
+};
+/** Use of the reserved blocks on one UTC day. */
+export type Allowance = {
+  day: number;
+  blocks: number;
+  requests: number;
+  rows: number;
+};
+export type RoomState = {
+  readonly id: string;
+  readonly created: number;
+  emptySince: number | null;
+  /** Signs ROSTER and GRANT of this room only. It never leaves this object. */
+  readonly signingKey: JsonWebKey;
+  readonly publicKey: string;
+  invite: string;
+  /** False if the budget allowed a link-only room. */
+  readonly codes: boolean;
+  code: string | null;
+  locked: boolean;
+  owner: number;
+  sessions: number;
+  seats: Seat[];
+  knocks: Knock[];
+  match: Match;
+  scarce: boolean;
+  allowance: Allowance;
+};
+
+export const expiry = (state: RoomState): number =>
+  Math.min(
+    state.created + ROOM_LIFE_MS,
+    (state.emptySince ?? Infinity) + EMPTY_ROOM_MS,
+  );
+
+/** A number that a running match still uses is not given to somebody else. */
+export function freeSeat(state: RoomState): number | null {
+  const players = state.match.start?.players ?? [];
+  for (let seat = 0; seat < SEATS; seat++) {
+    if (
+      !players.includes(seat) &&
+      !state.seats.some((taken) => taken.seat === seat)
+    )
+      return seat;
+  }
+  return null;
+}
+
+export const newSeat = (
+  seat: number,
+  name: string,
+  resume: string,
+  now: number,
+): Seat => ({
+  seat,
+  name,
+  resume,
+  previous: null,
+  ticket: null,
+  connection: 0,
+  session: 0,
+  signingKey: null,
+  resumes: { from: now, used: 0 },
+});
+
+export const newTicket = (hash: string, now: number): Ticket => ({
+  hash,
+  until: now + TICKET_MS,
+});
+
+export const holdsTicket = (
+  holder: { readonly ticket: Ticket | null },
+  hash: string,
+  now: number,
+): boolean =>
+  holder.ticket !== null &&
+  now < holder.ticket.until &&
+  same(holder.ticket.hash, hash);
+
+/** ADR-0004: `rotate` a matching token, `repeat` an answered request, refuse everything else. */
+export function matchResume(
+  state: RoomState,
+  current: string,
+  next: string,
+): { readonly seat: number; readonly step: 'rotate' | 'repeat' } | null {
+  if (same(current, next)) return null;
+  for (const { seat, resume, previous } of state.seats) {
+    if (same(resume, current)) return { seat, step: 'rotate' };
+    if (same(previous, current) && same(resume, next))
+      return { seat, step: 'repeat' };
+  }
+  return null;
+}
+
+/** False when a seat resumes too often. Counts this attempt otherwise. */
+export function countResume(seat: Seat, now: number): boolean {
+  if (now - seat.resumes.from >= RESUMES.ms)
+    seat.resumes = { from: now, used: 0 };
+  return ++seat.resumes.used <= RESUMES.limit;
+}

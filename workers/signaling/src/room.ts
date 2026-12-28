@@ -1,0 +1,1150 @@
+import { bytesToHex } from '@masa/game-engine';
+import {
+  asVerifiedStart,
+  authenticate,
+  bodyHash,
+  consentsHash,
+  encodeRelay,
+  encodeWire,
+  parseRelay,
+  RELAY_BROADCAST,
+  RELAY_FRAME_LIMIT,
+  signBody,
+  webCryptoP256,
+} from '@masa/protocol';
+import type {
+  Body,
+  Message,
+  Signed,
+  VerifiedStart,
+  WireMessage,
+} from '@masa/protocol';
+import { DurableObject } from 'cloudflare:workers';
+import type { Budget } from './budget';
+import { budgetOf } from './env';
+import type { Env } from './env';
+import { BLOCK, dayOf, denied, LEASE_FRAMES } from './ledger';
+import type { Denied, Reservation } from './ledger';
+import {
+  CLOSE,
+  KNOCK_MS,
+  OPEN_KNOCKS,
+  ROOM_LIFE_MS,
+  ROOM_RATE,
+  SOCKET_RATE,
+  TEXT_BYTES,
+} from './limits';
+import {
+  canConsent,
+  canRemove,
+  canReport,
+  canReturn,
+  loseForGood,
+  newMatch,
+  nextGrant,
+  openEpoch,
+  overdue,
+  roles,
+  running,
+} from './match';
+import { parseCommand, PROTOCOL } from './messages';
+import type { Command, ErrorCode, Guest } from './messages';
+import {
+  byteLength,
+  randomBase32,
+  randomSecret,
+  same,
+  sha256,
+} from './secrets';
+import {
+  countResume,
+  expiry,
+  freeSeat,
+  holdsTicket,
+  matchResume,
+  newSeat,
+  newTicket,
+} from './state';
+import type { RoomState, Seat } from './state';
+import { newTraffic, newWindow, rollOver, tick } from './traffic';
+import type { Attachment, Failure, Link, Traffic } from './traffic';
+
+export type Refused = { readonly ok: false; readonly reason: 'refused' };
+export type TooOften = { readonly ok: false; readonly reason: 'rate' };
+export type Entered = {
+  readonly ok: true;
+  readonly room: string;
+  readonly ticket: string;
+};
+export type Seated = Entered & { readonly seat: number };
+export type Created = Seated & {
+  readonly secret: string;
+  readonly code: string | null;
+  readonly scarce: boolean;
+};
+export type Knocked = Entered & { readonly until: number };
+
+const refused: Refused = { ok: false, reason: 'refused' };
+const UNKNOWN_MS = 60_000;
+const p256 = { name: 'ECDSA', namedCurve: 'P-256' };
+const text = new TextEncoder();
+
+export class Room extends DurableObject<Env> {
+  /** Always equal to the stored row. Change it only through `update`. */
+  private state: RoomState | null = null;
+  private readonly links = new Map<number, Link>();
+  private readonly knocks = new Map<string, WebSocket>();
+  private traffic: Traffic;
+  private signer: Promise<CryptoKey> | null = null;
+  private start: VerifiedStart | null = null;
+  private rosterTurn = 0;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.traffic = newTraffic(this.now());
+    const { sql } = ctx.storage;
+    // Reading first: a request for an unknown room must not write anything.
+    if (
+      sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'room'").toArray()
+        .length === 0
+    )
+      return;
+    const [row] = sql.exec('SELECT body FROM room').toArray();
+    if (!row) return;
+    const state = JSON.parse(String(row['body'])) as RoomState;
+    this.state = state;
+    for (const socket of ctx.getWebSockets()) {
+      const saved = socket.deserializeAttachment() as Attachment | null;
+      if (!saved || socket.readyState !== WebSocket.OPEN) continue;
+      if ('knock' in saved) {
+        this.knocks.set(saved.knock, socket);
+      } else if (this.seat(saved.seat)?.connection === saved.connection) {
+        const { traffic, ...link } = saved;
+        this.links.set(saved.seat, { ...link, socket });
+        this.traffic = traffic;
+      }
+    }
+  }
+
+  protected now(): number {
+    return Date.now();
+  }
+
+  // --- State -------------------------------------------------------------------------------
+
+  /** One row per call. If the write fails, memory still equals storage. */
+  private update<T>(change: (draft: RoomState) => T): T {
+    if (!this.state) throw new Error('No room');
+    const draft = structuredClone(this.state);
+    const result = change(draft);
+    draft.allowance.rows++;
+    this.ctx.storage.sql.exec(
+      'INSERT INTO room VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET body = excluded.body',
+      JSON.stringify(draft),
+    );
+    this.state = draft;
+    return result;
+  }
+
+  private live(): RoomState | null {
+    return this.state && this.now() < expiry(this.state) ? this.state : null;
+  }
+
+  private seat(seat: number): Seat | undefined {
+    return this.state?.seats.find((item) => item.seat === seat);
+  }
+
+  private async wakeBy(time: number): Promise<void> {
+    const current = await this.ctx.storage.getAlarm();
+    if (!this.state || (current !== null && current <= time)) return;
+    this.state.allowance.rows++;
+    await this.ctx.storage.setAlarm(time);
+  }
+
+  /** The only timer: it removes an empty or old room. */
+  override async alarm(): Promise<void> {
+    if (!this.state) return;
+    if (this.state.emptySince === null && this.links.size === 0)
+      this.update((draft) => (draft.emptySince = this.now()));
+    const due = expiry(this.state);
+    if (this.now() < due) return this.wakeBy(due);
+    await this.destroy(CLOSE.expired, 'expired');
+  }
+
+  private async destroy(code: number, reason: string): Promise<void> {
+    this.state = null;
+    this.links.clear();
+    this.knocks.clear();
+    for (const socket of this.ctx.getWebSockets()) socket.close(code, reason);
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+  }
+
+  // --- Budget ------------------------------------------------------------------------------
+
+  /** No answer, no budget. */
+  private async reserve(
+    ask: (
+      budget: DurableObjectStub<Budget>,
+    ) => Promise<Reservation> | Reservation,
+  ): Promise<Reservation> {
+    try {
+      return await ask(budgetOf(this.env));
+    } catch {
+      return denied('unknown', this.now());
+    }
+  }
+
+  private affordable(): boolean {
+    const { state, traffic } = this;
+    rollOver(traffic, this.now());
+    if (!state || state.allowance.day !== traffic.day) return false;
+    const { blocks, requests, rows } = state.allowance;
+    return (
+      requests < blocks * BLOCK.requests &&
+      rows < blocks * BLOCK.rows &&
+      traffic.messages <= blocks * BLOCK.messages
+    );
+  }
+
+  /** A room that used up its block, or lives into a new UTC day, reserves another one. */
+  private async afford(): Promise<Denied | null> {
+    if (this.affordable()) return null;
+    const closed = this.closedLane('room');
+    if (closed) return closed;
+    const answer = await this.reserve((budget) => budget.reserve('extend'));
+    if (!answer.ok) {
+      this.closeLane('room', answer);
+      return answer;
+    }
+    if (!this.state) return denied('unknown', this.now());
+    this.update(({ allowance }) => {
+      const day = dayOf(this.now());
+      if (allowance.day !== day)
+        Object.assign(allowance, { day, blocks: 0, requests: 0, rows: 0 });
+      allowance.blocks++;
+    });
+    return null;
+  }
+
+  /** Remembers a refusal until the reset, or for a minute if the budget did not answer. */
+  private closeLane(lane: 'room' | 'relay', answer: Denied): void {
+    const until =
+      answer.reason === 'daily' ? answer.resetAt : this.now() + UNKNOWN_MS;
+    this.traffic.closed[lane] = { until, answer };
+    this.checkpoint();
+  }
+
+  private closedLane(lane: 'room' | 'relay'): Denied | null {
+    const closed = this.traffic.closed[lane];
+    return closed && this.now() < closed.until ? closed.answer : null;
+  }
+
+  // --- HTTP entry points, called by the Worker -------------------------------------------------
+
+  async create(
+    room: string,
+    { name, resume }: Guest,
+  ): Promise<Created | Refused | Denied> {
+    if (this.state) return refused;
+    const secret = randomSecret();
+    const code = randomBase32(8);
+    const ticket = randomSecret();
+    const [invite, codeHash, ticketHash] = await Promise.all(
+      [secret, code, ticket].map(sha256),
+    );
+    const keys = (await crypto.subtle.generateKey(p256, true, [
+      'sign',
+      'verify',
+    ])) as CryptoKeyPair;
+    const signingKey = (await crypto.subtle.exportKey(
+      'jwk',
+      keys.privateKey,
+    )) as JsonWebKey;
+    const publicKey = (await crypto.subtle.exportKey(
+      'raw',
+      keys.publicKey,
+    )) as ArrayBuffer;
+    const now = this.now();
+    const answer = await this.reserve((budget) =>
+      budget.reserve('room', {
+        code: codeHash!,
+        room,
+        until: now + ROOM_LIFE_MS,
+      }),
+    );
+    if (!answer.ok) return answer;
+    if (this.state) return refused;
+    const owner = newSeat(0, name, resume, now);
+    owner.ticket = newTicket(ticketHash!, now);
+    this.ctx.storage.sql.exec(
+      'CREATE TABLE IF NOT EXISTS room (id INTEGER PRIMARY KEY, body TEXT NOT NULL)',
+    );
+    this.state = {
+      id: room,
+      created: now,
+      emptySince: now,
+      signingKey,
+      publicKey: bytesToHex(new Uint8Array(publicKey)),
+      invite: invite!,
+      codes: answer.code,
+      code: answer.code ? codeHash! : null,
+      locked: false,
+      owner: 0,
+      sessions: 0,
+      seats: [owner],
+      knocks: [],
+      match: newMatch(randomBase32(16)),
+      scarce: answer.scarce,
+      // Ledger row, code row with its later removal, and this table.
+      allowance: { day: dayOf(now), blocks: 1, requests: 1, rows: 4 },
+    };
+    try {
+      this.update(() => undefined);
+    } catch (error) {
+      this.state = null;
+      throw error;
+    }
+    await this.wakeBy(expiry(this.state));
+    return {
+      ok: true,
+      room,
+      seat: 0,
+      ticket,
+      secret,
+      code: answer.code ? code : null,
+      scarce: answer.scarce,
+    };
+  }
+
+  /** Joins with the invite secret. The same proof again returns the same seat. */
+  async join(
+    secret: string,
+    { name, resume }: Guest,
+  ): Promise<Seated | Refused | Denied> {
+    const ticket = randomSecret();
+    const [proof, hash] = await Promise.all([sha256(secret), sha256(ticket)]);
+    const target = (): number | null => {
+      const state = this.live();
+      if (!state || !same(state.invite, proof)) return null;
+      const known = state.seats.find((seat) => same(seat.resume, resume));
+      return known?.seat ?? (state.locked ? null : freeSeat(state));
+    };
+    if (target() === null) return refused;
+    const closed = await this.afford();
+    if (closed) return closed;
+    // From here to the end nothing can run in between.
+    const seat = target();
+    if (seat === null) return refused;
+    const now = this.now();
+    return this.update((draft) => {
+      let entry = draft.seats.find((item) => item.seat === seat);
+      if (!entry) {
+        entry = newSeat(seat, name, resume, now);
+        draft.seats.push(entry);
+      }
+      entry.ticket = newTicket(hash, now);
+      draft.allowance.requests++;
+      return { ok: true, room: draft.id, seat, ticket };
+    });
+  }
+
+  /** The short code gives only the right to ask the owner. */
+  async knock(
+    code: string,
+    { name, resume }: Guest,
+  ): Promise<Knocked | Refused | Denied> {
+    const ticket = randomSecret();
+    const [proof, hash] = await Promise.all([sha256(code), sha256(ticket)]);
+    const allowed = (): boolean => {
+      const state = this.live();
+      if (!state || state.locked || !same(state.code, proof)) return false;
+      const open = state.knocks.filter(({ until }) => this.now() < until);
+      return (
+        open.some((item) => same(item.resume, resume)) ||
+        (open.length < OPEN_KNOCKS && freeSeat(state) !== null)
+      );
+    };
+    if (!allowed()) return refused;
+    const closed = await this.afford();
+    if (closed) return closed;
+    if (!allowed()) return refused;
+    const now = this.now();
+    return this.update((draft) => {
+      draft.knocks = draft.knocks.filter(({ until }) => now < until);
+      let entry = draft.knocks.find((item) => same(item.resume, resume));
+      if (!entry) {
+        const id = randomSecret();
+        entry = { id, name, resume, until: now + KNOCK_MS, ticket: null };
+        draft.knocks.push(entry);
+      }
+      entry.ticket = newTicket(hash, now);
+      draft.allowance.requests++;
+      return { ok: true, room: draft.id, ticket, until: entry.until };
+    });
+  }
+
+  async resume(
+    current: string,
+    next: string,
+  ): Promise<Seated | Refused | TooOften | Denied> {
+    const ticket = randomSecret();
+    const [proof, hash] = await Promise.all([sha256(current), sha256(ticket)]);
+    const find = () => {
+      const state = this.live();
+      return state && matchResume(state, proof, next);
+    };
+    if (!find()) return refused;
+    const closed = await this.afford();
+    if (closed) return closed;
+    const found = find();
+    if (!found) return refused;
+    const now = this.now();
+    if (!countResume(structuredClone(this.seat(found.seat)!), now))
+      return { ok: false, reason: 'rate' };
+    return this.update((draft) => {
+      const seat = draft.seats.find((item) => item.seat === found.seat)!;
+      countResume(seat, now);
+      if (found.step === 'rotate') {
+        seat.previous = seat.resume;
+        seat.resume = next;
+      }
+      // One ticket per seat: the earlier one stops working here.
+      seat.ticket = newTicket(hash, now);
+      draft.allowance.requests++;
+      return { ok: true, room: draft.id, seat: seat.seat, ticket };
+    });
+  }
+
+  /** WebSocket upgrade. The Worker has checked the Origin and the shape of the ticket. */
+  override async fetch(request: Request): Promise<Response> {
+    const ticket = request.headers.get('Sec-WebSocket-Protocol')?.slice(-22);
+    const hash = await sha256(ticket ?? '');
+    const now = this.now();
+    const state = this.live();
+    const seat = state?.seats.find((item) => holdsTicket(item, hash, now));
+    const knock = state?.knocks.find(
+      (item) => now < item.until && holdsTicket(item, hash, now),
+    );
+    if (!seat && !knock) return new Response(null, { status: 403 });
+    const { 0: client, 1: server } = new WebSocketPair();
+    if (seat) {
+      const connection = this.update((draft) => {
+        const entry = draft.seats.find((item) => item.seat === seat.seat)!;
+        entry.ticket = null;
+        draft.emptySince = null;
+        draft.allowance.requests++;
+        return ++entry.connection;
+      });
+      this.ctx.acceptWebSocket(server);
+      const old = this.links.get(seat.seat);
+      this.attach(server, seat.seat, connection);
+      old?.socket.close(CLOSE.replaced, 'replaced');
+      this.publish();
+      void this.publishRoster();
+      // A seat that comes back during a change of members needs the GRANT.
+      this.ctx.waitUntil(this.settleGrant());
+    } else if (knock) {
+      this.update((draft) => {
+        draft.knocks.find(({ id }) => id === knock.id)!.ticket = null;
+        draft.allowance.requests++;
+      });
+      this.ctx.acceptWebSocket(server);
+      server.serializeAttachment({ knock: knock.id } satisfies Attachment);
+      this.knocks.get(knock.id)?.close(CLOSE.replaced, 'replaced');
+      this.knocks.set(knock.id, server);
+      server.send(JSON.stringify({ type: 'knock', until: knock.until }));
+      this.publish();
+    }
+    return new Response(null, {
+      status: 101,
+      webSocket: client,
+      headers: { 'Sec-WebSocket-Protocol': PROTOCOL },
+    });
+  }
+
+  private attach(socket: WebSocket, seat: number, connection: number): void {
+    this.links.set(seat, {
+      socket,
+      seat,
+      connection,
+      keys: null,
+      window: newWindow(this.now()),
+    });
+    this.checkpoint();
+  }
+
+  // --- Outgoing ----------------------------------------------------------------------------------
+
+  /** Copies the counters to every socket. This costs no row and survives hibernation. */
+  private checkpoint(): void {
+    for (const { socket, ...link } of this.links.values())
+      socket.serializeAttachment({
+        ...link,
+        traffic: this.traffic,
+      } satisfies Attachment);
+  }
+
+  private send(link: Link, data: object | string | Uint8Array): void {
+    if (link.socket.readyState !== WebSocket.OPEN) return;
+    link.socket.send(
+      typeof data === 'string' || data instanceof Uint8Array
+        ? data
+        : JSON.stringify(data),
+    );
+  }
+
+  private fail(link: Link, code: ErrorCode): void {
+    this.send(link, { type: 'error', code } satisfies Failure);
+  }
+
+  private quota(link: Link, lane: 'room' | 'relay', answer: Denied): void {
+    const { reason, resetAt } = answer;
+    this.send(link, {
+      type: 'error',
+      code: 'quota',
+      lane,
+      reason,
+      resetAt,
+    } satisfies Failure);
+  }
+
+  private sendWire(message: WireMessage): void {
+    const wire = new TextDecoder().decode(encodeWire(message));
+    for (const link of this.links.values()) this.send(link, wire);
+  }
+
+  /** The seat every other seat connects to: the authority of a match, else the owner. */
+  private hub(): number {
+    return roles(this.state!.match)?.authority ?? this.state!.owner;
+  }
+
+  /** Sends the whole public state. Outgoing messages are free, and nobody can miss a step. */
+  private publish(): void {
+    const { state } = this;
+    if (!state) return;
+    const { match } = state;
+    const epoch = roles(match);
+    const now = this.now();
+    const view = {
+      type: 'room',
+      now,
+      room: state.id,
+      roomKey: state.publicKey,
+      owner: state.owner,
+      hub: this.hub(),
+      locked: state.locked,
+      relay: this.env.RELAY !== 'on' ? 'off' : state.scarce ? 'scarce' : 'on',
+      seats: state.seats.map(({ seat, name, connection }) => ({
+        seat,
+        name,
+        connection,
+        online: this.links.has(seat),
+      })),
+      match: {
+        id: match.id,
+        start: match.start?.hash ?? null,
+        epoch: epoch && {
+          number: epoch.number,
+          members: epoch.members,
+          authority: epoch.authority,
+          open: match.grant === null,
+        },
+        away: match.away,
+        removal: match.removal && {
+          seat: match.removal.seat,
+          since: match.removal.since,
+        },
+        ended: match.ended,
+      },
+    };
+    const knocks = state.knocks
+      .filter(({ id, until }) => now < until && this.knocks.has(id))
+      .map(({ id, name, until }) => ({ id, name, until }));
+    for (const link of this.links.values())
+      this.send(link, {
+        ...view,
+        you: link.seat,
+        ...(link.seat === state.owner ? { knocks } : {}),
+      });
+  }
+
+  private sign<B extends Body>(body: B): Promise<Signed<B>> {
+    this.signer ??= crypto.subtle.importKey(
+      'jwk',
+      this.state!.signingKey,
+      p256,
+      false,
+      ['sign'],
+    );
+    return this.signer.then((key) =>
+      signBody(webCryptoP256(crypto.subtle, key), body),
+    );
+  }
+
+  private async publishRoster(): Promise<void> {
+    const { state } = this;
+    const turn = ++this.rosterTurn;
+    if (!state) return;
+    const members = state.seats
+      .flatMap(({ seat, session, signingKey, connection }) =>
+        signingKey === null
+          ? []
+          : [
+              {
+                seat,
+                sessionGeneration: session,
+                signingKey,
+                connectionGeneration: connection,
+                relayKey: this.links.get(seat)?.keys?.relay ?? null,
+              },
+            ],
+      )
+      .sort((left, right) => left.seat - right.seat);
+    if (members.length < 2) return;
+    const roster = await this.sign({ kind: 'ROSTER', room: state.id, members });
+    if (turn === this.rosterTurn) this.sendWire(roster);
+  }
+
+  // --- Incoming ----------------------------------------------------------------------------------
+
+  override async webSocketMessage(
+    socket: WebSocket,
+    data: string | ArrayBuffer,
+  ): Promise<void> {
+    const link = [...this.links.values()].find(
+      (item) => item.socket === socket,
+    );
+    // An old socket, or a knock: neither may say anything.
+    if (!link || !this.live()) return socket.close(CLOSE.removed, 'removed');
+    const now = this.now();
+    rollOver(this.traffic, now);
+    const withinRate =
+      tick(link.window, now, SOCKET_RATE) &&
+      tick(this.traffic.window, now, ROOM_RATE);
+    const frame = typeof data !== 'string';
+    if (!frame) this.traffic.messages++;
+    this.checkpoint();
+    if (!withinRate) return this.hangUp(link, CLOSE.rate, 'rate');
+    if (
+      frame
+        ? data.byteLength > RELAY_FRAME_LIMIT
+        : data.length > TEXT_BYTES || byteLength(data) > TEXT_BYTES
+    )
+      return this.hangUp(link, CLOSE.tooBig, 'size');
+    try {
+      await (frame
+        ? this.relay(link, new Uint8Array(data))
+        : this.text(link, data));
+    } catch {
+      // For example a write the platform refused. Nothing changed, so the sender may try again.
+      this.fail(link, 'unavailable');
+    }
+  }
+
+  private async text(link: Link, data: string): Promise<void> {
+    if (!this.affordable()) {
+      // Holds later messages back, so that their order stays.
+      const closed = await this.ctx.blockConcurrencyWhile(() => this.afford());
+      if (closed) return this.quota(link, 'room', closed);
+    }
+    if (data.startsWith('{"payload":')) return this.evidence(link, data);
+    const command = parseCommand(data);
+    if (!command) return this.fail(link, 'format');
+    return this.command(link, command);
+  }
+
+  private async command(link: Link, command: Command): Promise<void> {
+    const state = this.state!;
+    const { seat } = link;
+    switch (command.type) {
+      case 'register':
+        return this.register(link, command.signingKey, command.relayKey);
+      case 'description':
+      case 'candidates': {
+        // Star topology: two guests never learn each other's addresses.
+        const hub = this.hub();
+        const { to, ...content } = command;
+        if (to === seat || (to !== hub && seat !== hub))
+          return this.fail(link, 'refused');
+        const target = this.links.get(to);
+        if (!target) return this.fail(link, 'offline');
+        return this.send(target, {
+          ...content,
+          from: seat,
+          connection: link.connection,
+        });
+      }
+      case 'missing':
+      case 'return':
+      case 'remove':
+        return this.absence(link, command);
+      case 'leave':
+        return this.dismiss(seat, CLOSE.left, 'left');
+    }
+    if (seat !== state.owner) return this.fail(link, 'refused');
+    switch (command.type) {
+      case 'admit':
+        return this.admit(link, command.knock, command.accept);
+      case 'kick':
+        if (command.seat === seat || !this.seat(command.seat))
+          return this.fail(link, 'refused');
+        await this.dismiss(command.seat, CLOSE.removed, 'removed');
+        return this.rotateInvite();
+      case 'rotate':
+        return this.rotateInvite();
+      case 'lock':
+        this.update((draft) => (draft.locked = command.locked));
+        return this.publish();
+      case 'next':
+        this.update((draft) => (draft.match = newMatch(randomBase32(16))));
+        this.start = null;
+        return this.publish();
+    }
+  }
+
+  private async register(
+    link: Link,
+    signingKey: string,
+    relayKey: string | null,
+  ): Promise<void> {
+    const usable = await crypto.subtle
+      .importKey(
+        'raw',
+        Uint8Array.from(signingKey.match(/../g)!, (hex) => parseInt(hex, 16)),
+        p256,
+        false,
+        ['verify'],
+      )
+      .then(
+        () => true,
+        () => false,
+      );
+    if (!usable) return this.fail(link, 'format');
+    const seat = this.current(link);
+    if (!seat || !this.state) return;
+    if (seat.signingKey !== signingKey) {
+      const { match, seats } = this.state;
+      if (running(match) && match.start?.players.includes(link.seat))
+        return this.fail(link, 'key-locked');
+      if (seats.some((item) => item.signingKey === signingKey))
+        return this.fail(link, 'refused');
+      this.update((draft) => {
+        const entry = draft.seats.find((item) => item.seat === link.seat)!;
+        entry.signingKey = signingKey;
+        entry.session = ++draft.sessions;
+      });
+    }
+    link.keys = { relay: relayKey };
+    this.checkpoint();
+    await this.publishRoster();
+  }
+
+  /** The seat, if this is still its valid connection. Ask again after every await. */
+  private current(link: Link): Seat | undefined {
+    return this.links.get(link.seat) === link
+      ? this.seat(link.seat)
+      : undefined;
+  }
+
+  private admit(owner: Link, id: string, accept: boolean): void {
+    const now = this.now();
+    const state = this.state!;
+    const socket = this.knocks.get(id);
+    const knock = state.knocks.find((item) => item.id === id);
+    const seat = freeSeat(state);
+    if (!socket || !knock || now >= knock.until)
+      return this.fail(owner, 'refused');
+    if (accept && (state.locked || seat === null))
+      return this.fail(owner, 'refused');
+    this.update((draft) => {
+      draft.knocks = draft.knocks.filter((item) => item.id !== id);
+      if (!accept) return;
+      const entry = newSeat(seat!, knock.name, knock.resume, now);
+      entry.connection = 1;
+      draft.seats.push(entry);
+    });
+    this.knocks.delete(id);
+    // The knocking socket becomes the seat's socket: no polling and no second upgrade.
+    if (accept) this.attach(socket, seat!, 1);
+    else this.turnAway(socket);
+    this.publish();
+  }
+
+  /** Says it as a message too: a close can reach a client late that never sent anything. */
+  private turnAway(socket: WebSocket): void {
+    socket.send(
+      JSON.stringify({ type: 'error', code: 'refused' } satisfies Failure),
+    );
+    socket.close(CLOSE.removed, 'removed');
+  }
+
+  /** A seat leaves for good: its credentials end here. */
+  private async dismiss(
+    seat: number,
+    code: number,
+    reason: string,
+  ): Promise<void> {
+    const link = this.links.get(seat);
+    this.update((draft) => {
+      draft.seats = draft.seats.filter((item) => item.seat !== seat);
+      const [heir] = draft.seats.map((item) => item.seat).sort();
+      if (draft.owner === seat && heir !== undefined) draft.owner = heir;
+      loseForGood(draft.match, seat, this.now());
+    });
+    this.links.delete(seat);
+    link?.socket.close(code, reason);
+    if (this.state!.seats.length === 0)
+      return this.destroy(CLOSE.expired, 'expired');
+    this.publish();
+    await this.publishRoster();
+    if (this.links.size === 0) await this.emptied();
+  }
+
+  /** Old link, code and knocks stop working first. Only then a new code is registered. */
+  private async rotateInvite(): Promise<void> {
+    const secret = randomSecret();
+    const code = randomBase32(8);
+    const [invite, codeHash] = await Promise.all([
+      sha256(secret),
+      sha256(code),
+    ]);
+    if (!this.state) return;
+    const { code: old, codes, id, created } = this.state;
+    this.update((draft) => {
+      draft.invite = invite;
+      draft.code = null;
+      draft.knocks = [];
+    });
+    for (const socket of this.knocks.values()) this.turnAway(socket);
+    this.knocks.clear();
+    let registered = false;
+    if (codes) {
+      try {
+        const until = created + ROOM_LIFE_MS;
+        registered = await budgetOf(this.env).replaceCode(old, {
+          code: codeHash,
+          room: id,
+          until,
+        });
+      } catch {
+        // The room stays reachable by link.
+      }
+    }
+    if (!this.state || this.state.invite !== invite) return;
+    if (registered) this.update((draft) => (draft.code = codeHash));
+    const owner = this.links.get(this.state.owner);
+    if (owner)
+      this.send(owner, {
+        type: 'invite',
+        secret,
+        code: registered ? code : null,
+      });
+    this.publish();
+  }
+
+  // --- Match evidence ------------------------------------------------------------------------------
+
+  /** Ends the match if one of its deadlines has passed. */
+  private endIfLate(): void {
+    const reason = overdue(this.state!.match, this.now());
+    if (!reason) return;
+    this.update((draft) => (draft.match.ended = reason));
+    this.publish();
+  }
+
+  private absence(
+    link: Link,
+    command: Extract<Command, { type: 'missing' | 'return' | 'remove' }>,
+  ): void {
+    this.endIfLate();
+    const now = this.now();
+    const { match } = this.state!;
+    const by = link.seat;
+    if (!running(match)) return this.fail(link, 'refused');
+    switch (command.type) {
+      case 'missing': {
+        const { seat } = command;
+        if (!canReport(match, by, seat)) return this.fail(link, 'refused');
+        this.update((draft) =>
+          draft.match.away.push({ seat, since: now, gone: false }),
+        );
+        break;
+      }
+      case 'return': {
+        const answer = canReturn(match, by);
+        if (answer === 'removed') return this.fail(link, 'removed');
+        if (answer === 'not-away' || !link.keys)
+          return this.fail(link, 'refused');
+        this.update((draft) => {
+          draft.match.away = draft.match.away.filter(({ seat }) => seat !== by);
+        });
+        break;
+      }
+      case 'remove': {
+        const { seat } = command;
+        if (!canRemove(match, by, seat, now)) return this.fail(link, 'refused');
+        // The way back is closed here, durably. `publish` below is what lets seats consent.
+        this.update((draft) => {
+          draft.match.removal = { seat, since: now, consents: [] };
+        });
+        break;
+      }
+    }
+    this.publish();
+  }
+
+  private async trust() {
+    const { id, publicKey, match } = this.state!;
+    const trust = { room: id, roomKey: publicKey, match: match.id };
+    if (match.start && this.start?.id !== match.start.hash) {
+      const known = await authenticate(
+        text.encode(match.start.wire),
+        webCryptoP256(crypto.subtle),
+        trust,
+      );
+      this.start = known && asVerifiedStart(known);
+    }
+    return match.start && this.start ? { ...trust, start: this.start } : trust;
+  }
+
+  /** START, CONSENT and BASE evidence. Every signature is checked before anything is stored. */
+  private async evidence(link: Link, wire: string): Promise<void> {
+    const packet = await authenticate(
+      text.encode(wire),
+      webCryptoP256(crypto.subtle),
+      await this.trust(),
+    );
+    if (!this.current(link) || !this.live()) return;
+    if (!packet) return this.fail(link, 'refused');
+    const { message, id } = packet;
+    if ('body' in message)
+      return message.body.kind === 'CONSENT' && message.body.seat === link.seat
+        ? this.consent(link, { body: message.body, sig: message.sig })
+        : this.fail(link, 'refused');
+    if (message.kind === 'START_CERTIFICATE')
+      return this.recordStart(link, message, id, wire);
+    if (message.kind === 'BASE_CERTIFICATE')
+      return this.recordOpening(link, message, id);
+    return this.fail(link, 'refused');
+  }
+
+  private recordStart(
+    link: Link,
+    { start, roster }: Message<'START_CERTIFICATE'>,
+    hash: string,
+    wire: string,
+  ): void {
+    const { match } = this.state!;
+    const players = roster.body.members.map(({ seat }) => seat);
+    if (match.start?.hash === hash) return;
+    if (
+      match.start ||
+      match.id !== start.match ||
+      !players.includes(link.seat) ||
+      !roster.body.members.every((member) => {
+        const seat = this.seat(member.seat);
+        return (
+          seat?.session === member.sessionGeneration &&
+          seat.signingKey === member.signingKey
+        );
+      })
+    )
+      return this.fail(link, 'refused');
+    const { information, authority } = start;
+    this.update((draft) => {
+      draft.match.start = { wire, hash, information, players };
+      draft.match.epoch = {
+        number: 1,
+        members: players,
+        authority,
+        opening: hash,
+      };
+    });
+    this.publish();
+  }
+
+  private async consent(
+    link: Link,
+    consent: Signed<Body<'CONSENT'>>,
+  ): Promise<void> {
+    this.endIfLate();
+    const { match } = this.state!;
+    if (canConsent(match, consent.body))
+      this.update((draft) => {
+        draft.match.removal!.consents.push(consent);
+        draft.match.removal!.consents.sort(
+          (left, right) => left.body.seat - right.body.seat,
+        );
+      });
+    else if (
+      !running(match) ||
+      match.removal?.seat !== consent.body.removed ||
+      match.epoch?.number !== consent.body.epoch
+    )
+      return this.fail(link, 'refused');
+    // A repeated consent changes nothing, but it brings the GRANT again.
+    await this.settleGrant();
+  }
+
+  /** Decides the GRANT when all consents are there, and sends the decided one. Safe to repeat. */
+  private async settleGrant(): Promise<void> {
+    const removal = this.state?.match.removal;
+    if (!this.state || !removal) return;
+    const certificate = {
+      kind: 'CONSENT_CERTIFICATE',
+      consents: removal.consents,
+    } as const;
+    const { sha256: digest } = webCryptoP256(crypto.subtle);
+    const consents = await consentsHash(digest, certificate);
+    // No await from this check to the write: one transaction, one GRANT per epoch.
+    const { state } = this;
+    if (!state || state.match.removal?.since !== removal.since) return;
+    if (!state.match.grant) {
+      if (state.match.removal.consents.length !== removal.consents.length)
+        return;
+      const grant = nextGrant(state.match, state.id, consents);
+      if (!grant) return;
+      this.update((draft) => (draft.match.grant = grant));
+      this.publish();
+    }
+    const grant = await this.sign(this.state!.match.grant!);
+    this.sendWire({ kind: 'EPOCH_GRANT', grant, certificate });
+  }
+
+  /** All members signed the base: the new epoch is open, and a later change is possible. */
+  private async recordOpening(
+    link: Link,
+    message: Message<'BASE_CERTIFICATE'>,
+    opening: string,
+  ): Promise<void> {
+    const grant = this.state!.match.grant;
+    const { sha256: digest } = webCryptoP256(crypto.subtle);
+    const id = grant && (await bodyHash(digest, grant));
+    if (!this.current(link) || !this.live()) return;
+    const { match } = this.state!;
+    // Repeated evidence of the epoch that is already open.
+    if (match.epoch?.opening === opening) return;
+    if (
+      !grant ||
+      !running(match) ||
+      match.grant?.epoch !== grant.epoch ||
+      match.start?.hash !== grant.start ||
+      message.grant !== id ||
+      message.epoch !== grant.epoch ||
+      message.signatures.length !== grant.members.length ||
+      !message.signatures.every(({ seat }, at) => seat === grant.members[at])
+    )
+      return this.fail(link, 'refused');
+    this.update((draft) => {
+      openEpoch(draft.match, opening);
+      // A lost owner cannot lead the room to its next match.
+      if (draft.owner === grant.removed) draft.owner = grant.authority;
+    });
+    this.publish();
+  }
+
+  // --- Relay ----------------------------------------------------------------------------------------
+
+  /** Routes by seat and never looks into a payload. No rows, except one ledger row per lease. */
+  private async relay(link: Link, bytes: Uint8Array): Promise<void> {
+    const frame = parseRelay(bytes);
+    const refuse = (code: ErrorCode) => {
+      this.traffic.messages++;
+      this.checkpoint();
+      this.fail(link, code);
+    };
+    if (!frame || frame.from !== RELAY_BROADCAST) return refuse('format');
+    if (this.env.RELAY !== 'on') return refuse('relay-off');
+    const epoch = roles(this.state!.match);
+    const { seat } = link;
+    if (epoch && !epoch.members.includes(seat)) return refuse('removed');
+    if (frame.epoch !== (epoch?.number ?? 1)) return refuse('epoch');
+    const hub = this.hub();
+    const others = [...this.links.values()]
+      .filter(
+        (item) =>
+          item.seat !== seat &&
+          item.keys?.relay &&
+          (!epoch || epoch.members.includes(item.seat)),
+      )
+      .sort((left, right) => left.seat - right.seat);
+    const targets =
+      frame.to === RELAY_BROADCAST
+        ? others
+        : others.filter((item) => item.seat === frame.to);
+    if (seat !== hub && frame.to !== hub) return refuse('refused');
+    if (targets.length === 0 || targets.length !== frame.records.length)
+      return refuse('offline');
+    if (this.traffic.credit <= 0 && !(await this.lease(link))) return;
+    this.traffic.credit--;
+    this.checkpoint();
+    targets.forEach((target, index) =>
+      this.send(
+        target,
+        encodeRelay({ ...frame, from: seat, records: [frame.records[index]!] }),
+      ),
+    );
+  }
+
+  private async lease(link: Link): Promise<boolean> {
+    const now = this.now();
+    const closed = this.closedLane('relay');
+    if (closed) {
+      this.quota(link, 'relay', closed);
+      return false;
+    }
+    const match = this.state!.match.id;
+    const kind = this.traffic.leased === match ? 'renew' : 'first';
+    // Holds later frames back, so that their order stays.
+    const answer = await this.ctx.blockConcurrencyWhile(() =>
+      this.reserve((budget) => budget.reserve(kind)),
+    );
+    if (!answer.ok) {
+      this.closeLane('relay', answer);
+      for (const item of this.links.values()) this.quota(item, 'relay', answer);
+      return false;
+    }
+    rollOver(this.traffic, now);
+    this.traffic.leased = match;
+    this.traffic.credit = LEASE_FRAMES;
+    return true;
+  }
+
+  // --- Closing --------------------------------------------------------------------------------------
+
+  private hangUp(link: Link, code: number, reason: string): Promise<void> {
+    link.socket.close(code, reason);
+    return this.webSocketClose(link.socket);
+  }
+
+  override async webSocketClose(socket: WebSocket): Promise<void> {
+    for (const [id, item] of this.knocks) {
+      if (item !== socket) continue;
+      this.knocks.delete(id);
+      if (this.state?.knocks.some((knock) => knock.id === id))
+        this.update((draft) => {
+          draft.knocks = draft.knocks.filter((knock) => knock.id !== id);
+        });
+      return this.publish();
+    }
+    for (const [seat, link] of this.links) {
+      if (link.socket !== socket) continue;
+      this.links.delete(seat);
+      this.publish();
+      await this.publishRoster();
+      if (this.links.size === 0) await this.emptied();
+      return;
+    }
+  }
+
+  override webSocketError(socket: WebSocket): Promise<void> {
+    return this.webSocketClose(socket);
+  }
+
+  private async emptied(): Promise<void> {
+    if (!this.state || this.state.emptySince !== null) return;
+    this.update((draft) => (draft.emptySince = this.now()));
+    await this.wakeBy(expiry(this.state));
+  }
+}

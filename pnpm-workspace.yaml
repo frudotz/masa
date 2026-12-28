@@ -8,6 +8,13 @@ packages:
 saveExact: true
 strictPeerDependencies: true
 engineStrict: true
+# Test tools for workers/signaling. Their binaries come as packages, so no install script has to run.
+allowBuilds:
+  esbuild: false
+  workerd: false
+# miniflare loads sharp only for its image bindings, which are not used. This also keeps LGPL binaries out.
+ignoredOptionalDependencies:
+  - '@img/sharp-*'
 minimumReleaseAgeExclude:
   - '@secretlint/config-creator@15.5.0'
   - '@secretlint/config-loader@15.5.0'
