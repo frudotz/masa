@@ -1,65 +1,71 @@
-# Hidden fleet (working name "Fener"), version 1
+# Amiral Battı (working title), version 1
 
-Module: `games/fleet`, for 2 players. Hiding vessels on a grid and searching for them is an old, public
-idea. The bay with its lighthouse island, the five vessels and their shapes were made for this
-project. The name is provisional. Facts below about length, balance and the bot are MEASURED with bots
-or random players, never with people.
+Module: `games/fleet`, for 2 players. The classic pencil-and-paper game on squared paper: hide a fleet,
+search for the other one. Grid, ships and rules are the familiar ones (`docs/DECISIONS.md`, "Familiar
+games"). Text, ship names and artwork are our own, and no commercial product name is used. Facts below
+about length, balance and the bot are MEASURED with bots or random players, never with people.
 
 ## In one minute
 
-Hide five vessels in your bay. Then take turns: name one cell of the rival's bay, and the rival says
+Hide five ships in your sea. Then take turns: name one cell of the rival's sea, and the rival says
 miss, hit or sunk. Whoever finds the whole fleet first wins, but the round is always played to its
 end. After the match both players open their fleets, and both devices check every answer.
 
-## Bay and vessels
+## Grid and ships
 
-8 by 8 cells, columns A to H, rows 1 to 8. The four cells D4, E4, D5 and E5 are the lighthouse island:
-no vessel and no shot goes there. That leaves 60 water cells. Cells are numbered 0 to 63 by row.
+10 by 10 cells, columns A to J, rows 1 to 10. Cells are numbered 0 to 99 by row: 0 is A1, 9 is J1, 99
+is J10.
+
+| Ship | Turkish name | Cells |
+| --- | --- | --- |
+| flagship | amiral gemisi | 5 |
+| frigate | fırkateyn | 4 |
+| corvette | korvet | 3 |
+| minelayer | mayın gemisi | 3 |
+| cutter | karakol botu | 2 |
+
+- Ships are straight, across or down, and lie wholly on the grid. 17 cells in all.
+- Ships may not overlap or touch along a side, also not end to end. Corners may touch.
+- A placement is `{ at, direction }`: the left or top cell, and `across` or `down`. A layout lists the
+  ships in the order above.
+- **Corvette and minelayer have the same length.** Trading their places gives the same sea and the same
+  answers, and the rival cannot tell which one was sunk. It is another text, though, and so another
+  commitment. A device must store and open exactly the layout it committed, never a sorted copy.
+
+Two layouts used in the tests. In `west` the cutter and the frigate meet at a corner (F5, G4):
 
 ```text
-raft 2    tug 3    barge 4    trawler 4    catamaran 5
-# #       #        # #        # # #        # . #
-          # #      # #          #          # # #
-```
-
-- A vessel may be turned by quarter turns. It must lie wholly on water.
-- Vessels may not overlap or share a side. Corners may touch, and a vessel may lie next to the island.
-- One vessel of each kind, 18 cells in all.
-- A placement is `{ at, turn }`: the top left cell of the box around the turned shape, and the number
-  of quarter turns clockwise. A layout lists the vessels in the order above.
-
-Two layouts used in the tests:
-
-```text
-west  A B C D E F G H       east  A B C D E F G H
-   1  # # . # . . # #          1  # # . . # . . .
-   2  . . . # # . # #          2  # # . # # # . .
-   3  . . . . . . . .          3  . . . . . . . .
-   4  # # # X X . . .          4  . . . X X . . #
-   5  . # . X X . . .          5  . # # X X . . #
-   6  . . . . . . . .          6  . # . . . . . .
-   7  # . # . . . . .          7  . # # . . # . .
-   8  # # # . . . . .          8  . . . . . # # .
+west  A B C D E F G H I J       east  A B C D E F G H I J
+   1  # # # # # . # . . #          1  # # . . . . . . . .
+   2  . . . . . . # . . #          2  . . . . . . . . . .
+   3  # # # . . . # . . #          3  . # # # # . . . . .
+   4  . . . . . . # . . .          4  . . . . . . . . . .
+   5  . . . . . # . . . .          5  . . . . . . # . . .
+   6  . . . . . # . . . .          6  . . . . . . # . . #
+   7  . . . . . . . . . .          7  . . . . . . # . . #
+   8  . . . . . . . . . .          8  # # # . . . . . . #
+   9  . . . . . . . . . .          9  . . . . . . . . . #
+  10  . . . . . . . . . .         10  . . . . . . . . . #
 ```
 
 ## Rules as implemented
 
 1. **Placing.** Each player sends a commitment to the whole layout, in any order, once. Play starts
-   when both are there. From then on nobody can move a vessel without being found out at the end.
+   when both are there. From then on nobody can move a ship without being found out at the end.
 2. **Shots.** The first seat in the room config begins. Seats take turns one shot at a time, **whatever
    the answer**. So a false answer never changes whose turn it was. No cell twice.
 3. **Answers.** The owner says `miss`, `hit` or `sunk`. `sunk` means that this shot found the last cell
-   of a vessel. The kind of vessel is not said, but the shape shows it.
+   of a ship. Which ship is not said, but the hits show its length.
 4. **End of play.** At the end of a round, when the answers say that a whole fleet is sunk
-   (`sunk`), or after all 60 cells of both bays (`no-targets`, impossible unless somebody broke a rule). If both
+   (`sunk`), or after all 100 cells of both seas (`no-targets`, impossible unless somebody broke a rule). If both
    fleets go down in one round, the players share the win.
 5. **Resigning** is possible at any time during play, also out of turn. The check still follows.
    Leaving before both fleets are placed ends the match at once without a result.
 6. **Opening.** Each player reveals layout and salt, in any order. The match is over when both have, or
    when one has not and will not.
 
-**Every match ends.** Two commitments, at most 60 shots and 60 answers per seat, and two openings or
-one opening and one refusal: at most `2 + 240 + 2 = 244` log entries (`entryLimit`). A resignation
+**Every match ends.** Two commitments, at most 100 shots and 100 answers per seat, and two openings or
+one opening and one refusal: at most `2 + 400 + 2 = 404` log entries (`entryLimit`). A resignation
 takes the place of at least one missing answer, so it adds nothing. There is no undo. The tests reach
 the bound exactly and check that random matches stay within it. The bound counts entries, not time: a player can
 still stall, and then the room's pause rule applies (ADR-0003).
@@ -80,7 +86,7 @@ The verdict names one `fault` per seat, the first in this check: `false-answer` 
 never show it as the result.
 
 A win against a rule breaker is **proven** when that player resigned, or when the honest player's shots
-cover every water cell of the opened fleet, whatever the answers said.
+cover every cell of the opened fleet, whatever the answers said.
 
 Our readings where the ADR leaves room:
 
@@ -101,7 +107,7 @@ showing a result, and with the third argument when the rival is gone and no furt
   or "not verified". It cannot turn it into a win.
 - Refusing to open hides whether that player lied. The result only says that the layout was not opened.
 - The module cannot tell how random a salt or a layout is. A predictable salt gives the layout away.
-- A player can always tell a spectator or a friend where the vessels are.
+- A player can always tell a spectator or a friend where the ships are.
 - A modified app or a taken-over device sees its own fleet, never the rival's, because that never
   arrives before the opening.
 
@@ -113,10 +119,11 @@ iki yerleşim karşılaştırılır."
 `fleetCommitment(sha256, start, seat, layout, salt)` from `@masa/protocol`: SHA-256 over the START hash,
 the seat, a 32-byte salt and the layout. It cannot be reused in another match or by the other seat.
 
-There are few layouts: the five vessels have 100, 164, 40, 128 and 120 places of their own, so at most
-about 2^33 combinations, and fewer are legal. A plain hash could be searched through. The 256-bit salt prevents
-that. The module never makes a salt. The caller takes 32 bytes from the browser's cryptographic
-source, new for every match, and passes them in as a fact. Anything but 64 hex digits is refused.
+There are few layouts. MEASURED, `node games/fleet/scripts/count-layouts.mjs` (exact count, Node 24.24.0): 2,898,771,376
+fleets by their cells, about 2^31.4. With corvette and minelayer trading places that makes 5,797,542,752 different
+layouts, about 2^32.4. A plain hash could be searched through. The 256-bit salt prevents that. The module never
+makes a salt. The caller takes 32 bytes from the browser's cryptographic source, new for every match,
+and passes them in as a fact. Anything but 64 hex digits is refused.
 
 `placeFleet(random)` for "place for me" and for bots also needs a cryptographic source in real matches.
 
@@ -139,6 +146,21 @@ source, new for every match, and passes them in as a fact. Anything but 64 hex d
   both. Everything in it is public.
 - Errors are the same for every layout of the rival. The text of a thrown error names no field.
 - Do not log `commit` or `reveal` entries, and do not export a replay before the match is over.
+
+### Size of a view
+
+A view holds `shots` as one text per seat, three characters a shot: the cell in two digits, then `m`,
+`h`, `s`, or `?` while the answer is due. `05m17h42?` is F1 miss, H2 hit, C5 waiting. `matchOf(view)` gives
+the normal list back, for `duty`, `targets`, `chooseShot` and `verifyMatch`. The full state keeps the list.
+
+The reason is the wire format: a list may have at most 64 items, and a relay frame 4,096 B. MEASURED:
+as objects, more than 64 shots per seat were refused, and 100 per seat took 5,800 B in a VIEW message.
+The largest view now has 2,004 B, and 2,498 B as a whole VIEW message: 200 shots, both layouts open, two
+faults, 64-character ids and the owner's secret. One frame to one receiver has room for 4,060 B, so it is
+never split. A test in `match.test.ts` fixes both numbers.
+
+A frame that carries copies for two receivers leaves 2,015 B each. Send a long snapshot to one receiver
+at a time.
 
 ## Reconnecting
 
@@ -167,36 +189,40 @@ the second `east`.
 
 | # | Position | Expected |
 | --- | --- | --- |
-| 1 | `west` with the raft at H1, or the catamaran at A8 | Illegal: over the edge |
-| 2 | `west` with the trawler at B4 | Illegal: on the island |
-| 3 | `west` with the raft at D1, B1 or A3 | Illegal: on the tug, beside the tug, above the trawler |
-| 4 | Raft on F3 and F4, barge from G1 to H2 | Legal: only corners touch |
-| 5 | Shots at `west`: C1, A1, D2, B1, D1, E2, B7 | miss, hit, hit, sunk, hit, sunk, miss |
+| 1 | `west` with the flagship at G8 across, or the frigate at G8 down | Illegal: over the edge |
+| 2 | `west` with the corvette at A1 or A2 | Illegal: on the flagship, below the flagship |
+| 3 | `west` with the minelayer at A4 across, or the cutter at G5 down | Illegal: beside the corvette, in line with the frigate |
+| 4 | `west` itself | Legal: cutter and frigate touch only at a corner |
+| 5 | Shots at `west`: F1, A3, F5, F6, C3, G5, B3 | miss, hit, hit, sunk, hit, miss, sunk |
 | 6 | First seat hits with its first shot | The second seat shoots next |
-| 7 | First seat sinks everything in round 18 | Second seat still shoots, then both open: first seat wins |
-| 8 | Both sink everything in round 18 | Shared win |
-| 9 | Second seat denies the 18th hit, first seat resigns | `awarded` to the first seat; shot 17 (from 0) was `sunk`, not `miss` |
+| 7 | First seat sinks everything in round 17 | Second seat still shoots, then both open: first seat wins |
+| 8 | Both sink everything in round 17 | Shared win |
+| 9 | Second seat denies the 17th hit, first seat resigns | `awarded` to the first seat; shot 16 (from 0) was `sunk`, not `miss` |
 | 10 | Second seat says "miss" for A1, first seat resigns | `no-result` |
 | 11 | As 10, but the second seat resigns | `awarded` to the first seat |
 | 12 | First seat lies once and then truly sinks everything | `no-result` |
 | 13 | As 12, but the second seat's shots cover the whole fleet too | `awarded` to the second seat |
 | 14 | Both lie | `no-result`, two faults |
-| 15 | Every answer is "miss" | Play stops after 60 rounds, 244 entries in all, `no-result` |
-| 16 | Wrong salt, salt or commitment of the other seat, another layout, one vessel moved | `not-verified`, `commitment-mismatch` |
-| 17 | Raft committed on top of the tug, one shot, rival resigns | `no-result`, `illegal-layout` |
+| 15 | Every answer is "miss" | Play stops after 100 rounds, 404 entries in all, `no-result` |
+| 16 | Wrong salt, salt or commitment of the other seat, another layout, one ship moved | `not-verified`, `commitment-mismatch` |
+| 17 | Minelayer committed on top of the corvette, one shot, rival resigns | `no-result`, `illegal-layout` |
 | 18 | As 17, but all its cells have been shot | `awarded` to the other seat |
 | 19 | One seat refuses, or the time limit passes | `not-verified`, `withheld` |
+| 20 | Corvette and minelayer trade places, committed and opened the same way | `confirmed`, same answers as `east` |
+| 21 | As 20, but opened the other way round | `not-verified`, `commitment-mismatch` |
 
 Secrecy is tested with pairs of matches that differ only in one player's layout and salt. The rival,
 a spectator and a stranger must get the same views and events, also when that player refuses to open.
 The commitment is the same text in both matches: these tests show that the module leaks nothing, and rely
 on SHA-256 and the salt for the commitment itself. Planted leaks make them fail.
+One pair differs only by corvette and minelayer trading places, with the whole fleet sunk.
 
 ## Bot
 
 `chooseShot(match, seat)` is a pure function of the public shots and answers: no memory, no randomness.
-It counts in how many ways the vessels still missing can cover each cell. Once a vessel is hit, it
-counts only places through that hit. Equal cells: the first one. `chooseAction` adds the answers and the
+It counts in how many ways the ships still missing can cover each cell. Once a ship is hit, it
+counts only places through that hit. After the first sunk ship of three cells it still looks for the
+second one. Equal cells: the first one. `chooseAction` adds the answers and the
 opening from the bot's own secret. The bot does not try to notice lies.
 
 The bot always starts with the same cell and answers the same position in the same way. Someone who
@@ -204,24 +230,23 @@ studies it can hide better against it.
 
 ## Measurements
 
-MEASURED, Node 24.24.0 on an Apple M6, 10,000 seeded matches per line, one process per line-up:
+MEASURED, Node 24.24.0 on an Apple M6, 5,000 seeded matches per line, one process per line-up:
 
 ```sh
-for i in 0 1 2 3; do node games/fleet/scripts/simulate.mjs 10000 $i & done; wait
+for i in 0 1 2 3; do node games/fleet/scripts/simulate.mjs 5000 $i & done; wait
 ```
 
 | Line-up | Rounds p10 / median / p90 / max | Wins by seat, shared wins split | Shared | Most entries |
 | --- | --- | --- | --- | --- |
-| 2 bots | 27 / 30 / 33 / 39 | 49.8 / 50.3% | 9.3% | 160 |
-| bot first, 1 random | 28 / 32 / 36 / 44 | bot 100.0% | 0.0% | 180 |
-| bot second, 1 random | 28 / 32 / 36 / 45 | bot 100.0% | 0.0% | 184 |
-| 2 random | 53 / 57 / 59 / 60 | 50.2 / 49.8% | 18.1% | 244 |
+| 2 bots | 30 / 36 / 43 / 54 | 51.1 / 48.9% | 4.4% | 220 |
+| bot first, 1 random | 32 / 39 / 48 / 60 | bot 100.0% | 0.0% | 244 |
+| bot second, 1 random | 32 / 40 / 49 / 60 | bot 100.0% | 0.0% | 244 |
+| 2 random | 86 / 94 / 98 / 100 | 50.2 / 49.8% | 9.3% | 404 |
 
-- **First seat:** no advantage found. One standard error is about 0.5 points.
+- **First seat:** no advantage found. One standard error is about 0.7 points.
 - "Random" never follows up a hit, so it is a weak rival. The result against people is unknown.
-- **Size:** the largest public view at the end of a match was 4,000 B, in the last line-up. The wire limit is
-  16,384 B per message.
-- **Time:** ASSUMED 6 to 10 seconds per shot for people, which gives 6 to 10 minutes for 60 shots. Play
+- **Time:** ASSUMED 6 to 10 seconds per shot for people, which gives 7 to 12 minutes for the 72 shots
+  of a median match between bots. Play
   tests must confirm this.
 
 ## UI wireframe
@@ -229,36 +254,36 @@ for i in 0 1 2 3; do node games/fleet/scripts/simulate.mjs 10000 $i & done; wait
 ```text
 +--------------------------------+
 | Round 12       [menu] [resign] |
-| Bora's bay        found 2 of 5 |
-|     A B C D E F G H            |
-|  1  · · o · · · · ·            |
-|  2  · x x · · o · ·            |
-|  3  · · · · · · · ·            |
-|  4  · · · ^ ^ · · ·            |
+| Bora's sea         sunk 2 of 5 |
+|     A B C D E F G H I J        |
+|  1  · · o · · · · · · ·        |
+|  2  · x x · · o · · · ·        |
+|  3  · · · · · · · · o ·        |
+|  4  · · · · o · · · · ·        |
 |     ...                        |
-|  Chosen: F6   [ Send light ]   |
+|  Chosen: F6        [ Fire ]    |
 |--------------------------------|
-|  Your bay (small)  lost 1 of 5 |
+|  Your sea (small)  lost 1 of 5 |
 |  Last answer: C2, hit          |
 +--------------------------------+
 ```
 
-- **Placing:** tap a vessel, tap a cell, turn button, "place for me", "ready". Illegal places say why.
+- **Placing:** tap a ship, tap a cell, turn button, "place for me", "ready". Illegal places say why.
 - **Playing:** tap a cell, then confirm. The app gives the player's own answer by itself.
-- **End:** both bays side by side, false answers marked, one sentence for the status. For
+- **End:** both seas side by side, false answers marked, one sentence for the status. For
   `not-verified`: "Bora did not open the fleet, so this result is not verified."
 
 ## Accessibility
 
 - Miss, hit and sunk differ in shape (ring, cross, filled cross) and in text, not only in colour.
-- Keyboard: arrows move over water cells, Enter chooses, Enter again confirms, Escape cancels, R turns
-  a vessel. A field for a cell name such as "F6" does the same.
+- Keyboard: arrows move over the cells, Enter chooses, Enter again confirms, Escape cancels, R turns
+  a ship. A field for a cell name such as "F6" does the same.
 - Each cell has a text name: "F6, not tried", "B2, hit". A live region announces shot, answer and turn.
-- On a 360 px wide phone, eight columns leave about 40 px per cell. The confirm step makes a wrong tap
-  harmless.
+- On a 360 px wide phone, ten columns and the row numbers leave about 32 px per cell, less than a comfortable
+  touch target. So the first tap only chooses, and a second control confirms.
 - No time pressure and no flashing. Animations are optional and carry no information of their own.
 
 ## Not in version 1
 
-Other bays or fleets, salvos, special shots, clocks, bot levels, detecting lies during play, two people
+Other grids or fleets, several shots in a turn, another shot after a hit, special shots, clocks, bot levels, detecting lies during play, two people
 on one device.
