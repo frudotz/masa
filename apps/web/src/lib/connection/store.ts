@@ -3,7 +3,7 @@ import { Storage } from '@masa/storage';
 import { get, writable } from 'svelte/store';
 import type { Options, Runtime, Snapshot } from '../../runtime';
 import { preferences, preferencesReady } from '../preferences/preferences';
-import { roomService } from './service';
+import { roomFetch, roomService } from './service';
 
 export const toastController = createToastController();
 
@@ -75,6 +75,7 @@ export const onlineRuntime = once(online, async () => {
   await preferencesReady;
   return {
     service: ROOM_SERVICE,
+    fetch: roomFetch,
     paced: true,
     link: () => {
       const { relayOnly, allowRelayFallback } = get(preferences);

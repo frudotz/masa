@@ -1,0 +1,159 @@
+# Masa runtime
+
+## UI contract
+
+One `Runtime` owns one active table. Import from `./runtime`. A subscription receives
+the current snapshot immediately and returns an unsubscribe function. Keep the latest
+snapshot in the page. Never log it, persist it separately, or show it to another player.
+
+```ts
+import { Runtime } from './runtime';
+
+const table = new Runtime();
+const stop = table.subscribe(render);
+await table.startLocal('checkers', [{ name: 'A' }, { name: 'B', bot: true }]);
+const move = table.getSnapshot().legal.find((a) => a.type === 'move');
+if (move) await table.act(move);
+stop();
+table.close();
+```
+
+- Use `chess`, `checkers` and `fleet` for two seats, `race-board` for two to four,
+  `color-cards` for two to six locally. The room service allows at most four.
+- Omit `bot` for a human. Any local combination works. Bots wait `thinkMs` (default
+  350 ms) and choose from their own projection. Local games construct no Session.
+  `restoreLocal()` returns whether a saved table exists. Starting another local
+  table replaces the single IndexedDB checkpoint.
+- For multiple humans in a hidden game, cover the table when `handoff` is true,
+  ask for `names[turn]`, and call `reveal()` on confirmation. Discard previous views
+  and events, including any offscreen render and accessibility text. The handoff
+  guards casual viewing. Anyone controlling the shared browser can inspect local storage.
+- A game component receives `view`, `seat`, `names`, `busy`, `events` and
+  `act: (a) => table.act(a)`. Wait for a non-null view. A null seat has a spectator
+  projection. `legal` lists normal choices including exits. For cards the listed
+  announcement can be omitted. Chess also accepts claims naming an intended move.
+  For fleet, `{type:'place'}` chooses a layout or supply `layout` with that action.
+  Use the answer and opening in `legal`. Use `matchOf(view)` before interpreting shots.
+- `act` resolves to `accepted`, `busy`, `illegal-action`, `not-playing` or `storage`.
+  Online, accepted means queued durably. Render only committed changes. A rival may
+  win the revision and `room.match.refusals` counts rejections. Disable input while
+  busy. Deduplicate animations by match and revision. A revision may carry no events
+  or both a roll and the only legal pawn move.
+- `seat`, `due`, `turn`, `names`, `result.winners` and `wins` use game indices.
+  `turn` is the first seat due, or null. Both fleets can be due. `order[i]` gives
+  the corresponding stable room seat or original local index. All fields under
+  `room` and room commands use **room seat numbers**. Only a sole winner earns
+  a win. The client counts each completed START once in IndexedDB for that room.
+  A new device has no earlier tally. The tally is advisory and keyed by seat.
+
+## Online rooms
+
+Create separate instances in separate browser profiles. Supply the room service
+origin without a trailing slash. The transport tries direct links before capped relay.
+Online bots are unsupported.
+
+```ts
+const host = new Runtime({ service });
+const invite = await host.createRoom('race-board', 'A');
+const roomId = host.getSnapshot().room!.room!;
+// On the guest device, after accepting the invitation
+const guest = new Runtime({ service });
+await guest.joinByInvite({ roomId, secret: invite.secret, playerName: 'B' });
+```
+
+1. Alternatively use `joinByCode({code, playerName})`. The owner sees `room.knocks`
+   and calls `admit(id, yes)`. Other controls are `lock(yes)`, `rotateInvite()` and
+   `removeSeat(number)`. Creation and joining can reject with `RoomError`.
+2. When `room.matchStatus` is `lobby` and the game is present, show the trust text
+   from ADR-0002 §6 for hidden games. Guests call `setReady(true)` for those terms.
+   When everyone is connected and ready, the owner calls `startMatch()`.
+   Null means start requested. Otherwise expect `not-owner`, `not-ready` or
+   `match-running`.
+3. After a result, `await rematch()` rotates the first player. `await changeGame(id)`
+   selects a game. Online, wait for a fresh lobby and repeat readiness and start.
+   Local rematches begin immediately. Card seat zero remains the dealer. Signed
+   START settings carry `{first}`, an offset in the roster starting with the owner.
+4. After a reload call `await resume(roomId?)`. It returns false if no seat was
+   stored. Wait for the match to resume. `close()` releases the instance but keeps
+   the saved seat. `await leave()` leaves the room or clears the local checkpoint.
+
+`waiting` may contain several reasons. Inspect `room.match` for details.
+
+| Signal                   | UI response                                                                                                                                                                 |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `away`                   | Show `room.waitingForSeat` and the deadline. Offer `continueWithoutSeat()` only when `removal.possible` is true after the return window. Each remaining player must choose. |
+| `stalled`                | Name `match.stalled.seats`. Offer `retryConnection()`, removal by the owner and leaving.                                                                                    |
+| `relay`                  | Identify the active path. If `suggestNewRoom` is true, offer a new room before starting again.                                                                              |
+| `quota`, `closed`        | Inspect `room.obstacle` and `room.service` for the reason and reset time. Direct play may continue. A used-up room needs replacement.                                       |
+| `storage`, `lost-layout` | Retry storage via `retryConnection()`. A lost fleet cannot be recreated. Offer resignation and withholding the own layout.                                                  |
+| `bot`, `handoff`         | Wait for the local bot or pass the device.                                                                                                                                  |
+
+A null result with `room.match.ended` means the match stopped. In fleet display
+`verdict.status` and `verdict.winners`, never the preliminary claims. Distinguish
+`no-result` from `not-verified`. An absence can expire at the room's 120 s limit.
+There is no room proof for an online player who stays connected and refuses to open.
+The client cannot declare that rival's timeout. No new server timer is introduced.
+
+## Review notes
+
+- All five games use Authority. Chess and checkers replay a signed ACTION on every
+  device. Fleet also uses this single path. Each device persists its own layout and
+  fresh salt before signing. It independently calls `opens` on reveals. The common
+  digest covers the spectator projection. The device-specific engine hashes stay local.
+- Only the card dealer creates the full engine. A CSPRNG drives Fisher–Yates on every
+  deal and refill. The signed action carries a fresh seal. The opening travels only
+  to the fixed dealer in the paired item. Each recipient gets its own projected
+  event, view and digest. The actor checks the opened move against its local record.
+  The dealer remains trusted for hidden cards. There is no seed disclosure.
+- For dice the initial commitment is a certified entry. Subsequent commitments
+  ride the entry that makes another roll due. The next nonce is never sent before
+  that commitment is certified. A guest rolls with a signed nonce ACTION. For the
+  host, a durable signed request goes to the next member, who checks the position
+  and returns a signed nonce ACTION. Both are bound to the previous head. The
+  contributor stores one nonce per START, roll and attempt across retries and tabs.
+  The host cannot adapt the committed secret to the nonce. The contributor lacks
+  the secret when choosing the nonce. The host learns the die after the nonce,
+  stores the draft including die and opening, then releases the proposal. Every
+  voter checks the commitment and rejection sampling. The result stays provisional
+  until unanimous certification. Stalling and the departure exception in ADR-0002
+  remain possible.
+- A compact proposal omits repeated position fields only when needed to fit a
+  broadcast. The receiver rebuilds the canonical envelope before authentication.
+  Both signatures and every vote remain required. A forced move is recomputed
+  through Authority on every device and included in the same signed digest.
+- Only certified epoch membership can generate `remove-seat`. Each peer replays
+  the GRANT sequence in order. Surviving authority and contributor retain the
+  attempt. A replacement attempt needs a newly certified commitment.
+- Hidden guest departures end with `room.match.ended === 'left'`. Supporting a
+  continuing card game would require a START-bound exception for cards, at least
+  two remaining members, and the same dealer. Worker `loseForGood` and `canRemove`
+  currently close or reject it. `nextGrant` would have to forbid dealer replacement.
+  The protocol epoch reducer currently gates `removal-window` on open information
+  and rejects hidden GRANTs. Session also hides the choice. Any future exception
+  must preserve unanimous consent, BASE recovery, owner-only openings and privacy
+  of catch-up rows. The card port would then apply the certified guest removal
+  and return that hand to stock. No new GRANT format is required for seat numbers.
+
+## Evidence
+
+MEASURED on macOS arm64, Node 24.24.0, local workerd with simulated clients.
+Run `MEASURE=1 corepack pnpm exec vitest run apps/web/src/runtime -t workerd --reporter=verbose`.
+The browser harness is `apps/web/e2e/runtime.spec.ts`. The cost model is
+`node experiments/r06-cost/model.mjs`. One four-player race per version, different
+random rolls. The table counts inbound binary frames, excluding 34 setup frames
+per match including the first commitment.
+
+| Version and phase | Decisions | ACTION | PROPOSAL | VOTE | VOTE_CERTIFICATE | Frames per decision |
+| ----------------- | --------: | -----: | -------: | ---: | ---------------: | ------------------: |
+| Before, roll      |       479 |    479 |     1544 | 1758 |              586 |                9.12 |
+| Before, move      |       367 |    271 |      367 | 1101 |              367 |                5.74 |
+| After, roll       |       470 |    582 |      470 | 1410 |              470 |                6.24 |
+| After, move       |       137 |    100 |      137 |  411 |              137 |                5.73 |
+
+MEASURED including setup and moves, 6,507 frames before (13.58 per roll, 22 leases)
+and 3,751 after (7.98 per roll, 13 leases). The second game folded 200 mandatory
+moves into rolls. ASSUMED with equal turns, no loss and the 31.9% choice rate in
+the race rules, 450 rolls cost about 3,672 frames. Longer games can exceed this.
+The service does not publish a remaining lease count. The client conservatively
+suggests a new room after a relayed match. BLOCKED for real mobile networks and
+physical storage loss. These tests use loopback and simulated restarts.

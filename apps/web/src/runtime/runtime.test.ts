@@ -6,7 +6,11 @@ import { Database } from '@masa/lobby';
 import { startLab } from '../../../../workers/signaling/test/lab';
 import type { Lab } from '../../../../workers/signaling/test/lab';
 import { network } from '../../../../packages/network/test/service';
-import { Locks, TestClock } from '../../../../packages/lobby/test/clock';
+import {
+  FakeClock,
+  Locks,
+  TestClock,
+} from '../../../../packages/lobby/test/clock';
 import { Runtime } from './index';
 import type { GameId, Snapshot, Action } from './index';
 import { readPair, unpack } from '../../../../packages/network/src/packet';
@@ -90,6 +94,37 @@ test.each(games)(
   },
 );
 
+test('a mixed table restores the pending bot turn without contacting the room service', async () => {
+  const storage = new Storage(new IDBFactory());
+  const clock = new FakeClock();
+  const fetch = vi.fn<typeof globalThis.fetch>();
+  const options = { storage, clock, fetch, thinkMs: 350 };
+  const human = new Runtime(options);
+  await human.startLocal('checkers', [{ name: 'A' }, { name: 'B', bot: true }]);
+  const action = human
+    .getSnapshot()
+    .legal.find((item) => item.type === 'move')!;
+  expect(await human.act(action)).toBe('accepted');
+  expect(human.getSnapshot().waiting).toContain('bot');
+  human.close();
+  const restored = new Runtime(options);
+  clients.add(restored);
+  expect(await restored.restoreLocal()).toBe(true);
+  clock.advance(349);
+  expect(restored.getSnapshot().revision).toBe(1);
+  expect(restored.getSnapshot().busy).toBe(true);
+  clock.advance(1);
+  const next = await until(
+    restored,
+    (s) => s.revision === 2 && !s.busy,
+    'human turn',
+  );
+  expect(next.turn).toBe(0);
+  expect(next.seat).toBe(0);
+  expect(next.room).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 test('hotseat cards close between hands and after reload', async () => {
   const storage = new Storage(new IDBFactory());
   const client = new Runtime({ storage });
@@ -111,6 +146,19 @@ test('hotseat cards close between hands and after reload', async () => {
   expect(restored.getSnapshot().handoff).toBe(true);
   await restored.leave();
   expect(await restored.restoreLocal()).toBe(false);
+});
+
+test('local results and tallies follow the seats shown after a rematch', async () => {
+  const client = new Runtime({ storage: new Storage(new IDBFactory()) });
+  clients.add(client);
+  await client.startLocal('checkers', [{ name: 'A' }, { name: 'B' }]);
+  expect(await client.act({ type: 'resign' })).toBe('accepted');
+  expect(await client.rematch()).toBeNull();
+  expect(await client.act({ type: 'resign' })).toBe('accepted');
+  const { names, result, wins } = client.getSnapshot();
+  expect(names).toEqual(['B', 'A']);
+  expect(result?.winners).toEqual([1]);
+  expect(wins).toEqual([1, 1]);
 });
 
 class Browser {

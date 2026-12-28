@@ -76,12 +76,15 @@
     untrack(() => {
       if (room === null) {
         if (!match) void enterLocalTable(id);
-      } else if (!mine)
+      } else if (!mine) {
+        const origin = get(router).current;
         void resumeRoom(room)
           .catch(() => false)
           .then((found) => {
-            if (!found) router.navigate(`/room/${room}`);
+            if (!found && get(router).current === origin)
+              router.navigate(`/room/${room}`);
           });
+      }
     });
   });
 

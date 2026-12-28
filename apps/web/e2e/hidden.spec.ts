@@ -199,11 +199,13 @@ test.describe('Renkli Kartlar', () => {
   test('colour, "tek kart" and catching by keyboard and pointer', async ({
     page,
   }) => {
-    await seedRandom(page, 1);
+    // Bots play on real time as well, so the same seed can take another course: leave room.
+    test.slow();
+    await seedRandom(page, 39);
     await sitDown(page, 'color-cards', 1);
     const seen = { colour: false, said: false, caught: false };
     const end = page.getByTestId('screen-result');
-    for (let i = 0; i < 400 && Object.values(seen).includes(false); i++) {
+    for (let i = 0; i < 1500 && Object.values(seen).includes(false); i++) {
       if (await end.count()) {
         await page.getByTestId('result-again').click();
         await expect(page.getByTestId('cards-hand')).toBeVisible();

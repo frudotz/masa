@@ -73,8 +73,10 @@ test.each(games)(
 
 function fake() {
   let listener: (snapshot: Snapshot) => void = () => {};
+  let snapshot: Snapshot;
   const shown: number[] = [];
   const runtime = {
+    getSnapshot: () => snapshot,
     subscribe: (next: typeof listener) => {
       listener = next;
       return () => {};
@@ -82,8 +84,8 @@ function fake() {
     act: async () => 'storage' as const,
     shown: (revision: number) => void shown.push(revision),
   };
-  const send = (parts: Partial<Record<keyof Snapshot, unknown>>) =>
-    listener({
+  const send = (parts: Partial<Record<keyof Snapshot, unknown>>) => {
+    snapshot = {
       room: { match: { start: 'one' } },
       view: {},
       seat: 0,
@@ -92,7 +94,9 @@ function fake() {
       busy: false,
       verdict: null,
       ...parts,
-    } as unknown as Snapshot);
+    } as unknown as Snapshot;
+    listener(snapshot);
+  };
   return { runtime, shown, send };
 }
 
@@ -111,14 +115,14 @@ test('skipped revisions leave a hole, another match is ignored', () => {
   send({ revision: 5, events: ['c'] });
   expect(numbers()).toEqual([1, 2, 4]);
 
-  send({ room: { match: { start: 'two' } }, revision: 9, events: ['d'] });
-  expect(numbers()).toEqual([1, 2, 4]);
-
   // Only the newest drawn state releases a bot.
   feed.shown(2);
   expect(shown).toEqual([]);
   feed.shown(4);
   expect(shown).toEqual([5]);
+
+  send({ room: { match: { start: 'two' } }, revision: 9, events: ['d'] });
+  expect(numbers()).toEqual([1, 2, 4]);
 });
 
 test('a shared device keeps the board as the last one left it', () => {
@@ -144,10 +148,24 @@ test('a late fleet verdict reaches the table through the view', () => {
 });
 
 test('a refused move carries the code of the runtime', async () => {
-  const { runtime } = fake();
+  const { runtime, send } = fake();
   const feed = runtimeFeed(runtime, { shared: false });
+  send({});
   expect(await feed.act({ type: 'draw' })).toEqual({
     ok: false,
     code: 'storage',
   });
+});
+
+test('an old online feed cannot act or acknowledge a new match', async () => {
+  const { runtime, shown, send } = fake();
+  const feed = runtimeFeed(runtime, { shared: false, match: 'one' });
+  send({});
+  send({ room: { match: { start: 'two' } } });
+  expect(await feed.act({ type: 'resign' })).toEqual({
+    ok: false,
+    code: 'match-ended',
+  });
+  feed.shown(0);
+  expect(shown).toEqual([]);
 });

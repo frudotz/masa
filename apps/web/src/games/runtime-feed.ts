@@ -10,7 +10,7 @@ const keptEvents = 24;
  * where the runtime jumped, which makes the table show the newest view at once.
  */
 export function runtimeFeed(
-  runtime: Pick<Runtime, 'subscribe' | 'act' | 'shown'>,
+  runtime: Pick<Runtime, 'getSnapshot' | 'subscribe' | 'act' | 'shown'>,
   { shared, match }: { readonly shared: boolean; readonly match?: string },
 ): MatchFeed {
   const listeners = new Set<(frame: MatchFrame) => void>();
@@ -20,6 +20,9 @@ export function runtimeFeed(
   let events: readonly TableEvent<unknown>[] = [];
   let lastSeat: number | null = null;
   let stopped = false;
+  const current = () =>
+    !stopped &&
+    (match === undefined || runtime.getSnapshot().room?.match?.start === match);
 
   const take = (snapshot: Snapshot): void => {
     if (match !== undefined && snapshot.room?.match?.start !== match) return;
@@ -59,12 +62,12 @@ export function runtimeFeed(
       return () => listeners.delete(listener);
     },
     async act(intent) {
-      if (stopped) return { ok: false, code: 'match-ended' };
+      if (!current()) return { ok: false, code: 'match-ended' };
       const answer = await runtime.act(intent as Action);
       return answer === 'accepted' ? { ok: true } : { ok: false, code: answer };
     },
     shown(at) {
-      if (!stopped && at >= sequence && revision !== null)
+      if (current() && at >= sequence && revision !== null)
         runtime.shown(revision);
     },
     stop() {

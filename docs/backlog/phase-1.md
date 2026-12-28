@@ -138,6 +138,13 @@ G1, P-02 ile aynı anda da yürüyebilir. G1 beklenen relay oranını verir; rel
     - Ekran, sonucu `verdict` alanından gösterir; "sonuç yok" ile "doğrulanamadı" ayrı yazılır
     - İki bağlamda oda, tam maç, rövanş, oyun değiştirme; yenileme sonrası aynı koltuk
   suggested_agent: Codex veya Antigravity
+- id: P-06b
+  title: Kart maçının kopan misafirsiz sürmesi
+  depends_on: [P-06]
+  neden: Bugün gizli bilgili oyunda oda bir üyeyi çıkaramıyor; altı kişilik kart maçı tek telefonun kapanmasıyla sonuçsuz bitiyor
+  acceptance:
+    - Dağıtan aynı kaldığı sürece, kalanların ortak onayıyla misafir çıkarılır, kartları kapalı biçimde desteye döner, maç sürer
+    - Dağıtan koparsa kural değişmez (ADR-0003); epoch model testleri iki durumu da kapsar
 - id: P-09
   title: Manuel bağlantı modu
   depends_on: [P-04, P-05]
