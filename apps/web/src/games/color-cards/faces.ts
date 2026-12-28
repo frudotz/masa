@@ -61,7 +61,12 @@ export function layOut(
   count: number,
   width: number,
   wish: number,
-): { readonly card: number; readonly height: number; readonly at: Placed[] } {
+): {
+  readonly card: number;
+  readonly height: number;
+  readonly at: Placed[];
+  readonly width: number;
+} {
   let rows = 1;
   let card = wish;
   const perRow = () => Math.ceil(count / rows);
@@ -84,5 +89,10 @@ export function layOut(
     const arc = (step * ((Math.abs(turn) * Math.PI) / 180) * Math.abs(off)) / 2;
     return { x: off * step, y: row * drop + arc, turn };
   });
-  return { card, height: 1.5 * card + (rows - 1) * drop, at };
+  return {
+    card,
+    width: card + (perRow() - 1) * step,
+    height: 1.5 * card + (rows - 1) * drop,
+    at,
+  };
 }

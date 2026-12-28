@@ -488,6 +488,7 @@
       class="hand"
       aria-label={t('cardsHand')}
       style:height="{held.height + held.card * room}px"
+      style:width="{held.width}px"
       style:--held="{held.card}px"
       data-hand
       data-testid="cards-hand"
@@ -503,7 +504,6 @@
           {#if fits}
             <button
               type="button"
-              aria-label={cardName(t, card)}
               aria-pressed={lifted === card}
               data-card={card}
               data-next={i === hand.findIndex((id) => playable.has(id))
@@ -512,7 +512,7 @@
               data-testid="card-playable"
               onclick={() => press(card)}
             >
-              <Card face={cards[card]!} />
+              <Card face={cards[card]!} label={cardName(t, card)} />
             </button>
           {:else}
             <span data-card={card}>
@@ -755,13 +755,12 @@
     z-index: 1;
     grid-area: 4 / 1;
     justify-self: center;
-    width: 0;
     margin-top: 6px;
   }
   .hand li {
     position: absolute;
     top: 0;
-    left: calc(var(--held) / -2);
+    left: calc(50% - var(--held) / 2);
     width: var(--held);
     transition: transform 0.16s;
     filter: drop-shadow(0 2px 2px rgb(20 0 5 / 0.4));

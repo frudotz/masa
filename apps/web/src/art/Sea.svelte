@@ -48,7 +48,7 @@
 {/if}
 <!-- eslint-disable svelte/no-at-html-tags -- pen strokes made of numbers -->
 {@html frame}
-{@html hulls}
+<g data-ships={ships.length}>{@html hulls}</g>
 {@html rings}
 {#each shots as { cell, hit } (cell)}
   {#if hit === null}

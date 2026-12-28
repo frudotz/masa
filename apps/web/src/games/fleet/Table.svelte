@@ -114,14 +114,19 @@
   const free = $derived(mine && !play.moving && !busy && !sending);
   const open = $derived(free ? targets(match, seat!) : []);
 
-  async function send(intent: Intent): Promise<void> {
+  async function send(intent: Intent): Promise<boolean> {
     sending = true;
-    await act(intent);
+    const { ok } = await act(intent);
     sending = false;
+    return ok;
   }
 
   /* An answer and the opening leave no choice, but only this device knows the ships. */
   let tried: FleetView | null = null;
+  async function sendForced(intent: Intent): Promise<void> {
+    // Without it the match stands still, so a refusal is not the last word.
+    for (let i = 0; i < 3 && !(await send(intent)); i++) await pause(1000);
+  }
   $effect(() => {
     if (seat === null || !view.own || busy || sending || tried === view) return;
     const { phase, seats } = duty(matchOf(view));
@@ -129,7 +134,7 @@
       return;
     tried = view;
     const forced = chooseAction(view, view.players[seat]!);
-    if (forced) untrack(() => void send(forced));
+    if (forced) untrack(() => void sendForced(forced));
   });
 
   /* ---- placing ---- */
@@ -553,7 +558,7 @@
       style:width="{tools.width * space.scale}px"
       style:font-size="{Math.max(20, 27 * space.scale)}px"
     >
-      <p class={{ wrong: !legal }} role={legal ? undefined : 'status'}>
+      <p class={{ wrong: !legal }} aria-live="polite" data-testid="fleet-help">
         {legal ? t('fleetPlaceHelp') : t('fleetTouching')}
       </p>
       <p class="sr-only">{t('fleetPlaceKeys')}</p>
