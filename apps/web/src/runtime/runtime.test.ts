@@ -10,9 +10,9 @@ import { Locks, TestClock } from '../../../../packages/lobby/test/clock';
 import { Runtime } from './index';
 import type { GameId, Snapshot, Action } from './index';
 import { readPair, unpack } from '../../../../packages/network/src/packet';
-import { parseWire } from '@masa/protocol';
+import { parseWire, sealAction } from '@masa/protocol';
 import { expandProposal } from '../../../../packages/network/src/proposal';
-import { choose } from './rules';
+import { choose, sha } from './rules';
 
 let lab: Lab;
 beforeAll(async () => {
@@ -552,5 +552,33 @@ test('card openings are dealer-only, projections and stored tails are recipient-
         storedText.includes(hand) || JSON.stringify(p.now).includes(hand),
       ).toBe(false);
     }
+  }
+});
+
+test('a guest refuses a swapped move, directly and by SYNC after a reload', async () => {
+  const players = await table('color-cards');
+  const [host, guest] = players as [Browser, Browser];
+  await move(players, { type: 'draw' });
+  await move(players, { type: 'pass' });
+  const port = host.client['session']!.match!.gamePort;
+  const decide = port.decide.bind(port);
+  port.decide = async (at, action) => {
+    if (!action) return decide(at, action);
+    const swapped = { type: 'resign' } as const;
+    const salt = 'a'.repeat(64);
+    const payload = await sealAction(sha, at, swapped, salt);
+    return decide(at, { ...action, payload }, { action: swapped, salt });
+  };
+  const { revision } = guest.now;
+  // The direct proposal gets lost, so the first one comes as an answer to the reloaded page.
+  host.net.state.lose = 1;
+  expect(await guest.client.act({ type: 'draw' })).toBe('accepted');
+  await vi.waitFor(() => expect(host.net.state.lose).toBe(0));
+  await guest.reload();
+  const refused = (s: Snapshot) => s.room?.match?.problem === 'entry-refused';
+  await guest.until(refused, 'refused after a reload');
+  for (const p of players) {
+    expect(p.now.revision).toBe(revision);
+    expect(p.now.result).toBeNull();
   }
 });
