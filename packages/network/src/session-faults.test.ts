@@ -393,3 +393,17 @@ test.each(['rate', 'quiet'] as const)(
     );
   },
 );
+
+test('a player who leaves frees the seat, and the other one hears it at once', async () => {
+  const [host, guest] = (await playing(lab, 2)) as [Player, Player];
+  await play([host, guest], 1);
+  const left = guest.session.leaveRoom();
+  // The page of the player does not wait for the room.
+  expect(guest.now).toMatchObject({ matchStatus: 'idle', room: null });
+  await left;
+  // No clock was moved, so this is not the limit of an absence.
+  await host.until('the end', status('finished'));
+  expect(host.now.match!.ended).toBe('left');
+  expect(host.now.seats.map(({ seat }) => seat)).toEqual([0]);
+  expect(await guest.open().resume()).toBe(false);
+});

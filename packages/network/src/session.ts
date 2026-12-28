@@ -355,9 +355,12 @@ export class Session {
 
   async leaveRoom(): Promise<void> {
     const { client } = this;
+    // It closes its connection itself, after the room has heard the goodbye.
+    this.client = null;
+    const left = client?.leave();
     this.reset();
     this.publish();
-    await client?.leave();
+    await left;
   }
 
   /** Lets go of everything. The seat stays and can be resumed. */
