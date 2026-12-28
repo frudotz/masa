@@ -64,9 +64,8 @@
     new Intl.ListFormat($preferences.locale).format(names);
   const title = $derived.by(() => {
     if (!match) return t('endEmptyTitle');
-    const { outcome, names, seat, shared, verdict } = match;
-    if (verdict === 'not-verified') return t('endNotVerified');
-    if (verdict === 'no-result') return t('endNoResult');
+    const { outcome, names, seat, shared } = match;
+    if (outcome.title) return t(outcome.title);
     if (outcome.draw) return t('endDraw');
     const winners = outcome.winners.map((winner) => names[winner]!);
     if (winners.length === 0) return t('endNoResult');
@@ -82,6 +81,7 @@
     return t(outcome.reason, {
       player: match.names[winner]!,
       other: match.names[winner === 0 ? 1 : 0]!,
+      about: match.names[outcome.about ?? 0]!,
       ...outcome.values,
     });
   });

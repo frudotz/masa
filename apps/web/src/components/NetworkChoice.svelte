@@ -9,7 +9,7 @@
 
 <!-- Said before anybody connects: what a direct connection shows, and the way around it. -->
 <div class="network" data-testid="network-choice">
-  <p>{t('netNotice')}</p>
+  <p data-testid="address-note">{t('doorAddressNote')}</p>
   <ToggleField
     id="relay-only"
     label={t('netRelayOnly')}

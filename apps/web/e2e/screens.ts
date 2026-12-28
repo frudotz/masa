@@ -10,6 +10,8 @@ export const SCREENS = [
   { name: 'race-board', path: './table/race-board', ready: 'race-die' },
   { name: 'checkers', path: './table/checkers', ready: 'checkers-board' },
   { name: 'chess', path: './table/chess', ready: 'chess-board' },
+  { name: 'fleet', path: './table/fleet', ready: 'fleet-ready' },
+  { name: 'color-cards', path: './table/color-cards', ready: 'cards-hand' },
   { name: 'result', path: './result', ready: 'screen-result' },
   { name: 'settings', path: './settings', ready: 'screen-settings' },
   { name: 'about', path: './about', ready: 'screen-about' },

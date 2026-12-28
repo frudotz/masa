@@ -1,14 +1,16 @@
 <script lang="ts">
-  import { cardArt, cardBack, type CardFace } from './cards';
+  import { cardArt, cardBack, type CardColour, type CardFace } from './cards';
 
   interface Props {
     /** Null shows the back. */
     face: CardFace | null;
+    /** The colour named with a joker. */
+    chosen?: CardColour | null;
     /** Spoken name; without one the card is decoration. */
     label?: string | undefined;
   }
 
-  let { face, label = undefined }: Props = $props();
+  let { face, chosen = null, label = undefined }: Props = $props();
 </script>
 
 <svg
@@ -18,7 +20,7 @@
   aria-hidden={label ? undefined : 'true'}
 >
   <!-- eslint-disable-next-line svelte/no-at-html-tags -- our own constant drawing -->
-  {@html face ? cardArt(face) : cardBack}
+  {@html face ? cardArt(face, chosen) : cardBack}
 </svg>
 
 <style>

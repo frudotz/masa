@@ -20,9 +20,9 @@ const t = (key: Parameters<typeof tLocale>[1], number?: number) =>
 const nickname = () => get(preferences).nickname;
 let matches = 0;
 
-/** Games that have a board in this build. */
+/** The game of an address, or checkers for one that does not exist. */
 export const playable = (gameId: string): GameId =>
-  getGameById(gameId)?.loadUi ? (gameId as GameId) : 'checkers';
+  getGameById(gameId) ? (gameId as GameId) : 'checkers';
 
 function seatLocally(runtime: Runtime): void {
   const { game, names, bots } = runtime.getSnapshot();

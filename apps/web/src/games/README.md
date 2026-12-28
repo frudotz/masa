@@ -21,7 +21,23 @@ No network, no storage, no copy of a rule. What can be pressed comes from the mo
 | `onshown` | `(revision) => void`, optional   | Everything up to this revision is on the board. Bots and the end screen wait for it.              |
 
 `Final` draws the last board from `view`, `seat` and `names`. `Standings` is optional and adds rows to
-the score paper. `outcome(view)` is `null` while the match runs, then winners, draw and reason.
+the score paper. `outcome(view)` is `null` while the match runs, then winners, draw and reason. `title`
+replaces "no result" where that would be wrong ("Doğrulanamadı"), and `about` is the seat that the
+reason names as `{about}`.
+
+## Games with hidden cards or ships
+
+- A table only ever gets its own cards or ships in `view`. Of the others it draws a number of backs or
+  an empty sea, and no element or test id says more.
+- Fleet: the table sends `{ type: 'place', layout }`. Whoever answers `act` makes the salt and the
+  commitment and keeps both. The table never sees a `commit`.
+- Fleet: answers and the opening leave no choice, but nobody else knows the ships. The table sends what
+  the module's `chooseAction` says, up to three times. If `view.own` is `null` it cannot, and says that
+  the layout is lost.
+- Fleet: `outcome` waits for `view.verdict` and never reads `claimed`.
+- Colour cards: when the drawn card does not fit, the table passes by itself after 1.1 s.
+- Colour cards: `catch` is sent out of turn. `busy` must therefore not be true just because somebody
+  else is on turn.
 
 `Playback` plays events one after the other however fast they come. A gap in the revisions, or more
 than eight events at once, jumps straight to `view`. A reconnect therefore needs no special case.

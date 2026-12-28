@@ -20,7 +20,6 @@
     actMessage,
     brokenOff,
     connectionNotice,
-    unverified,
     type NoticeAction,
   } from '../lib/connection/status';
   import {
@@ -111,7 +110,7 @@
   async function load(): Promise<void> {
     failed = false;
     try {
-      ui = (await game.loadUi?.()) ?? null;
+      ui = await game.loadUi();
     } catch {
       failed = true;
     }
@@ -171,7 +170,6 @@
           view,
           outcome,
           wins: last.wins,
-          verdict: unverified(last),
         });
         router.navigate('/result');
       },

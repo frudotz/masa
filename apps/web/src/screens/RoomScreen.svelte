@@ -127,21 +127,18 @@
         : null,
   );
   const startLabel = $derived(
-    !game.loadUi
-      ? t('roomTableComing')
-      : count < game.minPlayers
-        ? t('roomNeedOne')
-        : !allLinked
-          ? t('roomNeedLink')
-          : !allReady
-            ? t('roomNeedReady')
-            : game.maxPlayers > 2
-              ? t('roomStartWith', { count })
-              : t('roomStart'),
+    count < game.minPlayers
+      ? t('roomNeedOne')
+      : !allLinked
+        ? t('roomNeedLink')
+        : !allReady
+          ? t('roomNeedReady')
+          : game.maxPlayers > 2
+            ? t('roomStartWith', { count })
+            : t('roomStart'),
   );
   const canStart = $derived(
-    !!game.loadUi &&
-      count >= game.minPlayers &&
+    count >= game.minPlayers &&
       count <= game.maxPlayers &&
       allReady &&
       allLinked,

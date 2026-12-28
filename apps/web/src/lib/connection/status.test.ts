@@ -6,7 +6,6 @@ import {
   connectionNotice,
   doorState,
   roomErrorMessage,
-  unverified,
 } from './status';
 
 type Parts = Record<string, unknown>;
@@ -228,17 +227,12 @@ test('how a match ended that the board does not show', () => {
   ).toBe('endDealerLost');
 });
 
-test('a fleet match waits for its verdict; two kinds of no winner', () => {
+test('a fleet match says nothing until its verdict is there', () => {
   const view = { shots: [], end: { reason: 'left' } };
-  const pending = at({ match: { ended: 'left' } }, { view });
-  expect(brokenOff(pending)).toBeNull();
-  for (const status of ['no-result', 'not-verified']) {
-    const judged = at(
-      { match: { ended: 'left' } },
-      { view, verdict: { status } },
-    );
-    expect(brokenOff(judged)).not.toBeNull();
-    expect(unverified(judged)).toBe(status);
-  }
-  expect(unverified(at({}, { verdict: { status: 'confirmed' } }))).toBeNull();
+  expect(brokenOff(at({ match: { ended: 'left' } }, { view }))).toBeNull();
+  const judged = at(
+    { match: { ended: 'left' } },
+    { view, verdict: { status: 'no-result' } },
+  );
+  expect(brokenOff(judged)?.reason).toBe('endByLeft');
 });

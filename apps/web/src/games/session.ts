@@ -27,8 +27,6 @@ export interface FinishedMatch {
   readonly outcome: Outcome;
   /** Matches won at this table, by seat. */
   readonly wins: readonly number[];
-  /** A fleet match without a winner: for which of the two reasons. */
-  readonly verdict: 'no-result' | 'not-verified' | null;
 }
 
 const current = writable<Session | null>(null);

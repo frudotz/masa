@@ -285,11 +285,3 @@ export function brokenOff(
         : 'endByLeft',
   };
 }
-
-/** "No result" and "could not be verified" are two different things. */
-export function unverified(
-  snapshot: Snapshot,
-): 'no-result' | 'not-verified' | null {
-  const status = snapshot.verdict?.status;
-  return status === 'no-result' || status === 'not-verified' ? status : null;
-}

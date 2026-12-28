@@ -71,7 +71,7 @@
     bots = 1;
     saved = false;
     error = null;
-    if (getGameById(id)?.loadUi)
+    if (getGameById(id))
       void savedMatch(id).then((found) => {
         if (id === gameId) saved = found;
       });
@@ -115,7 +115,7 @@
 
   {#if !ROOM_SERVICE}
     <p class="state" data-testid="online-off">{t('onlineOff')}</p>
-  {:else if game.loadUi}
+  {:else}
     <div class="start">
       <Button
         variant="main"
@@ -149,28 +149,24 @@
     <Button
       variant={ROOM_SERVICE ? 'plain' : 'main'}
       big
-      disabled={!game.loadUi || count < game.minPlayers}
+      disabled={count < game.minPlayers}
       testId="room-start"
       onclick={() => startBots(game.gameId, count)}
     >
-      {!game.loadUi
-        ? t('roomTableComing')
-        : count < game.minPlayers
-          ? t('roomNeedOne')
-          : t('setupBots')}
+      {count < game.minPlayers ? t('roomNeedOne') : t('setupBots')}
     </Button>
     <div class="row">
-      {#if game.loadUi && count < game.maxPlayers}
+      {#if count < game.maxPlayers}
         <Button variant="quiet" testId="room-add-bot" onclick={() => bots++}>
           {t('roomAddBot')}
         </Button>
       {/if}
-      {#if game.loadUi && bots > 1}
+      {#if bots > 1}
         <Button variant="quiet" testId="room-remove-bot" onclick={() => bots--}>
           {t('roomRemoveBot')}
         </Button>
       {/if}
-      {#if game.loadUi && game.supportedModes.hotseat}
+      {#if game.supportedModes.hotseat}
         <Button
           variant="quiet"
           testId="room-same-device"
