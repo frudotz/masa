@@ -163,7 +163,7 @@ test('joining by code instead of by link', async () => {
 });
 
 test('what an attacker can cause with one action', async () => {
-  const { room, code, seats } = await lab.table(2);
+  const { room, secret, code, seats } = await lab.table(2);
   const action = (name: string, run: () => Promise<unknown>) =>
     measure('attacker: ' + name, async () => void (await run()));
   const { body: proof } = guest();
@@ -182,6 +182,27 @@ test('what an attacker can cause with one action', async () => {
     await seats[1].rosterOf(2);
   });
   await action('junk message', () => seats[1]!.refusal('x'));
+  await action('lock', () =>
+    seats[0]!.ask({ type: 'lock', locked: true }, 'room'),
+  );
+  await action('lock without a change', () =>
+    seats[0]!.ask({ type: 'lock', locked: true }, 'room'),
+  );
+  seats[0]!.send({ type: 'lock', locked: false });
+  await seen(seats, ({ view }) => !view.locked);
+  await action('leave, join again and connect', async () => {
+    seats[1]!.send({ type: 'leave' });
+    await seats[1]!.closed;
+    const { resume, body } = guest();
+    const { body: seated } = await lab.post('/v1/join', {
+      room,
+      secret,
+      ...body,
+    });
+    seats[1] = await lab.connect(room, seated.ticket, resume);
+    await seats[1].register();
+    await seats[1].rosterOf(2);
+  });
   await action('rotate', () => seats[0]!.ask({ type: 'rotate' }, 'invite'));
   await action('kick', () =>
     seats[0]!.ask({ type: 'kick', seat: 1 }, 'invite'),

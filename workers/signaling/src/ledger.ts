@@ -55,8 +55,8 @@ const RELAY_WARNING = 70;
 
 export type Denied = {
   readonly ok: false;
-  /** `room`: this room used all it may ever use. Another room can go on. */
-  readonly reason: 'daily' | 'unknown' | 'room';
+  /** `room`, `seat`: this room or this seat used all it may ever use. Others can go on. */
+  readonly reason: 'daily' | 'unknown' | 'room' | 'seat';
   readonly resetAt: number;
 };
 export type Reserved = {

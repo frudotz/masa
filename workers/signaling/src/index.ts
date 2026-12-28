@@ -25,6 +25,7 @@ const STATUS: Readonly<Record<Failed['reason'], number>> = {
   daily: 503,
   unknown: 503,
   room: 503,
+  seat: 503,
 };
 
 /** `quota` always says when to try again. Every refusal by a room looks the same. */

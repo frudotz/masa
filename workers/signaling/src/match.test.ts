@@ -187,7 +187,10 @@ describe('absence', () => {
     expect(await host.outcome(remove)).toBe('refused');
     host.send({ type: 'missing', seat: 3 });
     await seen(seats, ({ view }) => view.match.away.length === 1);
-    expect(await host.outcome({ type: 'missing', seat: 3 })).toBe('refused');
+    // Two seats often report the same loss. The second report is no fault and changes nothing.
+    const { since } = host.view.match.away[0]!;
+    expect(await first.outcome({ type: 'missing', seat: 3 })).toBe('accepted');
+    expect(first.view.match.away).toMatchObject([{ seat: 3, since }]);
     expect(await host.outcome({ type: 'missing', seat: 0 })).toBe('refused');
     await lab.advance(29_000);
     expect(await host.outcome(remove)).toBe('refused');

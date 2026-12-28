@@ -52,7 +52,7 @@ async function pour(
   let open = true;
   void seat.closed.then(() => (open = false));
   for (let sent = 0; sent < count && open; sent += 50) {
-    await lab.advance(10_000);
+    await lab.advance(30_000);
     const before = answers();
     for (let index = 0; index < 50; index++) seat.send(message);
     for (let tries = 0; open && answers() < before + 50; tries++) {
@@ -67,16 +67,17 @@ describe('one room cannot use up the day', () => {
   test('valid messages buy a limited number of blocks, then the sender is closed', () =>
     inLab(async (lab) => {
       const { room, seats } = await lab.table(2);
-      const open = await pour(lab, seats[1]!, STATE, 240 * (ROOM_BLOCKS + 2));
+      // The owner, because a guest is stopped earlier by its share.
+      const open = await pour(lab, seats[0]!, STATE, 240 * (ROOM_BLOCKS + 2));
       expect(await blocksOf(lab)).toBe(ROOM_BLOCKS);
       expect(open).toBe(false);
-      expect((await seats[1]!.closed).code).toBe(4008);
+      expect((await seats[0]!.closed).code).toBe(4008);
       expect(
-        seats[1]!.frames.findLast(({ type }) => type === 'error'),
+        seats[0]!.frames.findLast(({ type }) => type === 'error'),
       ).toMatchObject({ code: 'quota', lane: 'room', reason: 'room' });
       const { status, body } = await lab.post('/v1/resume', {
         room,
-        current: seats[1]!.resume,
+        current: seats[0]!.resume,
         next: hashOf(token()),
       });
       expect(status).toBe(503);
@@ -92,21 +93,19 @@ describe('one room cannot use up the day', () => {
         async (lab) => {
           const { seats } = await lab.table(2);
           const [host, sender] = seats as [Client, Client];
-          const count = () =>
-            relayed(host) +
-            sender.frames.filter(({ type }) => type === 'error').length;
-          const frames = 300 * (ROOM_LEASES + 1);
-          expect(await pour(lab, sender, frameTo(0), frames, count)).toBe(
-            false,
-          );
-          expect((await sender.closed).code).toBe(4008);
-          expect(relayed(host)).toBe(300 * ROOM_LEASES);
+          await lab.advance(DAY - (lab.now() % DAY));
+          const frames = 300 * ROOM_LEASES;
+          await pour(lab, sender, frameTo(0), frames, () => relayed(host));
+          await lab.advance(60_000);
+          expect(await sender.ask(frameTo(0), 'error')).toMatchObject({
+            code: 'quota',
+            lane: 'relay',
+            reason: 'room',
+          });
+          expect(relayed(host)).toBe(frames);
           expect((await ledgerOf(lab)).relay.rows).toBe(
             ROOM_LEASES * COST.relay.rows,
           );
-          expect(
-            sender.frames.findLast(({ type }) => type === 'error'),
-          ).toMatchObject({ code: 'quota', lane: 'relay', reason: 'room' });
         },
         { vars: { ACCOUNT_SHARE: '1' } },
       ),
@@ -296,7 +295,7 @@ describe('codes and knocks', () => {
       const { seats } = await lab.table(2);
       for (let index = 0; index < 5; index++)
         await seats[0]!.ask({ type: 'rotate' }, 'invite');
-      expect(await seats[0]!.refusal({ type: 'rotate' })).toBe('refused');
+      expect(await seats[0]!.refusal({ type: 'rotate' })).toBe('rate');
       await seats[0]!.ask({ type: 'kick', seat: 1 }, 'invite');
       await lab.advance(10 * 60_000);
       await seats[0]!.ask({ type: 'rotate' }, 'invite');
