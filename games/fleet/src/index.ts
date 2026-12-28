@@ -13,6 +13,7 @@ export type {
 export {
   cellName,
   cellsOf,
+  isLayout,
   isLegalLayout,
   placements,
   size,
