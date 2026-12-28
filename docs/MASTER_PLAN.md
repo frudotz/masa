@@ -1,12 +1,28 @@
 # P2P Parti Oyunları Platformu — Master Proje Planı
 
-**Sürüm:** 1.0 — 28 Aralık 2026  
+**Sürüm:** 1.1 — 28 Aralık 2026 (bağlayıcı sıfır maliyet kısıtı eklendi)  
 **Hazırlanma amacı:** T3 Code orkestrasyonu için teknik şartname, ürün tasarımı ve görev yürütme sözleşmesi.  
 **Proje sahibi:** Arda Karabacak (frudotz)  
 **Durum:** Önerilen başlangıç mimarisi; Faz 0 ile ölçülüp doğrulanacak.  
 **Proje adı:** Henüz belirlenmedi. Kodda geçici olarak `party-platform` kullan.
 
 > Bu doküman ana orkestratöre verilecek tek kaynak niteliğindedir. Bölüm 1’deki görev sözleşmesi uygulanmalı, teknik varsayımlar test edilmeli, kalan belirsizlikler ADR veya karar kaydı olarak tutulmalıdır. Burada bir teknolojiye verilen öncelik, ölçümle doğrulanmadan kesin performans garantisi değildir.
+
+## 0. Bağlayıcı kısıt: sıfır işletim maliyeti
+
+Proje sahibinin 28 Aralık 2026 tarihli talimatı. **Bu bölüm belgenin geri kalanından üstündür**; ücretli hizmetlerin ileride değerlendirilebileceğini söyleyen her ifade geçersizdir.
+
+- Aylık işletim maliyeti kesin olarak 0 TL'dir. Bu bir hedef değil, değiştirilemez gereksinimdir.
+- Barındırma: GitHub Pages, Cloudflare Pages veya Workers Static Assets. Backend: yalnız Workers Free ve ücretsiz planda kullanılabilen Cloudflare servisleri.
+- Yasak: Workers Paid; ücretli TURN, SFU, VPS, veritabanı, SaaS veya API; ödeme yöntemi isteyip aşımda fatura üretebilen her hizmet; otomatik plan yükseltme; kullanıma bağlı ücretlendirme.
+- Zorunlu olamaz: ücretli alan adı, sürekli açık kişisel cihaz, TURN.
+- Mimari: P2P-first, local-first, static-first, serverless. Kurallar, fizik, botlar, görselleştirme ve durum işleme tarayıcıda çalışır.
+- Cloudflare yalnız şunları yapar: oda oluşturma ve katılım, WebRTC signaling, oturum doğrulama, en az oda metadata'sı, P2P kurulamadığında kota kontrollü WebSocket Relay.
+- Relay ücretsiz kotada güvenle sürdürülemiyorsa geçici olarak kapanır. Signaling sunucusu gerektirmeyen manuel SDP/ICE modu da geliştirilir ve sınırları kullanıcıya açıkça yazılır.
+- Kullanıcı veya trafik artışı hiçbir koşulda maliyet doğurmaz. Kota dolarken yeni oda ve relay kısılır; doğrudan P2P maçlar, yerel oyun, botlar ve statik site mümkün olduğunca çalışır. Yetersizlikte ücretli plan değil, optimizasyon, özellik kısıtı veya kontrollü kesinti seçilir.
+- Aynı Cloudflare hesabındaki diğer projelerin kotayı paylaştığı varsayılır. Uygulama sayaçları tek başına fatura güvencesi sayılmaz; güvence sağlayıcının ücretsiz plan sınırıdır.
+
+Uygulama: ADR-0006, ADR-0007, ADR-0008.
 
 ## İçindekiler
 
@@ -54,7 +70,7 @@ Sen, açık kaynaklı ve tarayıcı tabanlı bir çok oyunculu masa/parti oyunu 
 | Asıl hedef | Hesapsız, özel arkadaş odaları, P2P-first |
 | Otorite | Açık bilgi oyunlarında doğrulanabilir host; gizli bilgi oyunlarında açıkça belirtilen güvenilir dağıtıcı veya sunucu otoritesi |
 | Veri tabanı | MVP’de hesap DB’si yok; oda metadata’sı için SQLite Durable Object |
-| Ücretli servis | Varsayılan kapalı; ödeme / ücretli plan onayı olmadan etkinleştirme |
+| Ücretli servis | Yasak (bölüm 0) |
 | Marka / lisans | Geçici isim; kod lisansı önerisi MIT veya Apache-2.0, nihai seçim proje sahibine ait |
 | Dağıtım | Yerel ve önizleme otomatik olabilir; herkese açık üretim yayını açık onay gerektirir |
 
@@ -124,7 +140,7 @@ flowchart TD
   CDN[CF Pages / GitHub Pages: statik frontend]
   W[Cloudflare Worker: oda API ve signaling]
   D[Room Durable Object: üyelik ve otorite epoch]
-  T[STUN / TURN: NAT geçişi]
+  T[Ücretsiz STUN: NAT adresi keşfi]
   A[Tarayıcı A: host veya oyuncu]
   B[Tarayıcı B: oyuncu]
   C[Tarayıcı C: oyuncu]
@@ -137,14 +153,14 @@ flowchart TD
   W <--> D
   A <== DataChannel ==> B
   A <== DataChannel ==> C
-  A <-. ICE / fallback .-> T
-  B <-. ICE / fallback .-> T
-  C <-. ICE / fallback .-> T
+  A <-. ICE .-> T
+  B <-. ICE .-> T
+  C <-. ICE .-> T
 ```
 
 **Kontrol düzlemi:** HTTPS + WSS; üyelik, seat lease, presence, SDP/ICE yönlendirme, davet, oturum yetkilendirme, geçerli host epoch.  
 **Oyun düzlemi:** WebRTC DataChannel üzerinden hamle, durum, ACK, anlık olaylar; normal doğrudan bağlantıda Worker oyun paketlerini taşımaz.  
-**Aktarım:** Doğrudan yol kurulamazsa TURN; TURN de başarısızsa açıkça belirtilen, kota sınırlı WebSocket relay (Faz 1 kararına bağlı). Hiçbiri mümkün değilse kullanıcıya gerçek hata ve tekrar deneme sun.  
+**Aktarım:** Doğrudan yol kurulamazsa kota sınırlı WebSocket Relay (ADR-0006). Relay kapalıysa veya kota yoksa kullanıcıya gerçek hata, tekrar deneme, manuel bağlantı ve yerel oyun sun. TURN kullanılmaz.  
 **Yerel düzlem:** Aynı Game SDK ile LocalTransport; İnternet olmadan bot/hotseat mümkün olan oyunlar.
 
 Salt statik GitHub Pages tek başına otomatik oda keşfi/backendi sağlayamaz. Signaling ayrı Worker URL’sine bağlanır; alternatif olarak kullanıcıların SDP offer/answer ve ICE bilgilerini manuel taşıdığı ileri düzey mod araştırılabilir. Manuel mod genel ağlar arasında TURN olmadan çalışmayı garanti etmez.
@@ -235,7 +251,7 @@ Her manifest: gameId, displayNameKey, descriptionKey, version, rulesVersion, min
 - Reliable ordered kanal: hamle, onay, kontrol, kritik snapshot.
 - Unordered ve kısmi güvenilir kanal: çizim/önizleme/hareket gibi kaybolabilir veri; final çizim veya fizik sonucu güvenilir kanalda kesinleştirilir.
 - Kanallara message size cap, chunk reassembly cap, `bufferedAmount` backpressure, queue timeout ve slow-peer politikası koy. Başlangıç hedefi normal hamle ≤4 KiB, frame ≤16 KiB; gerçek negotiated maximum altında kal.
-- ICE/STUN/TURN URL’lerini konfigürasyondan al, host adaylarını/logları ölçüm amacıyla saklama. ICE restart, perfect negotiation, glare önleme ve bounded exponential backoff + jitter.
+- ICE/STUN URL’lerini konfigürasyondan al, host adaylarını/logları ölçüm amacıyla saklama. ICE restart, perfect negotiation, glare önleme ve bounded exponential backoff + jitter.
 
 ### 4.2 Oda API taslağı
 
@@ -244,7 +260,7 @@ Her manifest: gameId, displayNameKey, descriptionKey, version, rulesVersion, min
 | Oda oluştur | POST /v1/rooms | Rastgele roomId, okunabilir kısa kod, invite token; host koltuğu |
 | Katıl | POST /v1/rooms/:code/join | Invite veya oda şifresi, rate limit, üyelik kontrolü |
 | Bağlan | WSS /v1/session | Kısa ömürlü tek kullanımlık ticket; Origin/üyelik doğrulama |
-| TURN al | POST /v1/turn | Yetkili aktif oturum, kısa ömürlü credential, kota kontrolü |
+| Relay | WSS oturumu içinde | Yetkili aktif oturum, bütçe kirası, mesaj sınırı (ADR-0007) |
 | Geri dön | POST /v1/resume | Rotasyonlu resume capability ile koltuk geri alma |
 | Ayrıl | POST /v1/leave | Lease iptal veya gönüllü host devri |
 | Sağlık | GET /health | Sürüm + hazır olma; secret/oda bilgileri yok |
@@ -401,7 +417,7 @@ CSS grid/flex, container queries uygun olduğunda, 320–1920+ CSS px. Safe-area
 
 ### 7.4 PWA ve önbellek
 
-Manifest ve platforma uygun ikonlar, statik shell cache, lazy game asset cache, sürüm uyumlu update. Oyun ortasında service worker zorla yenilemez; güncelleme lobide önerilir. API, secret, ticket, TURN credential, özel el veya dinamik room response cache edilmez. Offline katalog ve yerel oyun çevrimiçi oyun davranışını taklit etmez. iOS Safari/PWA arka plan askıya alma koşullarında sürekli bağlantı garantisi verme.
+Manifest ve platforma uygun ikonlar, statik shell cache, lazy game asset cache, sürüm uyumlu update. Oyun ortasında service worker zorla yenilemez; güncelleme lobide önerilir. API, secret, ticket, manuel bağlantı kodu, özel el veya dinamik room response cache edilmez. Offline katalog ve yerel oyun çevrimiçi oyun davranışını taklit etmez. iOS Safari/PWA arka plan askıya alma koşullarında sürekli bağlantı garantisi verme.
 
 ---
 
@@ -421,8 +437,8 @@ Manifest ve platforma uygun ikonlar, statik shell cache, lazy game asset cache, 
 | XSS, chat injection | Text-only chat, HTML sanitize, CSP, escaped output, izinli asset origin |
 | CSRF / token sızıntısı | Origin ve CORS allowlist; cookie kullanılıyorsa CSRF; no-referrer; URL temizleme |
 | Payload flood, CPU/memory DoS | Şema, byte/count/depth, timeouts, bounded queues, rate limits |
-| TURN kötüye kullanımı | Geçici credential, server secret, kullanıcı/oda kota ve issuance limit, iptal planı |
-| IP gizliliği | Doğrudan P2P'de peer ağ metadata'sı görülebilir; relay-only seçeneği, SDP/log minimizasyonu |
+| Relay kötüye kullanımı | Yalnız oda üyesi, oda başına mesaj kirası, boyut ve hız sınırı, günlük bütçe, kapatma anahtarı |
+| IP gizliliği | Doğrudan P2P'de peer ağ metadata'sı görülebilir; kota izin verirse yalnız relay seçeneği, SDP/log minimizasyonu |
 | Paket/CI supply chain | Lockfile, pin, dep audit, SBOM, secret scanning, least-privilege Actions |
 | Oda sahibi abuse | Kick/lock; kullanıcıya açıklanmış kurallar; ileride block/report; IP ban tek çözüm değil |
 
@@ -440,11 +456,11 @@ Secret yalnız secret store veya gitignored local env. `.env.example` sahte değ
 
 ## 9. Dağıtım ve maliyet modeli
 
-### 9.1 Cloudflare Pages ana hedef, GitHub Pages alternatif
+### 9.1 Statik barındırma: Workers Static Assets, Cloudflare Pages veya GitHub Pages
 
 - Vite static build `dist/`; GitHub project Pages için base path desteği ve hash routing veya doğrulanmış 404 fallback. CF Pages için root path ve SPA fallback. Her ikisinde doğrudan link, refresh, davet ve asset yolları test edilir.
 - Signaling Worker ayrı deploy edilir; Pages projesi içinde Durable Object sınıfı deploy edilmez. Pages Function gerekirse ayrı Worker'a binding yapabilir. GitHub Pages aynı API'ye cross-origin allowlist ile ulaşır.
-- `PUBLIC_SIGNALING_URL`, `PUBLIC_APP_ORIGIN`, public feature flags; relay/TURN anahtarları yalnız Worker secrets.
+- `PUBLIC_SIGNALING_URL`, `PUBLIC_APP_ORIGIN`, public feature flags; Worker anahtarları yalnız Worker secrets.
 - GitHub Pages koşulları ile ticari kullanım sınırları doğrulanmalı; ileride ticari hizmet gerekiyorsa CF tarafı ve şartlar yeniden değerlendirilir.
 - Worker/DO WebSocket Hibernation API: session attachments + minimum persisted room metadata, idle duration azaltma, alarm TTL cleanup, gereksiz per-second server heartbeat yok. Hibernation sonrası state reconstruction zorunlu test.
 - Yerelde signaling adapter, Wrangler dev ve network integration; staging için ayrı DO namespace. Alternatif self-host signaling için adapter interface + dokümante protokol; production V1'de ayrı Node server zorunlu değil.
@@ -456,12 +472,12 @@ Secret yalnız secret store veya gitignored local env. `.env.example` sahte değ
 Ölçülecek:
 - Oda başına create/join/ICE/signaling/reconnect çağrıları; inbound WebSocket mesaj sayısı ve sağlayıcının billing dönüşümü.
 - DO active duration, storage read/write ve alarm çağrıları; aktif oda sayısı ile çarpım.
-- TURN egress byte (overhead dahil), relay bağlantı oranı ve sesli sohbet dahil değilken/dahilken ayrı ölçüm.
+- Relay mesaj sayısı, aktif süresi ve bağlantı oranı ve sesli sohbet dahil değilken/dahilken ayrı ölçüm.
 - CDN request değil Function invocation sayısı; statik route'ları Function scope dışında bırak.
-- 70/85/95% kota alarmı/önlemi; yüksek eşikte yeni room ve TURN credential issuance kontrollü kısıtlanır (mevcut oyunlara öncelik).
-- Sağlayıcının gerçek hard cap, bütçe alarmı ve yetki modelini doğrula. Uygulama içi sayaç ve kill switch gerçek provider hard cap yerine geçmez. Sıfır harcama garanti edilemiyorsa ücretli olabilecek TURN/SFU veya relay özelliği kapalı kalsın.
+- 70/85/95% kota alarmı/önlemi; yüksek eşikte yeni room ve relay kirası kontrollü kısıtlanır (mevcut oyunlara öncelik).
+- Sağlayıcının gerçek hard cap, bütçe alarmı ve yetki modelini doğrula. Uygulama içi sayaç ve kill switch gerçek provider hard cap yerine geçmez. Sıfır harcama sağlayıcı planıyla garanti edilemeyen hiçbir hizmet kullanılmaz.
 
-Tahmini kapasiteyi test olmadan uydurma. Formül: günlük oda ≈ kullanılabilir istek kotası / ölçülen ortalama oda maliyeti; DO duration/storage ve TURN limitlerinden gelen en düşük sınır geçerli. TURN trafik formülü: relayed oyuncu-saat × ölçülen ortalama egress MB/saat; oda türü ve bağlantı yönüne göre ayrı. Aylık bütçe tahmini, worst-case ve rate limit raporu hazırlanır. Senaryo: 10 / 100 / 1.000 eşzamanlı oda; yüksek ölçek gerçek hesap üzerinde izin olmadan yük testi yapılmaz, yerel/mock ve örneklemle simüle edilir.
+Tahmini kapasiteyi test olmadan uydurma. Formül: günlük oda ≈ kullanılabilir istek kotası / ölçülen ortalama oda maliyeti; DO duration/storage ve relay bütçesinden gelen en düşük sınır geçerli. Relay formülü: günlük relay bütçesi (mesaj) / (hamle başına mesaj × hamle). Aylık bütçe tahmini, worst-case ve rate limit raporu hazırlanır. Senaryo: 10 / 100 / 1.000 eşzamanlı oda; yüksek ölçek gerçek hesap üzerinde izin olmadan yük testi yapılmaz, yerel/mock ve örneklemle simüle edilir.
 
 ### 9.3 CI/CD
 
@@ -477,7 +493,7 @@ PR: format, lint, typecheck, unit, property, integration, production build, bund
 - **Property/fuzz:** envanter korunması, invalid move state'i değiştirmemeli, duplicate komut tek etki, aynı event+seed aynı state, sıralama/round invariants. Başlangıç hedefi kritik invariant başına ≥1.000 üretilen senaryo; fail seed kaydet.
 - **Integration:** offer/answer, ICE candidate sırası, timeout, duplicate SDP, two joins, full room, host lease yarışması, DO hibernation, TTL, token expiry, rate limit.
 - **E2E:** iki ayrı browser context ile oda oluştur, link aç, tam oyun, rövanş ve oyun değiştir. 4 oyunculu gizli bilgi senaryosu. Chrome, Firefox, WebKit; Android Chrome ve iOS Safari gerçek cihaz doğrulaması (emülasyon gerçek cihaz kanıtı sayılmaz).
-- **Fault injection:** Wi-Fi→hücresel, bağlantı kesme/yeniden kurma, CGNAT, WPA/kurumsal proxy benzeri kısıt, TURN-only, IPv4/IPv6 ve mixed, packet loss/jitter, sekme arka planı, host refresh/close.
+- **Fault injection:** Wi-Fi→hücresel, bağlantı kesme/yeniden kurma, CGNAT, WPA/kurumsal proxy benzeri kısıt, relay-only, manuel mod, kota dolması, IPv4/IPv6 ve mixed, packet loss/jitter, sekme arka planı, host refresh/close.
 - **Security:** spoofed sender, invalid epoch, private room bypass, expired token, oversized JSON, chat XSS, malformed SDP/ICE, relay flood, gizli kart/taşların ağ frame ve storage/log içinde bulunmaması. Yalnız kendi test ortamında.
 - **UI/Accessibility:** 320/360/390/768/1024/1440/1920 px, landscape, zoom %200, klavye, touch, screen reader, reduced motion, TR uzun metinler.
 - **Soak:** en az 1 saat aktif tur oyunları, 30 dk fizik, yeniden bağlanma tekrarları; heap büyümesi, orphan peer connection ve event listener temizliği.
@@ -505,13 +521,14 @@ Yüzdelik raporlar sample size ve test ortamını içerir. Her ilgili performans
 
 - Tüm MVP oyunları kurallar dokümanındaki senaryolarla baştan sona en az iki bağımsız istemcide bitirildi.
 - CI yeşil, kritik kuralların boundary testleri var, game/network core branch coverage başlangıç hedefi ≥80%; coverage tek başına yeterli değil.
-- Direct ve relay senaryoları kanıtlandı veya relay harcama onayı olmadığı için kontrollü şekilde kapalı ve UI bunu doğru bildiriyor.
+- Doğrudan, relay ve manuel mod kanıtlandı veya sınırı UI'da doğru bildiriliyor. Kota dolduğunda doğrudan maç, yerel oyun, bot ve statik site çalışmaya devam ediyor.
+- Sıfır maliyet kapısı (ADR-0007) geçti: hesap Workers Free, ödeme gerektiren hizmet bağlı değil.
 - Public state host migration testinde tek epoch, duplicate/rollback hatası yok.
 - Gizli oyun host kaybı için açık pause/abort veya test edilmiş trusted authority.
 - iOS/Android gerçek cihaz sonucu raporlanmış; erişim yoksa BLOCKED, emülasyonla sahte PASS yok.
 - Artifact, commit SHA, config, rollback adımı, kaynak/lisans listesi, test logu ve bilinen sınırlamalar teslim edilmiş.
 - Hiçbir kritiklikte gizli bilgi sızıntısı veya uzak yetki bypass yok. Risk onayı olmadan HIGH/CRITICAL bulgu açık değil.
-- Ücretli servis, production yayın, repo görünürlüğü değişikliği ve yeni secret kullanımı yetkili onayla.
+- Ücretli servis yasaktır. Production yayın, repo görünürlüğü değişikliği ve yeni secret kullanımı yetkili onayla.
 
 ---
 
@@ -530,7 +547,8 @@ Yüzdelik raporlar sample size ve test ortamını içerir. Her ilgili performans
 | P-01 | Monorepo, CI, AGENTS.md | R-03 | Tek komut build/test, lockfile |
 | P-02 | SDK + protocol | R-04,R-05,P-01 | Versioned schema, tests, fixtures |
 | P-03 | Room DO + signaling | R-02,P-02 | Membership, TTL, WSS hibernation |
-| P-04 | Transport + recovery | P-02,P-03 | Direct, relay adapter, reconnect, epoch |
+| P-04 | Transport + recovery | P-02,P-03 | Direct, WebSocket Relay, reconnect, epoch |
+| P-09 | Manuel bağlantı modu | P-02,P-05 | Sunucusuz offer/answer, QR/metin, sınırların UI'da gösterimi |
 | P-05 | UI shell ve design system | P-01,R-03 | Responsive katalog/lobi, i18n |
 | P-06 | Local/online game runtime | P-02,P-04,P-05 | Ortak action pipeline, offline transport |
 | P-07 | Security hardening + observability | P-03,P-04 | Threat tests, limits, redaction |
@@ -556,7 +574,7 @@ Yüzdelik raporlar sample size ve test ortamını içerir. Her ilgili performans
 | E-04 | Çizim, sosyal çıkarım ve turnuvalar | Q-01 | Özgün GDD, ölçek ve gizlilik |
 
 **Faz 0 — R-01…06:** Araştırma, PoC ve ölçüm. Kod yalnız deneysel branch'te; üretim altyapısı veya ücretli servis açılmaz. Sonuç ADR'ler, benchmark, risk, GO kararı.  
-**Faz 1 — P-01…08:** Platform, game SDK, network, lobi, tasarım ve test temeli. Basit test oyunu ile 2–4 kişi doğrula.  
+**Faz 1 — P-01…09:** Platform, game SDK, network, lobi, tasarım ve test temeli. Basit test oyunu ile 2–4 kişi doğrula.  
 **Faz 2 — G-01…05 + Q-01:** MVP; oyunlar ayrı modüller, paralel geliştirilebilir. QA gate.  
 **Faz 3 — G-06…10:** Geleneksel oyunlar ve taş/kart kuralları.  
 **Faz 4 — A-01…04:** Gelişmiş fizik, trivia ve ekonomik strateji.  
@@ -631,8 +649,8 @@ status: ready
 2. Bu şartnameyi `docs/MASTER_PLAN.md` olarak yerleştir; temel iş paketlerini issue veya yerel backlog olarak kaydet.
 3. Faz 0 araştırma ajanlarına R-01, R-03 ve R-04; PoC ajanlarına R-02 ve R-05 dağıt. Çakışmayan worktree kullan.
 4. Resmî kaynak listesi ve test matrisiyle araştırma çıktılarını birleştir. Önce protokol, trust, deployment ve maliyet ADR'lerini yaz.
-5. Yerel veya yetkilendirilmiş izole staging PoC çalıştır. Gerçek cihaz ve gerçek TURN credential erişimi yoksa bunu açık BLOCKED olarak kaydet. Yetkisiz deployment veya harcama yapma.
-6. Sonuç raporunda GO/HOLD, alternatif mimari, ölçüm limitleri, güvenlik riskleri ve faz 1 planı. Ürün sahibinden yalnız önemli belirsizlikler için karar iste (marka/lisans, harcama, public deploy, kuralların özgün GDD'si).
+5. Yerel veya yetkilendirilmiş izole staging PoC çalıştır. Gerçek cihaz erişimi yoksa bunu açık BLOCKED olarak kaydet. Yetkisiz deployment veya harcama yapma.
+6. Sonuç raporunda GO/HOLD, alternatif mimari, ölçüm limitleri, güvenlik riskleri ve faz 1 planı. Ürün sahibinden yalnız önemli belirsizlikler için karar iste (marka/lisans, public deploy, kuralların özgün GDD'si).
 7. Onaylanmış kapsamında MVP'ye ilerle; her faz kapanışında gate ve kanıt sun.
 
 ### 12.6 Tamamlandı tanımı
@@ -645,10 +663,10 @@ Bir iş ancak gerçek kod/şartname, test veya ölçüm, gerekli docs, bağıms�
 
 | Risk | Etki | Azaltma / gate |
 |---|---|---|
-| CGNAT/kurumsal ağ direct P2P engeli | Oyun başlamaz | R-02 TURN ve relay test, gerçek bağlantı türü göster |
+| CGNAT/kurumsal ağ direct P2P engeli | Oyun başlamaz | G1 gerçek ağ testi, WebSocket Relay, manuel mod, gerçek bağlantı türünü göster |
 | Host gizli bilgiyi görür/kopar | Hile / maç kaybı | R-04 güven modeli; rekabetçi claim yok; güvenilir authority seçimi |
 | iOS arka plan askısı | Kopma | Resume, pause, gerçek iPhone testi |
-| Cloudflare quota veya ücret | Hizmet kesilir/fatura | R-06 limit ölçümü, kapatma, onaysız paid yok |
+| Cloudflare quota veya ücret | Hizmet kesilir/fatura | Yalnız ücretsiz plan; ADR-0007 deploy kapısı ve bütçe |
 | Oyun kurallarının tartışmalı varyantı | Hatalı sonuç | Sürümleme, örnek eller, uzman kullanıcı review |
 | Fizik determinism farkı | Desync | A-01 ölçümü, authoritative snapshot |
 | Bundle/asset büyümesi | Mobil düşük performans | Lazy load, budget, build regression |
@@ -666,7 +684,7 @@ Her faz raporu: kapsam, kaynaklar, test ortamı/cihaz, commit, komutlar, pass/fa
 ### 13.2 Kullanıcıdan henüz alınmayan kararlar
 
 - Nihai proje ismi, logo, domain ve açık kaynak lisansı.
-- Gerekli ise TURN ücretli hesap/harcama ve production deployment izni.
+- Production deployment izni. (Harcama kararı kapandı: bütçe 0.)
 - MVP'de tercih edilen Türk daması varyantı, kart oyunu özgün GDD, oda başına oyuncu limiti ve trusted dealer UX.
 - Daha sonraki Mahjong varyantı, trivia içerik stratejisi, emlak ekonomisi konsepti ve açık oda/hesap sistemi.
 - Gerçek cihaz test erişimi. Kullanıcının Windows/mobil/Apple cihazları varsa yalnız yetkilendirilmiş test akışıyla kullan.

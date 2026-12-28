@@ -1,13 +1,14 @@
 # ADR-0001: Stack and hosting
 
-Status: Proposed. Date: 2026-12-28. Evidence: R-01, R-03 and its addendum.
+Status: Accepted for Phase 1 by owner mandate (hosting options, 2026-12-28). Date: 2026-12-28. Evidence: R-01, R-03 and its addendum.
 
 ## Decision
 - TypeScript strict, Svelte 5, Vite 8, pnpm workspaces, Vitest, fast-check, Playwright. Exact pins and a lockfile.
 - **TypeScript 6.0.3, not 7.1.2.** With 7.1.2, svelte-check 4.8.2 fails out of the box (MEASURED) and typescript-eslint 8.77 does not accept it (SOURCED). Revisit when both support it.
 - History routing with a build-time `base`. Invite links are `/j#<roomId>.<secret>`; the fragment is read first and then removed from the address bar.
 - Static hosting on **Cloudflare Workers static assets**, in place of the plan's Cloudflare Pages. Cloudflare recommends it for new projects (SOURCED). The signaling Worker stays a separate deployment.
-- GitHub Pages is a tested build target and mirror, not the production host: no response headers, deep links return 404 with the app shell, commercial use is prohibited, and a private repository needs a paid plan (SOURCED).
+- Cloudflare Pages is an equal alternative. GitHub Pages is a tested build target and mirror with limits: no response headers, deep links return 404 with the app shell, commercial use is prohibited, and a private repository needs a paid plan (SOURCED).
+- Asset requests must not invoke a Worker: no `run_worker_first` on asset paths, API on its own host name. All free addresses; no domain is bought.
 - The service worker caches the shell only, never the API, and updates only when the user agrees.
 
 ## Evidence

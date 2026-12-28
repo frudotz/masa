@@ -23,3 +23,7 @@ The threat table and test list in `R-04-threat-model.md` stay valid except: sect
 ## Second review (`R-04-review-2.md`)
 
 Verdict on revision 2: all three ADRs ACCEPT WITH CHANGES, no blocker. Revision 3 applies every requested fix: N1 to N5 in ADR-0003 and the model, N6 and N7 in ADR-0002, N8 in ADR-0002 and ADR-0004. The model now also checks late certificates, per-recipient claims, incomplete openings and a forgotten base: 400,000 runs, 0 violations, 7 of 7 broken variants caught. Revision 3 was not sent to a third review; P-02 tests J1 to J7 and P-04's independent review cover the implementation.
+
+## Effect of the zero-cost mandate
+
+T-11 (TURN abuse) and tests D-04 and D-05 are replaced by relay abuse: membership, leases, size and rate limits, budget, kill switch. T-24 (WebSocket relay) is no longer "off in the MVP": it is on with seat-to-seat encryption and a cap (ADR-0006), and test P-04 becomes "no readable game data on the relay". P-01 and P-02 (relay-only) use the WebSocket Relay and fail closed when it is off.

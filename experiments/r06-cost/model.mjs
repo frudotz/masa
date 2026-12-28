@@ -35,3 +35,18 @@ console.log('One abuser at 100 Mbps uses 1000 GB in', (FREE_TURN_GB * 8e9 / 100e
 const moves = 150
 console.log(`DO dealer, ${moves} moves (ASSUMED), 2 rows + 1 inbound message per move: +${moves * 2} rows -> ${Math.floor(LIMIT.rowsWritten / (moves * 2 + table['4p measured lifecycle'].rowsWritten))} matches/day`)
 console.log('Requests/s that exhaust the daily quota:', (LIMIT.workerReq / 86400).toFixed(2))
+
+// --- Zero-cost budget (ADR-0007): only part of the account quota belongs to this project ---
+const SHARE = 0.5 // ASSUMED default, other projects in the account use the rest
+const SPLIT = { rooms: 0.6, relay: 0.3, reserve: 0.1 } // reserve = resume, leave, clean-up of running rooms
+const worst = table['4p x3 safety']
+const own = Object.fromEntries(Object.entries(LIMIT).map(([k, v]) => [k, v * SHARE]))
+const byRows = own.rowsWritten * (1 - SPLIT.reserve) / worst.rowsWritten // relay writes no rows
+const byReq = own.doReq * SPLIT.rooms / worst.doReq, byWorker = own.workerReq * (1 - SPLIT.reserve) / worst.workerReq
+const roomsDay = Math.floor(Math.min(byRows, byReq, byWorker))
+const relayMsgs = own.doReq * SPLIT.relay * 20, relaySec = own.activeSec * SPLIT.relay
+// Unanimous commit (ADR-0003): guest proposal, one host broadcast fanned out by the relay, one vote per guest, certificate
+const perMove = n => 1 + 1 + (n - 1) + 1
+console.log(`Budget with ${SHARE * 100}% of the account: ${roomsDay} worst-case rooms/day, ${relayMsgs} relayed inbound messages/day, ${(relaySec * 1000 / relayMsgs).toFixed(0)} ms active time allowed per message`)
+console.table([2, 3, 4].flatMap(n => [60, 150, 300].map(moves => ({ players: n, moves, messages: perMove(n) * moves, relayedMatchesPerDay: Math.floor(relayMsgs / (perMove(n) * moves)), perMonth30: 30 * Math.floor(relayMsgs / (perMove(n) * moves)) }))))
+console.log('Worst cases, rooms per day'); console.table([1, 0.5, 0.25, 0].map(s => ({ accountShareLeft: s * 100 + '%', rooms: Math.floor(roomsDay * s / SHARE), relayed4p150: Math.floor(relayMsgs * s / SHARE / (perMove(4) * 150)) })))

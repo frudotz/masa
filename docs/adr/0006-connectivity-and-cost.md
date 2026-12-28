@@ -1,17 +1,25 @@
-# ADR-0006: Connectivity and cost
+# ADR-0006: Connectivity
 
-Status: Proposed. Date: 2026-12-28. Evidence: R-01, R-02 and its addendum, R-06.
+Status: Accepted by owner mandate (zero-cost constraint, 2026-12-28). Replaces the first version, which kept TURN as a later option. Evidence: R-01, R-02 and addendum, R-06.
 
 ## Decision
-- Host-star over WebRTC data channels: one reliable ordered channel and one lossy preview channel. Room signaling in one hibernating SQLite Durable Object per room, on the free plan.
-- STUN is mandatory: `stun.cloudflare.com`, free and unlimited (SOURCED). Without STUN no stock browser connected in the lab.
-- **TURN stays off in Phase 1.** It has no hard spending cap (SOURCED), so zero spending cannot be guaranteed. Relay-only mode is hidden while it is off.
-- The transport has a `RelayPort` from the start, so TURN or a capped WebSocket relay can be added without touching games.
-- Connection failure is shown as a failure, with the reason and a retry. Never a silent fallback.
-- Planning capacity is 1,075 rooms per day. At 70% new rooms stop. The first limit is stored rows, so the alarm is set once per lifecycle step.
+Order of paths, each shown to the user by name:
+1. **Direct WebRTC**, host-star, with free public STUN (`stun.cloudflare.com`, no account, so nothing can be billed).
+2. **WebSocket Relay** through the room's Durable Object, over the socket that already exists, when direct fails. Capped by ADR-0007 and switchable off.
+3. **Manual mode** without any signaling server (ADR-0008), chosen by the user.
+4. Otherwise an honest error, retry and local play.
 
-## Gate G1: real network test, first task of Phase 1 network work
-Two and three real devices, stock browsers, 30 rooms each: **same Wi-Fi first**, then home to cellular, then iOS Safari. Decide the relay from the measured failure rate. The owner sets the acceptable rate; the proposal is that below 90% success a relay is needed before the MVP.
+**No TURN**, neither Cloudflare's nor a third party's: no spending cap exists or a payment method and account are needed.
 
-## Why the gate is early
-Direct connections passed in the lab only with privacy flags disabled. With stock settings and STUN, Chrome connected in 3 of 19 attempts and Firefox in 0 of 3, both peers on one Mac. This proves nothing about two homes, but the P2P-first premise is unproven until G1.
+### Relay rules
+- One DO per room, hibernating sockets. The DO routes by seat and never parses game payloads. The host sends a broadcast once; the DO fans out, because outgoing messages are free.
+- No rows are written per message. Counters live in the socket attachment and survive hibernation.
+- Payloads are encrypted between seats with keys derived from the seat keys in the roster (ECDH, AES-GCM), so hands do not appear in server memory or logs in clear. This does not protect against a malicious signaling service, which is trusted for identity (ADR-0004).
+- Turn-based reliable messages only. No previews, drawing, physics or voice over the relay. At most 4 KiB per message.
+- Relay starts only after direct setup failed, and a room returns to direct when ICE succeeds later.
+
+## Gate G1
+Real devices, stock browsers, 30 rooms each: same Wi-Fi first, home to cellular, iPhone Safari. The result sets the expected relay share in the capacity model. It no longer decides whether a relay exists.
+
+## Rejected
+TURN of any provider, full mesh, relaying by default.

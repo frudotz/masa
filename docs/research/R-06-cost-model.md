@@ -23,9 +23,9 @@ Use 1,075 rooms/day as the planning figure. A third of all rows are `setAlarm` c
 
 Not measured: DO active time. The budget is 94 active seconds per room at 1,075 rooms/day. It should hold with hibernation and no timers, and one non-hibernating object uses the daily allowance in about 28 hours. P-03 must measure it.
 
-## TURN
+## Relay budget (added after the owner's zero-cost mandate)
 
-Fully relayed 4-player room, 6 actions per minute per player: about 7.3 MB per hour (422.93 B per action and ACK MEASURED; 1.5x overhead and both legs billed ASSUMED). 1,000 GB would cover about 137,000 such room-hours. **Normal play cannot realistically cause a bill. Abuse can:** one client at the documented 100 Mbps uses 1,000 GB in 22 hours, then costs about 54 USD per day. No provider cap was found for TURN (SOURCED: spend limits name only Workers and Durable Objects, plus AI Gateway per R-01). The FAQ does not say the 1,000 GB is monthly; the Realtime pricing page does, per R-01.
+TURN is forbidden and no longer modelled. With half of the account quota for this project (ASSUMED), 483 worst-case rooms per day and 300,000 relayed inbound messages per day fit: about 500 fully relayed 2-player or 333 4-player matches of 150 moves. Messages per move follow the unanimous rule of ADR-0003: proposal, one broadcast, one vote per guest, certificate. Condition: at most 51 ms of active time per message, which R-07 must measure. Tables: `node experiments/r06-cost/model.mjs`; policy: ADR-0007.
 
 ## A Durable Object dealer for card games
 
@@ -33,12 +33,6 @@ At 150 moves and 2 rows per move (ASSUMED) the capacity falls to about 300 match
 
 ## Gate
 
-| Option | Zero bill guaranteed | Consequence |
-|---|---|---|
-| **A. Free plan, STUN only, TURN off** | yes: the free plan returns errors, not charges | players behind strict NATs cannot connect; no relay-only mode |
-| B. A + Cloudflare TURN with short credentials, seat-bound issuance, usage watcher | no | almost everybody connects; residual abuse risk |
-| C. A + size- and count-capped WebSocket relay in the DO | yes | about 1 DO request per 20 messages plus duration; limited capacity, operator sees game data unless encrypted |
-
-Recommendation: ship Phase 1 on **A** and keep the relay behind one adapter interface. The share of players who need a relay is unknown until the real-network test. Decide between B and C with that number.
+Closed by the mandate: free plan only, direct first, capped WebSocket Relay as fallback, manual mode without a server.
 
 Unsolved: about 1.2 requests per second exhaust the daily request quota for everybody, and code cannot prevent it because rejected requests count too. It costs availability, not money.

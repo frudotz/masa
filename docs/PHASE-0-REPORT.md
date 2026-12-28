@@ -2,6 +2,8 @@
 
 28 Aralık 2026 · dal `phase-0/integration` (yalnız yerel) · ortam: tek Mac (Apple M6, macOS 27.2), Node 24.24.0
 
+> **Güncelleme, 28 Aralık 2026:** Proje sahibi aylık maliyeti kesin 0 olarak bağladı. TURN tamamen kapsam dışı, yerine kota kontrollü WebSocket Relay ve manuel bağlantı modu geldi (ADR-0006, 0007, 0008). Aşağıdaki TURN ifadeleri tarihsel kayıttır.
+
 ## Karar: CONDITIONAL GO
 
 Faz 1'e başlanabilir. Motor, arayüz, oda servisi ve sıfır maliyetli temel yerelde doğrulandı. **Varsayılan tarayıcı ayarlarıyla doğrudan P2P kanıtlanmadı.** Bu yüzden gerçek ağ testi (G1), taşıma katmanı (P-04) kesinleşmeden yapılmalı.

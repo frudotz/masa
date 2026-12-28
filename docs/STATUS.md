@@ -1,12 +1,13 @@
 # Status
 
-Phase 0 complete: **CONDITIONAL GO**, see `docs/PHASE-0-REPORT.md`. Waiting for the owner's decisions listed there. Next: P-01 and G1 from `docs/backlog/phase-1.md`.
+Phase 1, wave 1, started 2026-12-28 under the binding zero-cost constraint (master plan section 0, ADR-0007).
 
-| Package | Orchestrator verification |
+| Work | State |
 |---|---|
-| R-01 | key quota facts re-read independently |
-| R-02 | tests re-run 6/6; stock-browser probe added; benchmark not repeated |
-| R-03 | 15/15 on three engines, Firefox included; LCP not repeated |
-| R-04 | two independent reviews, ADRs at revision 3, model 400,000 runs without violation |
-| R-05 | 22 tests, mutation check, cross-engine hashes re-run |
-| R-06 | `experiments/r06-cost/model.mjs` |
+| Phase 0 | complete, `docs/PHASE-0-REPORT.md` |
+| P-01 monorepo and CI | in progress |
+| R-07 WebSocket Relay and budget guard | in progress |
+| R-08 manual connection | in progress |
+| G1 real network test | blocked: owner's approval for a temporary public link, and devices |
+
+Before any deploy: the owner confirms that the Cloudflare account is on Workers Free.
