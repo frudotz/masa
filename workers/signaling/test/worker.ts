@@ -94,6 +94,7 @@ export class Room extends RealRoom {
     };
   }
   fireAlarm(): Promise<void> {
+    counts.rows--; // Called by the test, not by the product.
     return this.ctx.storage.setAlarm(Date.now());
   }
 }
@@ -115,7 +116,7 @@ export class Budget extends RealBudget {
   }
 }
 
-type LabEnv = Env & {
+type LabEnv = Omit<Env, 'ROOMS' | 'BUDGET'> & {
   readonly ROOMS: DurableObjectNamespace<Room>;
   readonly BUDGET: DurableObjectNamespace<Budget>;
 };
@@ -128,7 +129,7 @@ export default {
     const { pathname } = new URL(request.url);
     if (!pathname.startsWith('/lab/')) {
       counts.worker++;
-      return worker.fetch(request, env);
+      return worker.fetch(request, env as unknown as Env);
     }
     const input = await request.json<{
       room?: string;

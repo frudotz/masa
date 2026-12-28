@@ -419,6 +419,141 @@ describe('change of members', () => {
     expect([...outcomes].sort()).toEqual(['removed', 'returned']);
   });
 
+  test('a blink of another seat does not cancel the permission', async () => {
+    const { seats, start } = await lab.match(4);
+    const others = await lose(lab, seats, seats[3]!);
+    others[0]!.send({ type: 'remove', seat: 3 });
+    await seen(others, ({ view }) => view.match.removal !== null);
+    others[0]!.send({ type: 'missing', seat: 1 });
+    await seen(others, ({ view }) => view.match.away.length === 2);
+    others[1]!.send({ type: 'return' });
+    await seen(others, ({ view }) => view.match.away.length === 1);
+    expect(others[2]!.view.match.removal?.seat).toBe(3);
+    // The seat that is out has no say about the others.
+    const out = await seats[3]!.reconnect();
+    expect(out.view.match.removal?.seat).toBe(3);
+    expect(await out.outcome({ type: 'missing', seat: 0 })).toBe('refused');
+    for (const seat of others) seat.wire(await consentOf(seat, 3, start.tip));
+    await seen(others, (seat) => seat.grants().length === 1);
+  });
+
+  test('a late BASE certificate still opens the epoch, and only then a removal starts', async () => {
+    const { room, seats, start } = await lab.match(4);
+    const { others, grant } = await removeSeat(seats, seats[3]!, start.tip);
+    const opening = await openingOf(others, grant, start.tip);
+    // The seats play on. The certificate did not reach the room, and another seat is lost.
+    const remaining = await lose(lab, others, others[2]!);
+    const remove = { type: 'remove', seat: 2 };
+    expect(remaining[0]!.view.match.epoch).toMatchObject({
+      number: 2,
+      open: false,
+    });
+    expect(await remaining[0]!.outcome(remove)).toBe('refused');
+    await lab.evict(room);
+    remaining[1]!.wire(opening);
+    await seen(remaining, ({ view }) => view.match.epoch?.open === true);
+    remaining[0]!.send(remove);
+    await seen(remaining, ({ view }) => view.match.removal?.seat === 2);
+    for (const seat of remaining)
+      seat.wire(await consentOf(seat, 2, start.tip, 2));
+    const next = await remaining[0]!.when(() =>
+      remaining[0]!.grants().find(({ grant }) => grant.body.epoch === 3),
+    );
+    expect(next.grant.body.members).toEqual([0, 1]);
+  });
+
+  test('a seat that finishes the previous change late still gets the window and consents', async () => {
+    const { room, seats, start } = await lab.match(4);
+    const { others, grant } = await removeSeat(seats, seats[3]!, start.tip);
+    const opening = await openingOf(others, grant, start.tip);
+    others[0]!.wire(opening);
+    await seen(others, ({ view }) => view.match.epoch?.open === true);
+    const [host, late, lost] = others as [Client, Client, Client];
+    await lose(lab, others, lost);
+    host.send({ type: 'remove', seat: 2 });
+    await seen([host, late], ({ view }) => view.match.removal !== null);
+    // `late` was busy and ignored all of that. Now it is done, and the room answers it alone.
+    await lab.evict(room);
+    const window = {
+      removal: { seat: 2 },
+      away: [{ seat: 2 }],
+      epoch: { number: 2, open: true },
+    };
+    const hostFrames = host.frames.length;
+    const wire = new TextDecoder().decode(encodeWire(opening));
+    expect((await late.ask(wire, 'room')).match).toMatchObject(window);
+    const request = { type: 'state', match: null };
+    expect((await late.ask(request, 'room')).match).toMatchObject(window);
+    expect(host.frames.length).toBe(hostFrames);
+    late.wire(await consentOf(late, 2, start.tip, 2));
+    expect(await late.refusal('x')).toBe('format');
+    // It has consented: the same evidence gets no answer any more.
+    const lateFrames = late.frames.length;
+    late.send(wire);
+    expect(await late.refusal('x')).toBe('format');
+    expect(late.frames.length).toBe(lateFrames + 1);
+    host.wire(await consentOf(host, 2, start.tip, 2));
+    await seen([host, late], (seat) => seat.grants().length === 2);
+  });
+
+  test('a seat removed two changes ago gets every GRANT and BASE, also after the next match began', async () => {
+    const { room, seats, start } = await lab.match(4);
+    const first = await removeSeat(seats, seats[3]!, start.tip);
+    const base = await openingOf(first.others, first.grant, start.tip);
+    first.others[0]!.wire(base);
+    await seen(first.others, ({ view }) => view.match.epoch?.open === true);
+    const second = await removeSeat(
+      first.others,
+      first.others[2]!,
+      start.tip,
+      2,
+    );
+    const [host] = second.others as [Client];
+    const chain = (seat: Client) =>
+      seat.frames.flatMap((frame) => {
+        if (frame.type !== 'wire' || !('kind' in frame.message)) return [];
+        const { message } = frame;
+        if (message.kind === 'EPOCH_GRANT')
+          return [`GRANT ${message.grant.body.epoch}`];
+        return message.kind === 'BASE_CERTIFICATE'
+          ? [`BASE ${message.epoch}`]
+          : [];
+      });
+    const { roomKey, match } = host.view;
+    const trust = { room, roomKey, match: match.id };
+    const known = await authenticate(
+      encodeWire(start.certificate),
+      port,
+      trust,
+    );
+    const pinned = { ...trust, start: asVerifiedStart(known!)! };
+
+    await lab.evict(room);
+    const back = await seats[3]!.reconnect();
+    await back.when(() => chain(back).length === 3);
+    expect(chain(back)).toEqual(['GRANT 2', 'BASE 2', 'GRANT 3']);
+
+    // The BASE of epoch 3 never reaches the room. Its GRANT is kept all the same.
+    host.send({ type: 'next' });
+    await back.until((view) => view.match.id !== match.id);
+    await lab.evict(room);
+    const again = await back.reconnect();
+    await again.ask({ type: 'state', match: null }, 'room');
+    expect(chain(again)).toEqual([]);
+    await again.ask({ type: 'state', match: match.id }, 'room');
+    await again.when(() => chain(again).length === 3);
+    expect(chain(again)).toEqual(['GRANT 2', 'BASE 2', 'GRANT 3']);
+    for (const frame of again.frames)
+      if (frame.type === 'wire' && 'kind' in frame.message)
+        expect(
+          await authenticate(encodeWire(frame.message), port, pinned),
+        ).not.toBeNull();
+    // It ends with the room.
+    await lab.advance(12 * 60 * 60_000);
+    await lab.alarm(room);
+    await expect.poll(async () => (await lab.room(room)).rows).toEqual([]);
+  });
+
   test('a consent counts only from its own seat, for this epoch and this removal', async () => {
     const { seats, start } = await lab.match(4);
     const others = await lose(lab, seats, seats[3]!);

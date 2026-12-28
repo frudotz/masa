@@ -116,6 +116,11 @@ const command = {
   rotate: record({ type: literal('rotate') }),
   next: record({ type: literal('next') }),
   leave: record({ type: literal('leave') }),
+  /** Asks for everything again. `match` names an earlier match, null the current one. */
+  state: record({
+    type: literal('state'),
+    match: nullable(text(/^[A-Z2-7]{16}$/)),
+  }),
   missing: record({ type: literal('missing'), seat }),
   return: record({ type: literal('return') }),
   remove: record({ type: literal('remove'), seat }),

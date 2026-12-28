@@ -394,9 +394,12 @@ describe('the owner', () => {
     ])
       expect(await seats[1]!.refusal(message)).toBe('refused');
     expect(await seats[0]!.refusal({ type: 'kick', seat: 0 })).toBe('refused');
+    // Seat 1 is offline, so the rights go to seat 2.
+    seats[1]!.drop();
+    await online([seats[0]!], 1, false);
     seats[0]!.send({ type: 'leave' });
     expect((await seats[0]!.closed).code).toBe(1000);
-    const view = await seats[1]!.until(({ owner }) => owner === 1);
+    const view = await seats[2]!.until(({ owner }) => owner === 2);
     expect(view.seats.map(({ seat }) => seat)).toEqual([1, 2]);
   });
 });
@@ -634,6 +637,13 @@ describe('hostile input', () => {
       200, 200, 200, 200, 200, 429,
     ]);
     expect(statuses[5]!.text).toBe('{"error":"rate"}');
+    // Guessing tickets is limited too, before an object is called.
+    const room = 'A'.repeat(24);
+    const guesses = [];
+    for (let index = 0; index < 31; index++)
+      guesses.push((await lab.upgrade(room, 'A'.repeat(22), headers)).status);
+    expect(guesses.slice(0, 30).every((status) => status === 403)).toBe(true);
+    expect(guesses[30]).toBe(429);
   });
 });
 

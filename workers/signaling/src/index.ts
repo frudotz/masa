@@ -38,13 +38,18 @@ function allowed(origin: string | null, url: URL, env: Env): origin is string {
   );
 }
 
-/** Goes to the platform's rate limiter only. IPv6 is cut to /64, and nothing is stored. */
+/** For the platform's rate limiter only, and never stored. IPv6 is cut to /64. */
 function clientKey(request: Request): Promise<string> {
   const address = request.headers.get('CF-Connecting-IP') ?? '';
   const network = address.includes(':')
     ? address.split(':').slice(0, 4).join(':')
     : address;
-  return sha256(`${dayOf(Date.now())} ${network}`);
+  const { pathname } = new URL(request.url);
+  return sha256(`${dayOf(Date.now())} ${pathname} ${network}`);
+}
+
+async function limited(rate: RateLimit, request: Request): Promise<boolean> {
+  return !(await rate.limit({ key: await clientKey(request) })).success;
 }
 
 async function body(request: Request): Promise<unknown> {
@@ -63,26 +68,24 @@ async function enter(
   env: Env,
 ): Promise<Outcome> {
   const input = await body(request);
-  const limited = async (rate: RateLimit) =>
-    !(await rate.limit({ key: await clientKey(request) })).success;
   const tooOften = { ok: false, reason: 'rate' } as const;
 
   if (path === '/v1/create' && isCreate(input)) {
-    if (await limited(env.CREATE_RATE)) return tooOften;
+    if (await limited(env.CREATE_RATE, request)) return tooOften;
     const room = randomBase32(24);
     return env.ROOMS.getByName(room).create(room, input);
   }
   if (path === '/v1/resume' && isResume(input)) {
-    if (await limited(env.ENTER_RATE)) return tooOften;
+    if (await limited(env.ENTER_RATE, request)) return tooOften;
     return env.ROOMS.getByName(input.room).resume(input.current, input.next);
   }
   if (path === '/v1/join' && isJoin(input)) {
-    if (await limited(env.ENTER_RATE)) return tooOften;
+    if (await limited(env.ENTER_RATE, request)) return tooOften;
     const { room, secret, ...guest } = input;
     return env.ROOMS.getByName(room).join(secret, guest);
   }
   if (path === '/v1/join' && isKnock(input)) {
-    if (await limited(env.ENTER_RATE)) return tooOften;
+    if (await limited(env.ENTER_RATE, request)) return tooOften;
     const { code, ...guest } = input;
     // An unknown code takes the same way as a known one and gets the same answer.
     const room = await budgetOf(env).resolve(await sha256(code));
@@ -110,6 +113,8 @@ export default {
       )
         return new Response(null, { status: 403 });
       try {
+        if (await limited(env.ENTER_RATE, request))
+          return new Response(null, { status: 429 });
         return await env.ROOMS.getByName(room).fetch(request);
       } catch {
         return new Response(null, { status: 503 });

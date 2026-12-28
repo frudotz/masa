@@ -78,8 +78,12 @@ export function overdue(match: Match, now: number): EndReason | null {
     : null;
 }
 
+/** A seat whose way back is closed has no say, and nobody has to report it again. */
+const active = (match: Match): readonly number[] =>
+  (roles(match)?.members ?? []).filter((seat) => seat !== match.removal?.seat);
+
 export function canReport(match: Match, by: number, seat: number): boolean {
-  const members = match.epoch?.members ?? [];
+  const members = active(match);
   return (
     running(match) &&
     by !== seat &&
@@ -90,13 +94,16 @@ export function canReport(match: Match, by: number, seat: number): boolean {
 }
 
 export type Return = 'back' | 'not-away' | 'removed';
+/** Another seat may blink while one is being removed. Only the removed seat is refused. */
 export function canReturn(match: Match, seat: number): Return {
-  const members = match.epoch?.members ?? [];
-  if (match.removal?.seat === seat || !members.includes(seat)) return 'removed';
+  if (!active(match).includes(seat)) return 'removed';
   return match.away.some((item) => item.seat === seat) ? 'back' : 'not-away';
 }
 
-/** ADR-0003: open information, three or more seats, exactly one away, and an opened epoch. */
+/**
+ * ADR-0003: open information, three or more seats, exactly one away. A pending GRANT means that
+ * the epoch is not proven open: its BASE certificate has to arrive before the next removal.
+ */
 export function canRemove(
   match: Match,
   by: number,
@@ -119,16 +126,21 @@ export function canRemove(
   );
 }
 
-export function canConsent(match: Match, consent: Body<'CONSENT'>): boolean {
+/** The window is open and this seat has not consented yet. */
+export function owesConsent(match: Match, seat: number): boolean {
   return (
     running(match) &&
     match.grant === null &&
-    match.removal?.seat === consent.removed &&
-    match.epoch?.number === consent.epoch &&
-    remaining(match).includes(consent.seat) &&
-    !match.removal.consents.some(({ body }) => body.seat === consent.seat)
+    match.removal !== null &&
+    remaining(match).includes(seat) &&
+    !match.removal.consents.some(({ body }) => body.seat === seat)
   );
 }
+
+export const canConsent = (match: Match, consent: Body<'CONSENT'>): boolean =>
+  owesConsent(match, consent.seat) &&
+  match.removal?.seat === consent.removed &&
+  match.epoch?.number === consent.epoch;
 
 /** Null until every remaining seat consented. A second GRANT for one epoch is impossible. */
 export function nextGrant(
@@ -179,10 +191,9 @@ export function openEpoch(match: Match, opening: string): void {
 
 /** A seat left the room. Its way back closes here, without the 30 s of a mere absence. */
 export function loseForGood(match: Match, seat: number, now: number): void {
-  const { start, epoch } = match;
-  if (!running(match) || !epoch?.members.includes(seat)) return;
-  if (match.removal?.seat === seat) return;
-  if (start?.information === 'hidden' || epoch.members.length < 3) {
+  if (!running(match) || !active(match).includes(seat)) return;
+  const members = roles(match)?.members ?? [];
+  if (match.start?.information === 'hidden' || members.length < 3) {
     match.ended = 'left';
     return;
   }

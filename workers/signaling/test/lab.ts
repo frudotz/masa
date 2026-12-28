@@ -1,5 +1,6 @@
 import { createHash, randomBytes, webcrypto } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import type { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import {
   bodyHash,
@@ -14,7 +15,6 @@ import { build } from 'esbuild';
 import { convertV4MiniflareOptions, Log, LogLevel, Miniflare } from 'miniflare';
 import type { WebSocket } from 'miniflare';
 import { parse } from 'smol-toml';
-import type { ErrorCode } from '../src/messages';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const wrangler = parse(readFileSync(root + 'wrangler.toml', 'utf8')) as {
@@ -100,6 +100,7 @@ export const hashOf = (value: string) =>
 
 export type View = {
   type: 'room';
+  now: number;
   room: string;
   roomKey: string;
   you: number;
@@ -125,7 +126,7 @@ export type View = {
 };
 export type Frame =
   | View
-  | { type: 'error'; code: ErrorCode; [key: string]: unknown }
+  | { type: 'error'; code: string; [key: string]: unknown }
   | { type: 'invite'; secret: string; code: string | null }
   | { type: 'description' | 'candidates'; from: number; [key: string]: unknown }
   | { type: 'wire'; message: WireMessage }
@@ -152,9 +153,9 @@ export async function startLab(
       modules: true,
       script: await bundle(options.mutations ?? []),
       log: new Capture(LogLevel.VERBOSE),
-      handleRuntimeStdio(stdout, stderr) {
+      handleRuntimeStdio(stdout: Readable, stderr: Readable) {
         for (const stream of [stdout, stderr])
-          stream.on('data', (chunk) => logged.push(String(chunk)));
+          stream.on('data', (chunk: unknown) => logged.push(String(chunk)));
       },
       compatibilityDate: wrangler.compatibility_date,
       bindings: { ...wrangler.vars, ...options.vars },
@@ -372,7 +373,7 @@ export class Client {
     );
   }
 
-  send(message: object | string | Uint8Array): void {
+  send(message: object | string | Uint8Array<ArrayBuffer>): void {
     this.socket.send(
       typeof message === 'string' || message instanceof Uint8Array
         ? message
@@ -384,7 +385,7 @@ export class Client {
   }
   /** Sends and returns the first frame after it that fits. */
   async ask<T extends Frame['type']>(
-    message: object | string | Uint8Array,
+    message: object | string | Uint8Array<ArrayBuffer>,
     type: T,
   ): Promise<Extract<Frame, { type: T }>> {
     const from = this.frames.length;
@@ -393,11 +394,13 @@ export class Client {
       this.frames.slice(from).find((frame) => frame.type === type),
     ) as Promise<Extract<Frame, { type: T }>>;
   }
-  async refusal(message: object | string | Uint8Array): Promise<ErrorCode> {
+  async refusal(
+    message: object | string | Uint8Array<ArrayBuffer>,
+  ): Promise<string> {
     return (await this.ask(message, 'error')).code;
   }
   /** Sends and tells which came first: an error code, or a new room view. */
-  async outcome(message: object): Promise<ErrorCode | 'accepted'> {
+  async outcome(message: object): Promise<string> {
     const from = this.frames.length;
     this.send(message);
     return this.when(() => {
@@ -408,7 +411,7 @@ export class Client {
       return undefined;
     });
   }
-  async refusedWire(message: WireMessage): Promise<ErrorCode> {
+  async refusedWire(message: WireMessage): Promise<string> {
     return this.refusal(new TextDecoder().decode(encodeWire(message)));
   }
 

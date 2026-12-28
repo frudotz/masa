@@ -1,7 +1,7 @@
 import { expect } from 'vitest';
 import { bodyHash } from '@masa/protocol';
 import type { Body } from '@masa/protocol';
-import { consentOf, hashOf, openingOf, port, token } from './lab';
+import { consentOf, hashOf, port, token } from './lab';
 import type { Client, Lab, Mutation } from './lab';
 
 /**
@@ -56,9 +56,9 @@ const closesTheWayBackFirst: Rule = {
     [
       {
         file: 'match.ts',
-        find: 'if (match.removal?.seat === seat || !members.includes(seat)) return',
+        find: "if (!active(match).includes(seat)) return 'removed';",
         replace:
-          'if ((match.removal?.seat === seat && match.removal.consents.length > 0) || !members.includes(seat)) return',
+          "if (match.removal?.seat === seat && match.removal.consents.length > 0) return 'removed';",
       },
     ],
     // Seats are told, but the decision is only in memory.
@@ -113,14 +113,14 @@ const oneGrantPerEpoch: Rule = {
       {
         file: 'match.ts',
         find: `    match.grant === null &&
-    match.removal?.seat === consent.removed &&`,
-        replace: '    match.removal?.seat === consent.removed &&',
+    match.removal !== null &&`,
+        replace: '    match.removal !== null &&',
       },
       {
         file: 'match.ts',
-        find: `remaining(match).includes(consent.seat) &&
-    !match.removal.consents.some(({ body }) => body.seat === consent.seat)`,
-        replace: 'remaining(match).includes(consent.seat)',
+        find: `remaining(match).includes(seat) &&
+    !match.removal.consents.some(({ body }) => body.seat === seat)`,
+        replace: 'remaining(match).includes(seat)',
       },
       {
         file: 'room.ts',

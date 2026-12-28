@@ -44,6 +44,7 @@ import {
   nextGrant,
   openEpoch,
   overdue,
+  owesConsent,
   roles,
   running,
 } from './match';
@@ -88,6 +89,10 @@ const refused: Refused = { ok: false, reason: 'refused' };
 const UNKNOWN_MS = 60_000;
 const p256 = { name: 'ECDSA', namedCurve: 'P-256' };
 const text = new TextEncoder();
+const wireOf = (message: WireMessage): string =>
+  new TextDecoder().decode(encodeWire(message));
+/** GRANT and BASE certificate of one change of members, kept until the room expires. */
+type Proof = { readonly match: string; readonly wires: readonly string[] };
 
 export class Room extends DurableObject<Env> {
   /** Always equal to the stored row. Change it only through `update`. */
@@ -109,7 +114,7 @@ export class Room extends DurableObject<Env> {
         .length === 0
     )
       return;
-    const [row] = sql.exec('SELECT body FROM room').toArray();
+    const [row] = sql.exec('SELECT body FROM room WHERE id = 1').toArray();
     if (!row) return;
     const state = JSON.parse(String(row['body'])) as RoomState;
     this.state = state;
@@ -132,16 +137,30 @@ export class Room extends DurableObject<Env> {
 
   // --- State -------------------------------------------------------------------------------
 
-  /** One row per call. If the write fails, memory still equals storage. */
-  private update<T>(change: (draft: RoomState) => T): T {
+  /**
+   * One row per call, and one more for a proof. If a write fails, nothing is stored and memory
+   * still equals storage.
+   */
+  private update<T>(
+    change: (draft: RoomState) => T,
+    proof: Proof | null = null,
+  ): T {
     if (!this.state) throw new Error('No room');
     const draft = structuredClone(this.state);
     const result = change(draft);
-    draft.allowance.rows++;
-    this.ctx.storage.sql.exec(
-      'INSERT INTO room VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET body = excluded.body',
-      JSON.stringify(draft),
-    );
+    draft.allowance.rows += proof ? 2 : 1;
+    const { storage } = this.ctx;
+    storage.transactionSync(() => {
+      storage.sql.exec(
+        'INSERT INTO room VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET body = excluded.body',
+        JSON.stringify(draft),
+      );
+      if (proof)
+        storage.sql.exec(
+          'INSERT INTO room (body) VALUES (?)',
+          JSON.stringify(proof),
+        );
+    });
     this.state = draft;
     return result;
   }
@@ -296,8 +315,8 @@ export class Room extends DurableObject<Env> {
       knocks: [],
       match: newMatch(randomBase32(16)),
       scarce: answer.scarce,
-      // Ledger row, code row with its later removal, and this table.
-      allowance: { day: dayOf(now), blocks: 1, requests: 1, rows: 4 },
+      // Ledger row, code row with its later removal, and two rows for creating this table.
+      allowance: { day: dayOf(now), blocks: 1, requests: 1, rows: 5 },
     };
     try {
       this.update(() => undefined);
@@ -441,6 +460,7 @@ export class Room extends DurableObject<Env> {
       this.attach(server, seat.seat, connection);
       old?.socket.close(CLOSE.replaced, 'replaced');
       this.publish();
+      this.catchUp(this.links.get(seat.seat)!, null);
       void this.publishRoster();
       // A seat that comes back during a change of members needs the GRANT.
       this.ctx.waitUntil(this.settleGrant());
@@ -510,7 +530,7 @@ export class Room extends DurableObject<Env> {
   }
 
   private sendWire(message: WireMessage): void {
-    const wire = new TextDecoder().decode(encodeWire(message));
+    const wire = wireOf(message);
     for (const link of this.links.values()) this.send(link, wire);
   }
 
@@ -521,12 +541,25 @@ export class Room extends DurableObject<Env> {
 
   /** Sends the whole public state. Outgoing messages are free, and nobody can miss a step. */
   private publish(): void {
-    const { state } = this;
-    if (!state) return;
+    if (!this.state) return;
+    const view = this.view();
+    for (const link of this.links.values()) this.show(link, view);
+  }
+
+  private show(link: Link, { knocks, ...view } = this.view()): void {
+    this.send(link, {
+      ...view,
+      you: link.seat,
+      ...(link.seat === view.owner ? { knocks } : {}),
+    });
+  }
+
+  private view() {
+    const state = this.state!;
     const { match } = state;
     const epoch = roles(match);
     const now = this.now();
-    const view = {
+    return {
       type: 'room',
       now,
       room: state.id,
@@ -557,16 +590,25 @@ export class Room extends DurableObject<Env> {
         },
         ended: match.ended,
       },
+      /** For the owner only. */
+      knocks: state.knocks
+        .filter(({ id, until }) => now < until && this.knocks.has(id))
+        .map(({ id, name, until }) => ({ id, name, until })),
     };
-    const knocks = state.knocks
-      .filter(({ id, until }) => now < until && this.knocks.has(id))
-      .map(({ id, name, until }) => ({ id, name, until }));
-    for (const link of this.links.values())
-      this.send(link, {
-        ...view,
-        you: link.seat,
-        ...(link.seat === state.owner ? { knocks } : {}),
-      });
+  }
+
+  /** Lets a seat that missed changes of members prove them, even one that was removed. */
+  private catchUp(link: Link, earlier: string | null): void {
+    const { match } = this.state!;
+    if (!earlier && (match.epoch?.number ?? 1) === 1) return;
+    const rows = this.ctx.storage.sql
+      .exec('SELECT body FROM room WHERE id > 1 ORDER BY id')
+      .toArray();
+    for (const row of rows) {
+      const proof = JSON.parse(String(row['body'])) as Proof;
+      if (proof.match === (earlier ?? match.id))
+        for (const wire of proof.wires) this.send(link, wire);
+    }
   }
 
   private sign<B extends Body>(body: B): Promise<Signed<B>> {
@@ -648,7 +690,10 @@ export class Room extends DurableObject<Env> {
       const closed = await this.ctx.blockConcurrencyWhile(() => this.afford());
       if (closed) return this.quota(link, 'room', closed);
     }
-    if (data.startsWith('{"payload":')) return this.evidence(link, data);
+    if (data.startsWith('{"payload":')) {
+      await this.evidence(link, data);
+      return this.remind(link);
+    }
     const command = parseCommand(data);
     if (!command) return this.fail(link, 'format');
     return this.command(link, command);
@@ -678,7 +723,13 @@ export class Room extends DurableObject<Env> {
       case 'missing':
       case 'return':
       case 'remove':
-        return this.absence(link, command);
+        this.absence(link, command);
+        return this.remind(link);
+      case 'state':
+        this.endIfLate();
+        this.show(link);
+        this.catchUp(link, command.match);
+        return this.settleGrant();
       case 'leave':
         return this.dismiss(seat, CLOSE.left, 'left');
     }
@@ -697,9 +748,7 @@ export class Room extends DurableObject<Env> {
         this.update((draft) => (draft.locked = command.locked));
         return this.publish();
       case 'next':
-        this.update((draft) => (draft.match = newMatch(randomBase32(16))));
-        this.start = null;
-        return this.publish();
+        return this.nextMatch(link);
     }
   }
 
@@ -708,22 +757,22 @@ export class Room extends DurableObject<Env> {
     signingKey: string,
     relayKey: string | null,
   ): Promise<void> {
-    const usable = await crypto.subtle
-      .importKey(
-        'raw',
-        Uint8Array.from(signingKey.match(/../g)!, (hex) => parseInt(hex, 16)),
-        p256,
-        false,
-        ['verify'],
-      )
-      .then(
-        () => true,
-        () => false,
-      );
-    if (!usable) return this.fail(link, 'format');
-    const seat = this.current(link);
-    if (!seat || !this.state) return;
-    if (seat.signingKey !== signingKey) {
+    // A known key takes no await, so a `return` sent right behind it finds the seat ready.
+    if (this.current(link)?.signingKey !== signingKey) {
+      const usable = await crypto.subtle
+        .importKey(
+          'raw',
+          Uint8Array.from(signingKey.match(/../g)!, (hex) => parseInt(hex, 16)),
+          p256,
+          false,
+          ['verify'],
+        )
+        .then(
+          () => true,
+          () => false,
+        );
+      if (!usable) return this.fail(link, 'format');
+      if (!this.current(link) || !this.state) return;
       const { match, seats } = this.state;
       if (running(match) && match.start?.players.includes(link.seat))
         return this.fail(link, 'key-locked');
@@ -788,7 +837,8 @@ export class Room extends DurableObject<Env> {
     const link = this.links.get(seat);
     this.update((draft) => {
       draft.seats = draft.seats.filter((item) => item.seat !== seat);
-      const [heir] = draft.seats.map((item) => item.seat).sort();
+      const left = draft.seats.map((item) => item.seat).sort();
+      const heir = left.find((item) => this.links.has(item)) ?? left[0];
       if (draft.owner === seat && heir !== undefined) draft.owner = heir;
       loseForGood(draft.match, seat, this.now());
     });
@@ -844,6 +894,36 @@ export class Room extends DurableObject<Env> {
   }
 
   // --- Match evidence ------------------------------------------------------------------------------
+
+  /** A GRANT without its BASE certificate is not stored as proof yet, so it is kept here. */
+  private async nextMatch(link: Link): Promise<void> {
+    const { id } = this.state!.match;
+    const pending = await this.pendingGrant();
+    if (!this.current(link)) return;
+    const { match, owner } = this.state!;
+    if (
+      owner !== link.seat ||
+      match.id !== id ||
+      match.grant?.epoch !== pending?.grant.body.epoch
+    )
+      return this.fail(link, 'unavailable');
+    this.update(
+      (draft) => (draft.match = newMatch(randomBase32(16))),
+      pending && { match: id, wires: [wireOf(pending)] },
+    );
+    this.start = null;
+    this.publish();
+  }
+
+  /**
+   * A seat that was still busy with the previous change may have ignored the window. Whatever it
+   * sends about the match, it is told again until it has consented. No timer is needed.
+   */
+  private remind(link: Link): void {
+    if (!this.current(link) || !this.live()) return;
+    this.endIfLate();
+    if (owesConsent(this.state!.match, link.seat)) this.show(link);
+  }
 
   /** Ends the match if one of its deadlines has passed. */
   private endIfLate(): void {
@@ -925,7 +1005,7 @@ export class Room extends DurableObject<Env> {
     if (message.kind === 'START_CERTIFICATE')
       return this.recordStart(link, message, id, wire);
     if (message.kind === 'BASE_CERTIFICATE')
-      return this.recordOpening(link, message, id);
+      return this.recordOpening(link, message, id, wire);
     return this.fail(link, 'refused');
   }
 
@@ -998,18 +1078,33 @@ export class Room extends DurableObject<Env> {
     const { sha256: digest } = webCryptoP256(crypto.subtle);
     const consents = await consentsHash(digest, certificate);
     // No await from this check to the write: one transaction, one GRANT per epoch.
+    // If another consent arrived meanwhile, its own call goes on with the complete set.
     const { state } = this;
-    if (!state || state.match.removal?.since !== removal.since) return;
+    if (
+      state?.match.removal?.since !== removal.since ||
+      state.match.removal.consents.length !== removal.consents.length
+    )
+      return;
     if (!state.match.grant) {
-      if (state.match.removal.consents.length !== removal.consents.length)
-        return;
       const grant = nextGrant(state.match, state.id, consents);
       if (!grant) return;
       this.update((draft) => (draft.match.grant = grant));
       this.publish();
     }
-    const grant = await this.sign(this.state!.match.grant!);
-    this.sendWire({ kind: 'EPOCH_GRANT', grant, certificate });
+    const pending = await this.pendingGrant();
+    if (pending) this.sendWire(pending);
+  }
+
+  /** The decided GRANT with its consents, until its epoch opens. */
+  private async pendingGrant(): Promise<Message<'EPOCH_GRANT'> | null> {
+    const { grant, removal } = this.state!.match;
+    if (!grant || !removal) return null;
+    const { consents } = removal;
+    return {
+      kind: 'EPOCH_GRANT',
+      grant: await this.sign(grant),
+      certificate: { kind: 'CONSENT_CERTIFICATE', consents },
+    };
   }
 
   /** All members signed the base: the new epoch is open, and a later change is possible. */
@@ -1017,8 +1112,10 @@ export class Room extends DurableObject<Env> {
     link: Link,
     message: Message<'BASE_CERTIFICATE'>,
     opening: string,
+    wire: string,
   ): Promise<void> {
-    const grant = this.state!.match.grant;
+    const pending = await this.pendingGrant();
+    const grant = pending?.grant.body;
     const { sha256: digest } = webCryptoP256(crypto.subtle);
     const id = grant && (await bodyHash(digest, grant));
     if (!this.current(link) || !this.live()) return;
@@ -1036,11 +1133,14 @@ export class Room extends DurableObject<Env> {
       !message.signatures.every(({ seat }, at) => seat === grant.members[at])
     )
       return this.fail(link, 'refused');
-    this.update((draft) => {
-      openEpoch(draft.match, opening);
-      // A lost owner cannot lead the room to its next match.
-      if (draft.owner === grant.removed) draft.owner = grant.authority;
-    });
+    this.update(
+      (draft) => {
+        openEpoch(draft.match, opening);
+        // A lost owner cannot lead the room to its next match.
+        if (draft.owner === grant.removed) draft.owner = grant.authority;
+      },
+      { match: match.id, wires: [wireOf(pending), wire] },
+    );
     this.publish();
   }
 
