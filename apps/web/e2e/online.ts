@@ -123,6 +123,10 @@ export async function openRoom(
   return page.evaluate(() => (globalThis as { copied?: string }).copied!);
 }
 
+/* Playwright's WebKit finds no direct path on one computer, so the match goes over the relay,
+   which steps in only after some seconds. */
+export const CONNECT = { timeout: 30_000 };
+
 export async function enter(page: Page, name: string): Promise<void> {
   await page.getByTestId('door-name-input').fill(name);
   await page.getByTestId('door-knock').click();
@@ -137,7 +141,7 @@ export async function begin(
   await guest.getByTestId('room-ready').click();
   await host.getByTestId('room-start').click();
   for (const page of [host, guest])
-    await expect(page.getByTestId(board)).toBeVisible();
+    await expect(page.getByTestId(board)).toBeVisible(CONNECT);
 }
 
 const OFFERS =

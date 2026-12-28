@@ -181,7 +181,7 @@ test.describe('Renkli Kartlar', () => {
   test('colour, "tek kart" and catching by keyboard and pointer', async ({
     page,
   }) => {
-    await seedRandom(page, 2);
+    await seedRandom(page, 1);
     await sitDown(page, 'color-cards', 1);
     const seen = { colour: false, said: false, caught: false };
     const end = page.getByTestId('screen-result');

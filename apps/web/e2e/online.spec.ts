@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { launchOptions } from '../../../packages/network/browser/table';
 import {
   begin,
+  CONNECT,
   enter,
   moveOnce,
   openRoom,
@@ -50,7 +51,7 @@ test('link, a whole match, rematch and another game', async ({ browser }) => {
   await expectNoViolations(guest.page);
   await enter(guest.page, 'Derya');
   await expect(host.page.getByTestId('room-seats')).toContainText('Derya');
-  await expect(guest.page.getByTestId('room-ready')).toBeEnabled();
+  await expect(guest.page.getByTestId('room-ready')).toBeEnabled(CONNECT);
 
   const tables = [host.page, guest.page];
   await begin(host.page, guest.page, 'checkers-board');
@@ -143,7 +144,7 @@ test('a knock by code is let in or turned away', async ({ browser }) => {
 
   const letIn = await knock('Derya');
   await host.page.getByTestId('knock-let-in').click();
-  await expect(letIn.page.getByTestId('room-ready')).toBeEnabled();
+  await expect(letIn.page.getByTestId('room-ready')).toBeEnabled(CONNECT);
   await expect(host.page.getByTestId('room-seats')).toContainText('Derya');
 
   // Leaving frees the seat.
