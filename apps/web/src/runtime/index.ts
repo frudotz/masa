@@ -101,6 +101,8 @@ export class Runtime {
   private lastMatch: string | null = null;
   private judged: string | null = null;
   private relayUsed = false;
+  /** Also of players who left the room: a running match keeps their seat numbers. */
+  private readonly names = new Map<number, string>();
   constructor(private readonly options: Options = {}) {
     this.store = options.storage ?? new Storage();
   }
@@ -122,6 +124,7 @@ export class Runtime {
     this.lastMatch = null;
     this.judged = null;
     this.relayUsed = false;
+    this.names.clear();
     this.scoreRoom = null;
     this.score = empty();
     this.storageFailed = false;
@@ -321,6 +324,7 @@ export class Runtime {
   private changed(room: SessionSnapshot) {
     const { match } = room;
     const key = room.room;
+    for (const { seat, name } of room.seats) this.names.set(seat, name);
     if (this.lastMatch !== (match?.start ?? null)) {
       this.lastMatch = match?.start ?? null;
       this.judged = null;
@@ -419,10 +423,7 @@ export class Runtime {
     const seat = viewer != null ? order.indexOf(viewer) : (port?.seat ?? null);
     const due = view ? turns(view) : [];
     const names = order.map(
-      (id) =>
-        local?.record.people[id]?.name ??
-        room?.seats.find((s) => s.seat === id)?.name ??
-        '',
+      (id) => local?.record.people[id]?.name ?? this.names.get(id) ?? '',
     );
     const result =
       local?.result ??

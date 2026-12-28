@@ -373,9 +373,11 @@ test.each([
 ])('card table of %i ends when seat %i leaves', async (size, seat) => {
   const players = await table('color-cards', size);
   const lost = players[seat]!;
+  const { names } = lost.now;
   await lost.client.leave();
   for (const p of players.filter((p) => p !== lost)) {
     await p.until((s) => !!s.room?.match?.ended, 'left');
+    expect(p.now.names).toEqual(names);
     expect(p.now.room?.match?.removal).toBeNull();
     expect(p.now.result).toBeNull();
   }
@@ -549,9 +551,10 @@ test('a guest whose page gave up while offline still learns that it was removed'
   expect(lost.now.room?.match?.watching).toBe(true);
 });
 
-test('a guest is not asked about its own removal', async () => {
+test('a guest is not asked about its own removal, and the others know its name', async () => {
   const players = await table('color-cards', 3);
   const [host, lost, other] = players as [Browser, Browser, Browser];
+  const { names } = host.now;
   lost.client.close();
   await mayAgree([host, other]);
   // The way back is closed, but one consent does not arrive.
@@ -568,6 +571,9 @@ test('a guest is not asked about its own removal', async () => {
   );
   expect(lost.now.room?.match?.removal).toBeNull();
   expect(lost.client.continueWithoutSeat()).toBe(false);
+  await lost.client.leave();
+  await host.until((s) => s.room?.seats.length === 2, 'seat left');
+  expect(host.now.names).toEqual(names);
 });
 
 test('restart after the draft with the die, before sending the opening', async () => {
