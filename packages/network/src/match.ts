@@ -29,6 +29,7 @@ import type {
 } from '@masa/protocol';
 import { ITEM_BYTES, pair, readPair } from './packet';
 import type { Item } from './packet';
+import { expandProposal, proposalItem } from './proposal';
 import type { MatchStore, PendingAction, Secret, Times } from './store';
 
 /** ADR-0003. The room service keeps the same limits. These also hold when it cannot be reached. */
@@ -735,7 +736,9 @@ export class Match {
   // --- Messages from other seats -----------------------------------------------------------------
 
   private async receive(from: number, item: Item): Promise<void> {
-    const [wire, second] = readPair(item) ?? [item];
+    const [first, second] = readPair(item) ?? [item];
+    const wire = second && !isWire(first) ? expandProposal(first) : first;
+    if (!wire) return;
     const detail = second && readNote(second)?.['detail'];
     if (!isWire(wire)) {
       const refused = readNote(wire)?.['refused'];
@@ -927,8 +930,7 @@ export class Match {
   ): Item | null {
     const secret = this.secrets.get(hash ?? '');
     if (secret === undefined) return null;
-    const wire = encodeWire({ kind: 'PROPOSAL', entry, action });
-    return pair(wire, this.detail(secret, seat));
+    return proposalItem(entry, action, this.detail(secret, seat));
   }
 
   private detail(secret: Json, seat: number): Item {
