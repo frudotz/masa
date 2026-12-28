@@ -4,6 +4,7 @@ import type { RoomErrorCode, StartError } from '@masa/network';
 import type { Answer, Snapshot } from '../../runtime';
 
 export type NoticeAction =
+  | 'room'
   | 'retry'
   | 'take-back'
   | 'home'
@@ -63,12 +64,28 @@ function usedUp(snapshot: Snapshot): boolean {
   );
 }
 
+// Signing clears match.removal before the other players have all agreed.
+export type Consent = { start: string; seat: number } | null;
+
+export function consentAfter(snapshot: Snapshot, previous: Consent): Consent {
+  const room = snapshot.room;
+  if (room?.matchStatus !== 'paused' || !room.match) return null;
+  const { start, removal } = room.match;
+  if (removal) return removal.chosen ? { start, seat: removal.seat } : null;
+  return previous &&
+    previous.start === start &&
+    (room.waitingForSeat === null || previous.seat === room.waitingForSeat)
+    ? previous
+    : null;
+}
+
 function awayNotice(
   snapshot: Snapshot,
   time: (at: number) => string,
+  consent: Consent,
 ): Notice | null {
   const room = snapshot.room!;
-  const seat = room.waitingForSeat;
+  const seat = room.waitingForSeat ?? consent?.seat ?? null;
   if (seat === null || room.matchStatus === 'finished') return null;
   const me = room.seats.find((item) => item.isLocal);
   const gone = room.seats.find((item) => item.seat === seat);
@@ -77,31 +94,42 @@ function awayNotice(
   const actions: NoticeAction[] = ['retry'];
   let body: MessageKey = 'connPausedDetail';
   const params: Record<string, string> = { player: nameOf(snapshot, seat) };
-  if (removal) {
+  if (me?.seat === seat)
+    return notice('own-loss', 'connOwnLoss', {
+      body: 'connOwnLossDetail',
+      actions: ['retry', 'leave'],
+    });
+  if (snapshot.game === 'color-cards' && gone?.role === 'host')
+    body = 'connDealerAway';
+  else if (consent) body = 'connRemovalWait';
+  else if (removal) {
     if (removal.chosen) body = 'connRemovalWait';
     else if (removal.asked) body = 'connRemovalAsked';
     else if (!removal.possible) {
       body = 'connRemovalLater';
       params['time'] = time(removal.from);
-    }
+    } else body = 'connRemovalChoice';
     if (removal.possible && !removal.chosen) actions.push('continue');
   } else {
-    if (snapshot.game === 'color-cards' && gone?.role === 'host')
-      body = 'connDealerAway';
-    else if (deadline !== null) {
+    if (deadline !== null) {
       body = 'connDeadline';
       params['time'] = time(deadline);
     }
     if (me?.role === 'host') actions.push('end');
   }
   actions.push('leave');
-  return notice('away', 'connPausedLabel', { body, params, actions });
+  return notice(
+    'away',
+    params['player'] ? 'connPausedLabel' : 'connPausedSomeone',
+    { body, params, actions },
+  );
 }
 
 /** The one thing a seated player has to know now, or nothing. */
 export function connectionNotice(
   snapshot: Snapshot,
   time: (at: number) => string,
+  consent: Consent = null,
 ): Notice | null {
   const { room, waiting } = snapshot;
   // On this device only a failed write is worth a word.
@@ -155,6 +183,16 @@ export function connectionNotice(
     return notice('lost-layout', 'connLostLayoutTitle', {
       body: 'connLostLayoutBody',
     });
+  if (match?.watching && snapshot.game === 'color-cards')
+    return notice('out', 'connOutTitle', {
+      body: 'connWatchingBody',
+      actions: ['room', 'leave'],
+    });
+  if (match?.watching)
+    return notice('watching', 'connWatchingTitle', {
+      body: 'connWatchingBody',
+      actions: ['leave'],
+    });
   if (match?.ended) return null;
   if (match?.stalled) {
     const me = room.seats.find((item) => item.isLocal);
@@ -163,17 +201,15 @@ export function connectionNotice(
     return notice('stalled', 'connStalledLabel', {
       body: canRemove ? 'connStalledDetail' : 'connStalledGuestDetail',
       params: {
-        player: seats.map((seat) => nameOf(snapshot, seat)).join(', '),
+        player: seats
+          .map((seat) => nameOf(snapshot, seat))
+          .filter(Boolean)
+          .join(', '),
       },
       actions: canRemove ? ['retry', 'remove', 'leave'] : ['retry', 'leave'],
     });
   }
-  if (match?.watching)
-    return notice('watching', 'connWatchingTitle', {
-      body: 'connWatchingBody',
-      actions: ['leave'],
-    });
-  const away = awayNotice(snapshot, time);
+  const away = awayNotice(snapshot, time, consentAfter(snapshot, consent));
   if (away) return away;
   if (waiting.includes('quota')) {
     if (usedUp(snapshot))
@@ -201,6 +237,23 @@ export function connectionNotice(
     return notice('paused', 'connPausedSomeone', {
       actions: ['retry', 'leave'],
     });
+  // The dealer still has room links to seats that no longer play.
+  if (
+    room.mode === 'reconnecting' &&
+    room.matchStatus === 'playing' &&
+    snapshot.view &&
+    'hand' in snapshot.view
+  ) {
+    const { status } = snapshot.view.table;
+    const offline = room.seats.filter((seat) => !seat.connected);
+    if (
+      offline.length &&
+      offline.every(
+        ({ seat }) => status[snapshot.order.indexOf(seat)] === 'removed',
+      )
+    )
+      return null;
+  }
   if (room.mode === 'reconnecting')
     return room.matchStatus === 'lobby'
       ? notice('connecting', 'connConnectingLabel', { actions: ['retry'] })
@@ -271,7 +324,8 @@ export function brokenOff(
   snapshot: Snapshot,
 ): { readonly reason: MessageKey } | null {
   const match = snapshot.room?.match;
-  if (!match?.ended) return null;
+  if (!match?.ended || (snapshot.game === 'color-cards' && match.watching))
+    return null;
   // The fleet verdict is still being worked out, and it says how the match ended.
   const { view } = snapshot;
   if (view && 'shots' in view && view.end && !snapshot.verdict) return null;
