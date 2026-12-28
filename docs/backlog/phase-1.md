@@ -77,6 +77,8 @@ G1, P-02 ile aynı anda da yürüyebilir. G1 beklenen relay oranını verir; rel
   acceptance:
     - S-01..S-06, S-09..S-11, M-09, A-01, A-02 yerel workerd üzerinde geçer
     - Gerçek eviction sonrası oda, koltuk ve dönem korunur
+    - Üye çıkarmada önce geri dönüş yolu kalıcı olarak kapanır, sonra koltuklara onay izni gider; ters sıra bir koltuğu kilitler (P-02 incelemesi M2)
+    - Katılan her istemci güncel maç kimliğini odadan alır; oda kimliği büyük harfli base32, en çok 24 karakter
     - Dört kota (Worker isteği, DO isteği, DO aktif süresi, yazılan satır) ayrı ölçülür; R-06 tablosu güncellenir
     - Budget DO %70/85/95 eşiklerini ve sayaç bilinmiyorsa kapalı kalmayı uygular
     - CI, izin listesi dışındaki binding ve ücretli ayarı reddeder
@@ -121,6 +123,7 @@ G1, P-02 ile aynı anda da yürüyebilir. G1 beklenen relay oranını verir; rel
   allowed_paths: [apps/web/src/runtime, packages/storage, packages/bot-sdk, games/_demo]
   acceptance:
     - Aynı test oyunu hotseat, bot ve çevrimiçi modda aynı motorla çalışır
+    - Zar sırrı, sonucu içeren taslak kalıcı yazıldıktan sonra açılır (ADR-0002 madde 3); yeniden başlatmalı test bunu gösterir
     - İki bağlamda oda, tam maç, rövanş, oyun değiştirme; yenileme sonrası aynı koltuk
   suggested_agent: Codex veya Antigravity
 - id: P-09

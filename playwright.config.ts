@@ -4,7 +4,11 @@ const baseURL = new URL(process.env.VITE_BASE ?? '/', 'http://localhost:4173')
   .href;
 
 export default defineConfig({
-  testDir: './apps/web/e2e',
+  testDir: '.',
+  testMatch: [
+    'apps/web/e2e/**/*.spec.ts',
+    'packages/test-fixtures/browser/**/*.spec.ts',
+  ],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   reporter: 'list',
