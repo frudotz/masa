@@ -1,7 +1,11 @@
 import { defineConfig } from '@playwright/test';
 
-const baseURL = new URL(process.env.VITE_BASE ?? '/', 'http://localhost:4173')
-  .href;
+// Another checkout may hold the usual port.
+const port = Number(process.env.PLAYWRIGHT_PORT ?? 4173);
+const baseURL = new URL(
+  process.env.VITE_BASE ?? '/',
+  `http://localhost:${port}`,
+).href;
 
 export default defineConfig({
   testDir: '.',
@@ -20,7 +24,7 @@ export default defineConfig({
   ],
   use: { baseURL },
   webServer: {
-    command: 'corepack pnpm --filter @masa/web preview',
+    command: `corepack pnpm --filter @masa/web preview --port ${port}`,
     url: baseURL,
     reuseExistingServer: false,
   },

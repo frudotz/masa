@@ -1,7 +1,7 @@
 /** Every address of the site with the element that shows it is ready. */
 export const SCREENS = [
   { name: 'home', path: './', ready: 'screen-home' },
-  { name: 'room', path: './room/M4SA7K2P', ready: 'room-start' },
+  { name: 'room', path: './play/checkers', ready: 'room-start' },
   {
     name: 'door',
     path: './j#M4SA7K2P.inviteSecretToken;g=color-cards',
