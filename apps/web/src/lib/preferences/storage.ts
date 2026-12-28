@@ -1,9 +1,7 @@
 import { isLocale, type Locale } from '@masa/i18n';
-import { isTheme, type Theme } from '@masa/ui';
 
 export interface UserPreferences {
   readonly locale: Locale;
-  readonly theme: Theme;
   readonly reducedMotion: boolean;
   readonly soundEnabled: boolean;
   readonly allowRelayFallback: boolean;
@@ -38,7 +36,6 @@ export function sanitizePreferences(
       : '';
   return {
     locale: isLocale(obj['locale']) ? obj['locale'] : fallback.locale,
-    theme: isTheme(obj['theme']) ? obj['theme'] : fallback.theme,
     reducedMotion:
       typeof obj['reducedMotion'] === 'boolean'
         ? obj['reducedMotion']

@@ -13,7 +13,6 @@
     maxlength?: number | undefined;
     readonly?: boolean;
     disabled?: boolean;
-    monospace?: boolean;
     testId?: string | undefined;
     oninput?: ((value: string) => void) | undefined;
   }
@@ -30,7 +29,6 @@
     maxlength = undefined,
     readonly = false,
     disabled = false,
-    monospace = false,
     testId = undefined,
     oninput = undefined,
   }: Props = $props();
@@ -62,7 +60,7 @@
     data-testid={testId}
     aria-describedby={describedBy}
     aria-invalid={error ? 'true' : undefined}
-    class={['ui-input', monospace ? 'mono' : '', error ? 'ui-input-error' : '']}
+    class="ui-input"
     oninput={handleInput}
   />
   {#if hint}
@@ -77,49 +75,35 @@
   .ui-field {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
-    min-width: 0;
+    gap: 6px;
   }
-
   .ui-field-label {
-    font-size: 0.9rem;
-    font-weight: 600;
-    color: var(--text-primary);
+    font-weight: 700;
   }
-
-  .ui-input {
-    width: 100%;
-    min-width: 0;
-    min-height: 44px;
-    padding: 0.55rem 0.75rem;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border-strong);
-    background-color: var(--bg-input);
-    color: var(--text-primary);
-    line-height: 1.3;
-    transition: border-color var(--motion-duration) var(--motion-ease);
-  }
-
-  .ui-input::placeholder {
-    color: var(--text-muted);
-  }
-
-  .ui-input-error {
-    border-color: var(--status-danger);
-  }
-
   .ui-field-hint {
-    font-size: 0.85rem;
-    color: var(--text-secondary);
+    font-size: 16px;
   }
-
+  .ui-input {
+    height: 48px;
+    width: 100%;
+    padding: 0 14px;
+    border: 2px solid var(--ink);
+    border-radius: 8px;
+    background: var(--paper);
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 19px;
+  }
+  .ui-input::placeholder {
+    color: #5b6966;
+    font-weight: 500;
+    opacity: 1;
+  }
   .ui-field-error {
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: var(--status-danger-text);
-    background-color: var(--status-danger-bg);
-    border: 1px solid var(--status-danger-border);
-    border-radius: var(--radius-sm);
-    padding: 0.35rem 0.6rem;
+    font-weight: 700;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-decoration-color: var(--red);
+    text-underline-offset: 4px;
   }
 </style>

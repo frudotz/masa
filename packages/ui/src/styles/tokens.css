@@ -1,195 +1,63 @@
-:root,
-:root[data-theme='dark'] {
-  color-scheme: dark;
-
-  /* Warm walnut & felt game-table palette (WCAG AA verified contrast) */
-  --bg-canvas: #151311;
-  --bg-canvas-accent: #1d1915;
-  --bg-surface: #1f1b18;
-  --bg-elevated: #2a2520;
-  --bg-subtle: #24201c;
-  --bg-input: #141210;
-  --bg-backdrop: rgba(10, 8, 6, 0.74);
-
-  --border-subtle: #3b342d;
-  --border-strong: #6e6356;
-
-  --text-primary: #f5efe6;
-  --text-secondary: #c2b7a9;
-  --text-muted: #aba092;
-
-  --accent-primary: #e59a38;
-  --accent-primary-hover: #efa84b;
-  --accent-primary-ink: #151311;
-
-  --accent-secondary: #5ec2a6;
-  --accent-secondary-hover: #70cfb4;
-  --accent-secondary-ink: #101715;
-
-  --danger: #e26d6b;
-  --danger-hover: #eb7e7c;
-  --danger-ink: #160c0c;
-
-  --status-ok: #78d6a3;
-  --status-ok-bg: #162b20;
-  --status-ok-border: #326349;
-  --status-ok-text: #b4f0cd;
-
-  --status-warn: #f0b354;
-  --status-warn-bg: #2e2212;
-  --status-warn-border: #705020;
-  --status-warn-text: #fad79a;
-
-  --status-danger: #f28482;
-  --status-danger-bg: #321819;
-  --status-danger-border: #7a3639;
-  --status-danger-text: #fcc2c1;
-
-  --status-info: #82bcf2;
-  --status-info-bg: #152333;
-  --status-info-border: #30557d;
-  --status-info-text: #c2e0fc;
-
-  --status-demo: #c9a7f5;
-  --status-demo-bg: #241b31;
-  --status-demo-border: #5a427a;
-  --status-demo-text: #e2d0fc;
-
-  /* Distinct seat emblem tones */
-  --seat-amber: #e59a38;
-  --seat-teal: #5ec2a6;
-  --seat-coral: #e87a6b;
-  --seat-sky: #6fb2eb;
-  --seat-sage: #9bc96d;
-  --seat-plum: #c38ee0;
-  --seat-ink: #151311;
-
-  --focus-ring: #f7c56b;
-  --focus-offset: 0.25rem;
-
-  --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.28);
-  --shadow-dialog: 0 18px 44px rgba(0, 0, 0, 0.56);
-
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-pill: 999px;
-
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
-  --space-4: 1rem;
-  --space-5: 1.25rem;
-  --space-6: 1.5rem;
-  --space-8: 2rem;
-
-  --motion-duration: 150ms;
-  --motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-
-  --font-sans:
-    system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
-    'Helvetica Neue', Arial, sans-serif;
-  --font-mono:
-    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
-    monospace;
-
-  --z-toast: 60;
-  --z-dialog: 80;
+/* One formica kitchen table seen from above. Pages differ in how close we lean. */
+@font-face {
+  font-family: Asap;
+  src: url(../fonts/asap-tr.woff2) format('woff2');
+  font-weight: 400 800;
+  font-stretch: 80% 100%;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Patrick Hand';
+  src: url(../fonts/patrick-hand-tr.woff2) format('woff2');
+  font-display: swap;
 }
 
-:root[data-theme='light'] {
-  color-scheme: light;
+:root {
+  --formica: #a9cdc4; /* the table: ground of the general pages */
+  --floor: #e3e7e2; /* floor around the table, behind the room */
+  --ink: #16211f; /* all text and outlines */
+  --paper: #fff; /* where people write or read a code */
+  --red: #b5281c; /* the one thing to press now */
+  --red-dark: #8c1a10;
+  --rule: #b9c6c2; /* thin lines between rows on paper */
 
-  /* Warm parchment & birch table palette (WCAG AA verified contrast) */
-  --bg-canvas: #f6f1e8;
-  --bg-canvas-accent: #efe8dc;
-  --bg-surface: #fffdf9;
-  --bg-elevated: #ede6da;
-  --bg-subtle: #f3ede2;
-  --bg-input: #fffdf9;
-  --bg-backdrop: rgba(28, 22, 16, 0.56);
+  /* What the surface below the text asks for. Game tables change these. */
+  --ground: var(--formica);
+  --text: var(--ink);
+  --focus: var(--ink);
+  --focus-halo: #fff;
 
-  --border-subtle: #d6cbbd;
-  --border-strong: #796e60;
-
-  --text-primary: #1c1814;
-  --text-secondary: #4e443a;
-  --text-muted: #5c5146;
-
-  --accent-primary: #9c5008;
-  --accent-primary-hover: #824206;
-  --accent-primary-ink: #fffdf9;
-
-  --accent-secondary: #146350;
-  --accent-secondary-hover: #0f4f40;
-  --accent-secondary-ink: #fffdf9;
-
-  --danger: #a61e24;
-  --danger-hover: #8a171c;
-  --danger-ink: #fffdf9;
-
-  --status-ok: #15663b;
-  --status-ok-bg: #e7f6ed;
-  --status-ok-border: #87c4a1;
-  --status-ok-text: #114f2e;
-
-  --status-warn: #874906;
-  --status-warn-bg: #fdf1df;
-  --status-warn-border: #d49f55;
-  --status-warn-text: #6b3903;
-
-  --status-danger: #a11c23;
-  --status-danger-bg: #fce9ea;
-  --status-danger-border: #d98d91;
-  --status-danger-text: #7d1319;
-
-  --status-info: #174c85;
-  --status-info-bg: #e8f2fc;
-  --status-info-border: #85b2de;
-  --status-info-text: #123d6b;
-
-  --status-demo: #543185;
-  --status-demo-bg: #f1eafc;
-  --status-demo-border: #b398db;
-  --status-demo-text: #3f2269;
-
-  --seat-amber: #a85a08;
-  --seat-teal: #146954;
-  --seat-coral: #ad392d;
-  --seat-sky: #1a5896;
-  --seat-sage: #3f6e1c;
-  --seat-plum: #6d388f;
-  --seat-ink: #fffdf9;
-
-  --focus-ring: #9c5008;
-  --shadow-card: 0 2px 10px rgba(45, 34, 20, 0.08);
-  --shadow-dialog: 0 18px 44px rgba(32, 24, 14, 0.24);
+  --hand: 'Patrick Hand', 'Segoe Print', cursive;
+  --motion-duration: 0.2s;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --motion-duration: 0ms;
-  }
-
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
+:root[data-surface='room'] {
+  --ground: var(--floor);
+}
+:root[data-surface='checkers'] {
+  --ground: #d3d6d1; /* coffeehouse marble */
+}
+:root[data-surface='chess'] {
+  --ground: #51665c; /* club table */
+  --text: #eef0e6;
+  --focus: #eef0e6;
+  --focus-halo: #111;
+}
+:root[data-surface='color-cards'] {
+  --ground: #581d2a; /* stitched cloth */
+  --text: #fff4ea;
+  --focus: #fff4ea;
+  --focus-halo: #111;
+}
+:root[data-surface='fleet'] {
+  --ground: #fdfdfb; /* squared paper */
 }
 
 :root[data-reduced-motion='true'] {
   --motion-duration: 0ms;
 }
-
-:root[data-reduced-motion='true'] *,
-:root[data-reduced-motion='true'] *::before,
-:root[data-reduced-motion='true'] *::after {
-  animation-duration: 0.01ms !important;
-  animation-iteration-count: 1 !important;
-  transition-duration: 0.01ms !important;
-  scroll-behavior: auto !important;
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-reduced-motion='false']) {
+    --motion-duration: 0ms;
+  }
 }

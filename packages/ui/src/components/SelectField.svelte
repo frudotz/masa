@@ -62,30 +62,23 @@
   .ui-field {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
-    min-width: 0;
+    gap: 6px;
   }
-
   .ui-field-label {
-    font-size: 0.9rem;
-    font-weight: 600;
-    color: var(--text-primary);
+    font-weight: 700;
   }
-
-  .ui-select {
-    width: 100%;
-    min-width: 0;
-    min-height: 44px;
-    padding: 0.55rem 0.75rem;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border-strong);
-    background-color: var(--bg-input);
-    color: var(--text-primary);
-    cursor: pointer;
-  }
-
   .ui-field-hint {
-    font-size: 0.85rem;
-    color: var(--text-secondary);
+    font-size: 16px;
+  }
+  .ui-select {
+    height: 48px;
+    width: 100%;
+    padding: 0 14px;
+    border: 2px solid var(--ink);
+    border-radius: 8px;
+    background: var(--paper);
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 19px;
   }
 </style>

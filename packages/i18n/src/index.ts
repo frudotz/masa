@@ -1,5 +1,8 @@
 import { en } from './en';
+import { withSuffix, type Suffix } from './suffix';
 import { tr } from './tr';
+
+export { withSuffix, type Suffix } from './suffix';
 
 export type Locale = 'tr' | 'en';
 export type MessageKey = keyof typeof tr;
@@ -33,10 +36,13 @@ export function translate(
 ): string {
   const template = messages[locale][key];
   if (!params) return template;
-  return template.replace(/\{([a-zA-Z0-9_]+)\}/g, (match, name: string) => {
-    if (Object.hasOwn(params, name)) {
-      return String(params[name]);
-    }
-    return match;
-  });
+  // `{player|de}` asks for a Turkish case ending.
+  return template.replace(
+    /\{([a-zA-Z0-9_]+)(?:\|(de|in|i|e))?\}/g,
+    (match, name: string, suffix: Suffix | undefined) => {
+      if (!Object.hasOwn(params, name)) return match;
+      const value = String(params[name]);
+      return suffix ? withSuffix(value, suffix) : value;
+    },
+  );
 }

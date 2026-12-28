@@ -162,71 +162,57 @@
   .ui-dialog-backdrop {
     position: fixed;
     inset: 0;
-    z-index: var(--z-dialog);
-    background-color: var(--bg-backdrop);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: var(--space-4);
+    z-index: 50;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    overflow: auto;
+    background: rgb(16 24 22 / 0.55);
   }
-
   .ui-dialog-panel {
-    width: min(30rem, 100%);
-    max-height: calc(100dvh - 2rem);
-    overflow-y: auto;
-    background-color: var(--bg-surface);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-lg);
-    padding: var(--space-5);
-    box-shadow: var(--shadow-dialog);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
+    --text: var(--ink);
+    --focus: var(--ink);
+    --focus-halo: #fff;
+    width: min(420px, 100%);
+    padding: 20px 22px;
+    border: 2px solid var(--ink);
+    border-radius: 12px;
+    background: var(--paper);
+    color: var(--ink);
   }
-
+  .ui-dialog-panel:focus-visible {
+    border-radius: 12px;
+  }
   .ui-dialog-header {
     display: flex;
-    align-items: flex-start;
+    align-items: start;
     justify-content: space-between;
-    gap: var(--space-3);
+    gap: 12px;
+    margin-bottom: 8px;
   }
-
   .ui-dialog-title {
-    font-size: 1.15rem;
-    line-height: 1.3;
-    color: var(--text-primary);
+    padding-top: 8px;
+    font-size: 27px;
   }
-
   .ui-dialog-close {
-    flex-shrink: 0;
-    min-width: 44px;
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border-subtle);
-    background-color: var(--bg-elevated);
-    color: var(--text-primary);
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-right: -10px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
     cursor: pointer;
   }
-
-  .ui-dialog-desc {
-    color: var(--text-secondary);
-    font-size: 0.9375rem;
+  .ui-dialog-close:hover {
+    background: #dfeae6;
   }
-
-  .ui-dialog-body {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-  }
-
   .ui-dialog-actions {
     display: flex;
     flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--space-2);
-    padding-top: var(--space-2);
+    gap: 10px;
+    margin-top: 20px;
   }
 </style>

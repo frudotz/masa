@@ -1,5 +1,4 @@
 import type { Locale } from '@masa/i18n';
-import type { Theme } from '@masa/ui';
 import { get, writable } from 'svelte/store';
 import {
   createPreferencesStorage,
@@ -19,16 +18,10 @@ function detectSystemDefaults(): UserPreferences {
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const prefersLight =
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-color-scheme: light)').matches;
-
   return {
     locale: 'tr',
-    theme: prefersLight ? 'light' : 'dark',
     reducedMotion,
-    soundEnabled: true,
+    soundEnabled: false,
     allowRelayFallback: true,
     nickname: 'Oyuncu',
   };
@@ -37,7 +30,6 @@ function detectSystemDefaults(): UserPreferences {
 function applyToDocument(prefs: UserPreferences): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
-  root.dataset['theme'] = prefs.theme;
   root.dataset['reducedMotion'] = prefs.reducedMotion ? 'true' : 'false';
   root.lang = prefs.locale;
 }
@@ -73,7 +65,6 @@ async function hydrate(): Promise<void> {
       ? sanitizePreferences(stored, defaults)
       : {
           locale: current.locale,
-          theme: current.theme,
           reducedMotion: current.reducedMotion,
           soundEnabled: current.soundEnabled,
           allowRelayFallback: current.allowRelayFallback,
@@ -107,7 +98,6 @@ function updateAndPersist(patch: Partial<UserPreferences>): void {
   internalStore.update((current) => {
     const merged: UserPreferences = {
       locale: patch.locale ?? current.locale,
-      theme: patch.theme ?? current.theme,
       reducedMotion: patch.reducedMotion ?? current.reducedMotion,
       soundEnabled: patch.soundEnabled ?? current.soundEnabled,
       allowRelayFallback:
@@ -143,7 +133,6 @@ export const preferences = {
   subscribe: internalStore.subscribe,
   getSnapshot: (): PreferencesState => get(internalStore),
   setLocale: (locale: Locale): void => updateAndPersist({ locale }),
-  setTheme: (theme: Theme): void => updateAndPersist({ theme }),
   setReducedMotion: (reducedMotion: boolean): void =>
     updateAndPersist({ reducedMotion }),
   setSoundEnabled: (soundEnabled: boolean): void =>

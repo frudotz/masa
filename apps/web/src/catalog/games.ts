@@ -1,108 +1,88 @@
 import type { MessageKey } from '@masa/i18n';
-import type { Component } from 'svelte';
+import type { GameUi } from '../games/types';
 
 export type HiddenInfoModel = 'open' | 'per-player-commit' | 'trusted-dealer';
 
 export interface SupportedModes {
   readonly online: boolean;
   readonly bots: boolean;
+  /** Everybody on this device: only games without secrets. */
   readonly hotseat: boolean;
-}
-
-export interface GameSlotProps {
-  readonly gameId: string;
-  readonly gameTitle: string;
-  readonly seats: readonly {
-    readonly id: string;
-    readonly name: string;
-    readonly isLocal: boolean;
-    readonly role: 'host' | 'guest' | 'bot';
-  }[];
-  readonly disabled?: boolean;
-  readonly onFinish: (
-    winnerSeatId: string | null,
-    scores: Readonly<Record<string, number>>,
-  ) => void;
 }
 
 export interface GameManifest {
   readonly gameId: string;
   readonly nameKey: MessageKey;
-  readonly descriptionKey: MessageKey;
   readonly rulesVersion: string;
   readonly minPlayers: number;
   readonly maxPlayers: number;
   readonly supportedModes: SupportedModes;
   readonly hiddenInformation: HiddenInfoModel;
-  readonly emblemKind: 'ring' | 'grid' | 'crown' | 'radar' | 'prism';
-  readonly loadSlot: () => Promise<{ default: Component<GameSlotProps> }>;
+  /** Whether the rules know `offer-draw`. Every game knows `resign`. */
+  readonly drawOffers: boolean;
+  /** Board, rules and texts of one game, in a chunk of their own. Null: its table is not built yet. */
+  readonly loadUi: (() => Promise<GameUi>) | null;
 }
 
-const loadDemoSlot = (): Promise<{ default: Component<GameSlotProps> }> =>
-  import('../slots/DemoTableSlot.svelte');
+const open = {
+  rulesVersion: '1',
+  supportedModes: { online: true, bots: true, hotseat: true },
+  hiddenInformation: 'open',
+} as const;
+const hidden = {
+  rulesVersion: '1',
+  supportedModes: { online: true, bots: true, hotseat: false },
+  drawOffers: false,
+} as const;
 
+/** In the order in which they lie on the table at home. */
 export const GAME_CATALOG: readonly GameManifest[] = [
   {
+    ...open,
     gameId: 'race-board',
     nameKey: 'gameRaceBoardName',
-    descriptionKey: 'gameRaceBoardDesc',
-    rulesVersion: '0.1.0',
     minPlayers: 2,
     maxPlayers: 4,
-    supportedModes: { online: true, bots: true, hotseat: true },
-    hiddenInformation: 'open',
-    emblemKind: 'ring',
-    loadSlot: loadDemoSlot,
+    drawOffers: false,
+    loadUi: async () => (await import('../games/race-board/ui')).ui,
   },
   {
-    gameId: 'checkers',
-    nameKey: 'gameCheckersName',
-    descriptionKey: 'gameCheckersDesc',
-    rulesVersion: '0.1.0',
-    minPlayers: 2,
-    maxPlayers: 2,
-    supportedModes: { online: true, bots: true, hotseat: true },
-    hiddenInformation: 'open',
-    emblemKind: 'grid',
-    loadSlot: loadDemoSlot,
-  },
-  {
-    gameId: 'chess',
-    nameKey: 'gameChessName',
-    descriptionKey: 'gameChessDesc',
-    rulesVersion: '0.1.0',
-    minPlayers: 2,
-    maxPlayers: 2,
-    supportedModes: { online: true, bots: true, hotseat: true },
-    hiddenInformation: 'open',
-    emblemKind: 'crown',
-    loadSlot: loadDemoSlot,
-  },
-  {
+    ...hidden,
     gameId: 'fleet',
     nameKey: 'gameFleetName',
-    descriptionKey: 'gameFleetDesc',
-    rulesVersion: '0.1.0',
     minPlayers: 2,
     maxPlayers: 2,
-    supportedModes: { online: true, bots: true, hotseat: false },
     hiddenInformation: 'per-player-commit',
-    emblemKind: 'radar',
-    loadSlot: loadDemoSlot,
+    loadUi: null,
   },
   {
+    ...open,
+    gameId: 'chess',
+    nameKey: 'gameChessName',
+    minPlayers: 2,
+    maxPlayers: 2,
+    drawOffers: true,
+    loadUi: async () => (await import('../games/chess/ui')).ui,
+  },
+  {
+    ...hidden,
     gameId: 'color-cards',
     nameKey: 'gameColorCardsName',
-    descriptionKey: 'gameColorCardsDesc',
-    rulesVersion: '0.1.0',
     minPlayers: 2,
     maxPlayers: 6,
-    supportedModes: { online: true, bots: true, hotseat: false },
     hiddenInformation: 'trusted-dealer',
-    emblemKind: 'prism',
-    loadSlot: loadDemoSlot,
+    loadUi: null,
   },
-] as const;
+  {
+    ...open,
+    gameId: 'checkers',
+    nameKey: 'gameCheckersName',
+    minPlayers: 2,
+    maxPlayers: 2,
+    drawOffers: true,
+    loadUi: async () => (await import('../games/checkers/ui')).ui,
+  },
+];
 
 export function getGameById(gameId: string): GameManifest | undefined {
   return GAME_CATALOG.find((game) => game.gameId === gameId);

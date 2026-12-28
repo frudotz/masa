@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { MessageKey } from '@masa/i18n';
-  import { Button, Card, StatusIndicator } from '@masa/ui/components';
-  import QuotaGuidance from '../components/QuotaGuidance.svelte';
+  import { Button } from '@masa/ui/components';
+  import Link from '../components/Link.svelte';
+  import { openRoom, startBotMatch } from '../lib/connection/play';
   import { connection } from '../lib/connection/store';
   import { tLocale } from '../lib/i18n';
   import { preferences } from '../lib/preferences/preferences';
@@ -14,165 +15,129 @@
   let { kind }: Props = $props();
   const t = (key: MessageKey): string => tLocale($preferences.locale, key);
 
-  const ERROR_COPY: Record<
-    ErrorScreenKind,
-    { titleKey: MessageKey; bodyKey: MessageKey }
+  type Way = 'home' | 'own-table' | 'here' | 'manual' | 'reload';
+  const errors: Readonly<
+    Record<
+      ErrorScreenKind,
+      { title: MessageKey; body: MessageKey; ways: readonly Way[] }
+    >
   > = {
     'room-not-found': {
-      titleKey: 'errorRoomNotFoundTitle',
-      bodyKey: 'errorRoomNotFoundBody',
+      title: 'errorRoomNotFoundTitle',
+      body: 'errorRoomNotFoundBody',
+      ways: ['home', 'own-table'],
     },
     'room-full': {
-      titleKey: 'errorRoomFullTitle',
-      bodyKey: 'errorRoomFullBody',
+      title: 'errorRoomFullTitle',
+      body: 'errorRoomFullBody',
+      ways: ['own-table', 'home'],
     },
     'version-mismatch': {
-      titleKey: 'errorVersionMismatchTitle',
-      bodyKey: 'errorVersionMismatchBody',
+      title: 'errorVersionMismatchTitle',
+      body: 'errorVersionMismatchBody',
+      ways: ['reload', 'home'],
     },
     'connection-failed': {
-      titleKey: 'errorConnectionFailedTitle',
-      bodyKey: 'errorConnectionFailedBody',
+      title: 'errorConnectionFailedTitle',
+      body: 'errorConnectionFailedBody',
+      ways: ['reload', 'manual', 'here'],
     },
     'host-lost': {
-      titleKey: 'errorHostLostTitle',
-      bodyKey: 'errorHostLostBody',
+      title: 'errorHostLostTitle',
+      body: 'errorHostLostBody',
+      ways: ['own-table', 'home'],
     },
     'quota-exhausted': {
-      titleKey: 'errorQuotaExhaustedTitle',
-      bodyKey: 'errorQuotaExhaustedBody',
+      title: 'errorQuotaExhaustedTitle',
+      body: 'errorQuotaExhaustedBody',
+      ways: ['here', 'home'],
     },
     offline: {
-      titleKey: 'errorOfflineTitle',
-      bodyKey: 'errorOfflineBody',
+      title: 'errorOfflineTitle',
+      body: 'errorOfflineBody',
+      ways: ['here', 'reload'],
     },
     'not-found': {
-      titleKey: 'errorNotFoundTitle',
-      bodyKey: 'errorNotFoundBody',
+      title: 'errorNotFoundTitle',
+      body: 'errorNotFoundBody',
+      ways: ['home'],
     },
   };
+  const { title, body, ways } = $derived(errors[kind]);
+  const gameId = $derived($connection.gameId);
 
-  const ALL_ERROR_KINDS: readonly ErrorScreenKind[] = [
-    'room-not-found',
-    'room-full',
-    'version-mismatch',
-    'connection-failed',
-    'host-lost',
-    'quota-exhausted',
-    'offline',
-    'not-found',
-  ];
-
-  const copy = $derived(ERROR_COPY[kind]);
-
-  async function handleManualFallback(): Promise<void> {
-    const code = await connection.adapter.createRoom({
-      gameId: 'checkers',
-      playerName: $preferences.nickname,
-    });
-    connection.adapter.simulateMode?.('manual');
-    router.navigate(`/room/${code}`);
-  }
-
-  function handleLocalFallback(): void {
-    connection.adapter.startLocalMatch({
-      gameId: 'checkers',
-      playerName: $preferences.nickname,
-    });
-    router.navigate('/table/checkers');
-  }
+  const actions: Readonly<Record<Way, { label: MessageKey; go: () => void }>> =
+    {
+      home: { label: 'actionHome', go: () => router.navigate('/') },
+      'own-table': { label: 'navOwnTable', go: () => void openRoom(gameId) },
+      here: { label: 'errorPlayHere', go: () => void startBotMatch(gameId) },
+      reload: { label: 'actionRetry', go: () => window.location.reload() },
+      manual: {
+        label: 'connUseManual',
+        go: async () => {
+          await openRoom(gameId);
+          connection.adapter.createManualOffer();
+        },
+      },
+    };
 </script>
 
-<div class="error-page" data-testid="screen-error" data-error-kind={kind}>
-  <Card testId="error-main-card">
-    <div class="error-stack">
-      <StatusIndicator
-        status={kind === 'quota-exhausted' ? 'quota-exhausted' : 'error'}
-        label={t(copy.titleKey)}
-        demoTag={$connection.isDemo ? t('demoBadge') : undefined}
-      />
+<svelte:head><title>{t(title)} · masa</title></svelte:head>
 
-      <h1>{t(copy.titleKey)}</h1>
-      <p class="muted">{t(copy.bodyKey)}</p>
-
-      {#if kind === 'quota-exhausted'}
-        <QuotaGuidance testId="error-quota-guidance" />
-      {/if}
-
-      <div class="error-actions">
+<!-- An empty table: somebody has cleared it. -->
+<div class="error" data-testid="screen-error" data-error-kind={kind}>
+  <Link to="/" class="logo" label="masa, {t('actionHome')}">masa</Link>
+  <div class="text">
+    <h1>{t(title)}</h1>
+    <p>{t(body)}</p>
+    <div class="ways">
+      {#each ways as way, i (way)}
         <Button
-          variant="primary"
-          testId="error-local-btn"
-          onclick={handleLocalFallback}
+          variant={i === 0 ? 'main' : 'plain'}
+          testId="error-{way}"
+          onclick={actions[way].go}
         >
-          {t('errorActionLocal')}
+          {t(actions[way].label)}
         </Button>
-        {#if kind === 'connection-failed' || kind === 'quota-exhausted'}
-          <Button
-            variant="secondary"
-            testId="error-manual-btn"
-            onclick={handleManualFallback}
-          >
-            {t('errorActionManual')}
-          </Button>
-        {/if}
-        <Button
-          variant="ghost"
-          testId="error-catalogue-btn"
-          onclick={() => router.navigate('/')}
-        >
-          {t('actionBackToCatalogue')}
-        </Button>
-      </div>
+      {/each}
     </div>
-  </Card>
-
-  <Card compact elevated>
-    <div class="error-stack">
-      <h2 class="sample-title">{t('errorSamplesTitle')}</h2>
-      <div class="sample-links">
-        {#each ALL_ERROR_KINDS as item (item)}
-          <Button
-            size="sm"
-            variant={item === kind ? 'primary' : 'ghost'}
-            onclick={() => router.navigate(`/error/${item}`)}
-          >
-            {t(ERROR_COPY[item].titleKey)}
-          </Button>
-        {/each}
-      </div>
-    </div>
-  </Card>
+  </div>
 </div>
 
 <style>
-  .error-page {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-    max-width: 46rem;
-    width: 100%;
-    margin-inline: auto;
+  .error {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    justify-items: start;
+    min-height: 100dvh;
+    padding: 18px 40px 40px;
   }
-
-  .error-stack {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
+  .text {
+    align-self: center;
+    max-width: 620px;
+    padding-bottom: 12vh;
   }
-
-  .error-stack h1 {
-    font-size: clamp(1.35rem, 2.8vw, 1.8rem);
+  h1 {
+    font-size: 58px;
   }
-
-  .error-actions,
-  .sample-links {
+  p {
+    margin: 14px 0 24px;
+    font-size: 21px;
+  }
+  .ways {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2);
+    gap: 10px;
   }
-
-  .sample-title {
-    font-size: 0.95rem;
+  @media (max-width: 760px) {
+    .error {
+      padding: 14px 18px 24px;
+    }
+    h1 {
+      font-size: 42px;
+    }
+    p {
+      font-size: 18px;
+    }
   }
 </style>

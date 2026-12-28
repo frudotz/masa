@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Amiral Battı · masa</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="css/masa.css">
+<style>
+  /* The screen is the notebook: squared paper to every edge, everything on it is pen. */
+  body { background: #fdfdfb; --yazi: #1c3f94; --odak: #1c3f94; overflow: hidden; }
+  #defter { position: fixed; inset: 0; width: 100vw; height: 100dvh; }
+  #defter text { font-family: 'Patrick Hand', cursive; }
+  .yazi text { font-size: 28px; }
+  .baslik { font-size: 36px; fill: #1c3f94; }
+  .kalem { font-size: 32px; fill: #b5201a; }
+  .satir { font-size: 27px; fill: #1c3f94; }
+  .kare { cursor: pointer; outline: none; }
+  .kare .hedef { opacity: 0; }
+  .kare:hover .hedef, .kare:focus-visible .hedef { opacity: 1; }
+  .bekle .kare { cursor: default; } .bekle .kare .hedef { opacity: 0; }
+  .ciz { stroke-dasharray: 130; animation: ciz .34s ease-out; }
+  @keyframes ciz { from { stroke-dashoffset: 130; } to { stroke-dashoffset: 0; } }
+  .menuac { color: #1c3f94; }
+</style>
+</head>
+<body>
+<main><h1 class="gizli">Amiral Battı</h1><svg id="defter"></svg></main>
+<script src="js/ortak.js"></script><script src="js/defter.js"></script>
+<script>
+M.menu('Amiral Battı');
+const D = M.defter, U = 40, $ = M.$;
+const ship = (len, x, y, dir) => ({ len, x, y, dir });
+const mine = [ship(5, 1, 2, 'down'), ship(4, 4, 1, 'across'), ship(3, 5, 8, 'across'), ship(3, 8, 4, 'down'), ship(2, 3, 5, 'across')];
+const theirs = [ship(5, 3, 1, 'across'), ship(4, 8, 4, 'down'), ship(3, 1, 4, 'across'), ship(3, 5, 6, 'down'), ship(2, 0, 8, 'down')];
+const at = (s) => Array.from({ length: s.len }, (_, i) => s.y * 10 + s.x + i * (s.dir === 'across' ? 1 : 10));
+const code = (q) => 'ABCDEFGHIJ'[q % 10] + (Math.floor(q / 10) + 1);
+const cell = (t) => 'ABCDEFGHIJ'.indexOf(t[0]) + 10 * (t.slice(1) - 1);
+const list = (t, fleet) => t.split(' ').map((c) => ({ q: cell(c), hit: fleet.some((s) => at(s).includes(cell(c))) }));
+/* 13 shots each: the local player began, so it is their turn again. */
+const myShots = list('E5 C8 H8 F8 G8 F7 F9 B2 J3 D7 G5 D4 C5', theirs);
+const theirShots = list('C5 G5 E3 H9 G4 J8 F2 G2 H2 E2 D9 B9 H6', mine);
+const sunk = (fleet, shots) => fleet.filter((s) => at(s).every((q) => shots.some((x) => x.q === q)));
+let turn = 0, fresh = null, note = 'Çağrı H6 dedi, karavana.', busy = false;
+
+function sea(shots, seed, fleet, own) {
+  const r = M.rng(seed); let s = '';
+  const last = shots.at(-1);
+  /* Marker pen over the last shot. */
+  const [lx, ly] = [last.q % 10, Math.floor(last.q / 10)];
+  s += `<path d="M${lx * U + 3} ${ly * U + 9}l34-3l1 11l-35 3l0 11l35-2" fill="none" stroke="#ffe14d" stroke-width="12" stroke-linecap="square" opacity=".85"/>`;
+  s += D.frame(r);
+  if (own) for (const q of fleet) s += D.ship(M.rng(seed + q.x * 7 + q.y), q);
+  for (const q of sunk(fleet, shots)) { if (!own) s += D.ship(M.rng(seed + q.x), q, D.pen.kirmizi, false); s += D.sunk(M.rng(seed + q.len), q); }
+  shots.forEach((x, i) => { const g = D.shots(M.rng(seed * 31 + i), [x]); s += fresh === x ? g.replaceAll('class=""', 'class="ciz"') : g; });
+  return s;
+}
+function fleetRow(x, y, k, stacked) {
+  let s = '', dx = 0, dy = 0; const down = sunk(theirs, myShots);
+  theirs.forEach((q, i) => {
+    const gone = down.includes(q); const r = M.rng(60 + i); const flat = { len: q.len, x: 0, y: 0, dir: 'across' };
+    s += `<g transform="translate(${x + dx} ${y + dy}) scale(${k})">${D.ship(r, flat, D.pen.mavi, false)}${gone ? D.stroke(D.line(r, -6, 30, q.len * U + 6, 9, 3) + D.line(r, -4, 12, q.len * U + 4, 28, 3), D.pen.kirmizi, 5) : ''}</g>`;
+    if (stacked) dy += U * k + 9; else dx += q.len * U * k + 17;
+  });
+  return `<g role="img" aria-label="Kalan gemiler: ${theirs.filter((q) => !down.includes(q)).map((q) => q.len).join(', ')}">${s}</g>`;
+}
+function draw() {
+  const W = innerWidth, H = innerHeight, phone = W < 760;
+  const c = phone ? W / 11.4 : Math.min(W / 24.3, H / 14.4); const w = (W / c) * U, h = (H / c) * U;
+  const paper = (id, ox, oy, k = 1) => `<pattern id="${id}" width="${U * k}" height="${U * k}" patternUnits="userSpaceOnUse" x="${ox}" y="${oy}"><path d="M0 0H${U * k}M0 0V${U * k}" stroke="#b4cbe4" stroke-width="1.700"/></pattern>`;
+  let s; const say = turn ? 'Sıra onda' : 'Sıra sende';
+  if (phone) {
+    const x = 44, y = 112, top = y + 400 + 62, k = 0.66, x2 = 34, y2 = top + 84;
+    s = `<defs>${paper('ust', x, y)}${paper('alt', x2, y2, k)}<linearGradient id="kat" x2="0" y2="1"><stop stop-color="#33506b" stop-opacity="0"/><stop offset=".5" stop-color="#33506b" stop-opacity=".3"/><stop offset=".5" stop-color="#33506b" stop-opacity=".12"/><stop offset="1" stop-color="#33506b" stop-opacity="0"/></linearGradient></defs>
+      <rect width="${w}" height="${top}" fill="url(#ust)"/><rect y="${top}" width="${w}" height="${h - top}" fill="url(#alt)"/><rect y="${top - 13}" width="${w}" height="26" fill="url(#kat)"/>
+      <text class="baslik" x="76" y="50">Çağrı'nın denizi</text>
+      <text class="kalem" x="${x + 400}" y="50" text-anchor="end">${say}</text><text class="satir" x="${x}" y="${y + 437}">${note}</text>
+      <g transform="translate(${x} ${y})" id="hedefdeniz">${sea(myShots, 5, theirs, false)}</g>
+      <text class="baslik" x="${x2}" y="${top + 42}">Benim denizim</text>
+      <g transform="translate(${x2} ${y2}) scale(${k})">${sea(theirShots, 9, mine, true)}</g>
+      <text class="satir" x="${x2 + 400 * k + 22}" y="${y2 + 12}">Onda kalan</text>${fleetRow(x2 + 400 * k + 24, y2 + 28, 0.6, true)}`;
+  } else {
+    const f = w / 2, y = (h - 14.4 * U) / 2 + 94, lx = f - 11 * U, rx = f + U + 6;
+    s = `<defs>${paper('sol', lx, y)}${paper('sag', rx, y)}<linearGradient id="kat"><stop stop-color="#33506b" stop-opacity="0"/><stop offset=".5" stop-color="#33506b" stop-opacity=".34"/><stop offset=".5" stop-color="#33506b" stop-opacity=".14"/><stop offset="1" stop-color="#33506b" stop-opacity="0"/></linearGradient></defs>
+      <rect width="${f}" height="${h}" fill="url(#sol)"/><rect x="${f}" width="${w - f}" height="${h}" fill="url(#sag)"/><rect x="${f - 22}" width="44" height="${h}" fill="url(#kat)"/>
+      <path d="M${f - 1} ${h * 0.2}v34M${f - 1} ${h * 0.76}v34" stroke="#8d979f" stroke-width="3.500" stroke-linecap="round"/>
+      <text class="baslik" x="${lx + 40}" y="${y - 45}">Benim denizim</text><text class="baslik" x="${rx}" y="${y - 45}">Çağrı'nın denizi</text>
+      <text class="kalem" x="${rx + 400}" y="${y - 45}" text-anchor="end">${say}</text>
+      <text class="satir" x="${lx}" y="${y + 440}">${note}</text>
+      <g transform="translate(${lx} ${y})">${sea(theirShots, 9, mine, true)}</g><g transform="translate(${rx} ${y})" id="hedefdeniz">${sea(myShots, 5, theirs, false)}</g>
+      ${fleetRow(rx, y + 412, 0.485, false)}<text class="satir" x="${rx}" y="${y + 462}">Onda kalan gemiler</text>`;
+  }
+  const svg = $('#defter'); const focus = document.activeElement?.dataset?.q; svg.setAttribute('viewBox', `0 0 ${w} ${h}`); svg.innerHTML = s; svg.classList.toggle('bekle', turn === 1);
+  const g = $('#hedefdeniz'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', 'Çağrı\'nın denizi');
+  let cells = ''; const r = M.rng(77);
+  for (let q = 0; q < 100; q++) {
+    if (myShots.some((x) => x.q === q)) continue;
+    const X = (q % 10) * U, Y = Math.floor(q / 10) * U;
+    cells += `<g class="kare" role="button" tabindex="-1" data-q="${q}" aria-label="${code(q)}"><rect x="${X}" y="${Y}" width="40" height="40" fill="transparent"/><path class="hedef" d="M${X + 9} ${Y + 5}C${X + 38} ${Y - 5} ${X + 44} ${Y + 36} ${X + 19} ${Y + 37}S${X - 5} ${Y + 6} ${X + 27} ${Y + 4}" fill="none" stroke="#1c3f94" stroke-width="2.600" stroke-linecap="round"/></g>`;
+  }
+  g.insertAdjacentHTML('beforeend', cells);
+  const first = $(`.kare[data-q="${focus}"]`) ?? $('.kare'); first?.setAttribute('tabindex', '0'); if (focus) first?.focus();
+}
+const result = (fleet, shots, q) => { const s = fleet.find((x) => at(x).includes(q)); return !s ? 'karavana.' : at(s).every((x) => shots.some((y) => y.q === x)) ? `${s.len}'lü gemi battı!`.replace("3'lü", "3'lü").replace("2'lü", "2'li").replace("5'lü", "5'li") : 'isabet!'; };
+async function fire(q) {
+  if (turn || busy) return; busy = true;
+  fresh = { q, hit: theirs.some((s) => at(s).includes(q)) }; myShots.push(fresh);
+  note = `${code(q)}, ${result(theirs, myShots, q)}`; turn = 1; draw(); M.say(note);
+  if (sunk(theirs, myShots).length === 5) { await M.wait(900); location.href = 'mac-sonu.html'; return; }
+  await M.wait(1500);
+  const plan = ['B4', 'B6', 'B3', 'B7', 'I3', 'D6', 'E6', 'A1', 'J5', 'I5', 'I6', 'I7'].map(cell).find((x) => !theirShots.some((y) => y.q === x)) ?? Array.from({ length: 100 }, (_, i) => (i * 37) % 100).find((x) => !theirShots.some((y) => y.q === x));
+  fresh = { q: plan, hit: mine.some((s) => at(s).includes(plan)) }; theirShots.push(fresh);
+  note = `Çağrı ${code(plan)} dedi, ${result(mine, theirShots, plan)}`; turn = 0; busy = false; draw(); M.say(`${note} Sıra sende.`);
+}
+$('#defter').addEventListener('click', (e) => { const g = e.target.closest('.kare'); if (g) fire(+g.dataset.q); });
+$('#defter').addEventListener('keydown', (e) => {
+  const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -10, ArrowDown: 10 }[e.key]; const g = e.target.closest('.kare'); if (!d || !g) return; e.preventDefault();
+  let q = +g.dataset.q; const start = q;
+  for (;;) { if ((d === -1 && q % 10 === 0) || (d === 1 && q % 10 === 9) || q + d < 0 || q + d > 99) return; q += d; const n = $(`.kare[data-q="${q}"]`); if (n) { M.$$('.kare[tabindex="0"]').forEach((x) => x.setAttribute('tabindex', '-1')); n.setAttribute('tabindex', '0'); n.focus(); return; } if (q === start) return; }
+});
+addEventListener('resize', draw);
+document.fonts.ready.then(draw); draw();
+</script>
+</body>
+</html>

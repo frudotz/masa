@@ -1,85 +1,74 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { SCREENS } from './screens';
 
-const SCREENS = [
-  { name: 'catalogue', path: './', readyTestId: 'screen-catalogue' },
-  { name: 'lobby', path: './room/M4SA7K2P', readyTestId: 'lobby-seats-card' },
-  {
-    name: 'table',
-    path: './table/checkers',
-    readyTestId: 'lazy-game-slot',
-  },
-  { name: 'result', path: './result', readyTestId: 'screen-result' },
-  { name: 'settings', path: './settings', readyTestId: 'screen-settings' },
-  { name: 'about', path: './about', readyTestId: 'screen-about' },
-  {
-    name: 'error-quota',
-    path: './error/quota-exhausted',
-    readyTestId: 'screen-error',
-  },
-] as const;
+async function expectNoViolations(page: Page): Promise<void> {
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations, JSON.stringify(violations, null, 1)).toEqual([]);
+}
 
-test.describe('Accessibility (axe-core 0 violations in both themes + reduced motion)', () => {
-  for (const theme of ['dark', 'light'] as const) {
-    test(`axe reports 0 violations on every screen in ${theme} theme`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width: 1280, height: 800 });
-      await page.goto('./settings', { waitUntil: 'networkidle' });
-      await page.getByTestId('settings-theme-select').selectOption(theme);
-      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-      await expect(page.locator('html')).toHaveAttribute(
-        'data-preferences-saved',
-        'true',
-      );
-
-      for (const screen of SCREENS) {
-        await page.goto(screen.path, { waitUntil: 'networkidle' });
-        await expect(page.getByTestId(screen.readyTestId)).toBeVisible();
-        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-
-        const result = await new AxeBuilder({ page }).analyze();
-        expect(
-          result.violations,
-          `axe violations on ${screen.name} (${theme}): ${JSON.stringify(result.violations)}`,
-        ).toEqual([]);
+test.describe('Accessibility', () => {
+  for (const { name, path, ready } of SCREENS)
+    test(`axe finds nothing on ${name}`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      for (const viewport of [
+        { width: 1280, height: 800 },
+        { width: 390, height: 844 },
+      ]) {
+        await page.setViewportSize(viewport);
+        await page.goto(path);
+        await expect(page.getByTestId(ready)).toBeVisible();
+        await expectNoViolations(page);
       }
     });
-  }
 
-  test('respects OS prefers-reduced-motion and settings reduced-motion toggle', async ({
+  test('axe finds nothing in the dialogs and on the end screen', async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('./settings', { waitUntil: 'networkidle' });
+    await page.goto('./room/M4SA7K2P');
+    await page.getByTestId('room-change-game').click();
+    await expect(page.getByTestId('choose-checkers')).toBeVisible();
+    await expectNoViolations(page);
 
-    const motionDuration = await page.evaluate(() =>
-      getComputedStyle(document.documentElement)
-        .getPropertyValue('--motion-duration')
-        .trim(),
-    );
-    expect(['0ms', '0s']).toContain(motionDuration);
-    await expect(
-      page.getByTestId('settings-reduced-motion-toggle'),
-    ).toBeChecked();
+    await page.goto('./table/checkers');
+    await page.getByTestId('table-menu').click();
+    await expect(page.getByTestId('table-menu-dialog')).toBeVisible();
+    await expectNoViolations(page);
+    await page.getByTestId('menu-resign').click();
+    await expect(page.getByTestId('table-confirm-dialog')).toBeVisible();
+    await expectNoViolations(page);
+    await page.getByTestId('confirm-yes').click();
+    await expect(page.getByTestId('result-reason')).toBeVisible();
+    await expectNoViolations(page);
+  });
 
-    // Emulate no-preference, then toggle explicitly via Settings.
+  test('respects the reduced motion of the system and of the settings', async ({
+    page,
+  }) => {
+    const duration = () =>
+      page.evaluate(() =>
+        getComputedStyle(document.documentElement)
+          .getPropertyValue('--motion-duration')
+          .trim(),
+      );
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('./settings');
+    expect(['0ms', '0s']).toContain(await duration());
+    const toggle = page.getByTestId('settings-motion');
+    await expect(toggle).toBeChecked();
+
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.getByTestId('settings-reduced-motion-toggle').uncheck();
+    await toggle.uncheck();
     await expect(page.locator('html')).toHaveAttribute(
       'data-reduced-motion',
       'false',
     );
-    await page.getByTestId('settings-reduced-motion-toggle').check();
+    await toggle.check();
     await expect(page.locator('html')).toHaveAttribute(
       'data-reduced-motion',
       'true',
     );
-    const forcedDuration = await page.evaluate(() =>
-      getComputedStyle(document.documentElement)
-        .getPropertyValue('--motion-duration')
-        .trim(),
-    );
-    expect(['0ms', '0s']).toContain(forcedDuration);
+    expect(['0ms', '0s']).toContain(await duration());
   });
 });

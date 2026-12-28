@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dama · masa</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="css/masa.css">
+<style>
+  /* Coffeehouse marble under a wooden board. */
+  body { --en: min(100dvh - 48px, 100vw - 330px); background: #d3d6d1; }
+  .damar { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; }
+  .dama { filter: drop-shadow(0 12px 12px rgb(40 30 20 / .35)); }
+  .kenar { font: 600 21px Asap, sans-serif; }
+  .tas .ic { transition: translate .14s, scale .14s; }
+  .tas[role=button]:hover .govde, .tas.secili .govde { translate: 0 -12px; }
+  .tas .govde { transition: translate .12s; }
+  .tas { transition: transform .26s ease-in-out; }
+  .tas.alindi { opacity: 0; transition: opacity .2s .1s; }
+  .kisi { display: flex; flex-direction: column; gap: 10px; }
+  .kisi.alt { margin-top: auto; flex-direction: column-reverse; }
+  .kisi h2 { font-size: 26px; display: flex; align-items: center; gap: 10px; }
+  .kisi h2 svg { width: 34px; overflow: visible; }
+  .alinan { width: 100%; max-width: 212px; overflow: visible; }
+  .orta { padding: 28px 0; margin: auto 0; }
+  @media (max-width: 760px) {
+    .oyun { grid-template-rows: 60px minmax(52px, .6fr) auto minmax(52px, .6fr) minmax(120px, 1.4fr); }
+    .tahta { grid-row: 3; }
+    .yan { display: contents; }
+    .kisi { grid-column: 1; flex-direction: row !important; align-items: center; justify-content: space-between; padding: 0 14px; margin: 0 !important; }
+    .kisi.ust { grid-row: 2; } .kisi.alt { grid-row: 4; padding-top: 6px; }
+    .kisi h2 { font-size: 22px; } .alinan { width: 190px; }
+    .orta { grid-row: 5; margin: 0; padding: 12px 18px; }
+  }
+</style>
+</head>
+<body>
+<svg class="damar" viewBox="0 0 1280 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g fill="none" stroke="#a9b0ab" stroke-linecap="round"><path d="M-20 610C90 560 120 480 210 430S330 260 420 190 520 40 640-20" stroke-width="3" opacity=".55"/><path d="M210 430C250 500 230 560 300 640S330 760 390 830" stroke-width="1.600" opacity=".6"/><path d="M880 830C930 700 1010 690 1060 590S1160 480 1300 450" stroke-width="2.600" opacity=".55"/><path d="M1060 590C1040 500 1100 420 1090 330S1180 160 1190-20" stroke-width="1.500" opacity=".6"/><path d="M-10 210C60 220 110 170 150 90S240 20 250-20" stroke-width="1.500" opacity=".5"/></g></svg>
+<main class="oyun">
+  <h1 class="gizli">Dama</h1>
+  <div class="yan">
+    <section class="kisi ust"><h2><svg viewBox="-42 -50 84 92" aria-hidden="true" id="r1"></svg>Çağrı</h2><svg class="alinan" id="a1" role="img"></svg></section>
+    <div class="orta"><p class="sira" id="sira"></p><p class="not" id="not"></p></div>
+    <section class="kisi alt"><h2><svg viewBox="-42 -50 84 92" aria-hidden="true" id="r0"></svg>Umut</h2><svg class="alinan" id="a0" role="img"></svg></section>
+  </div>
+  <div class="tahta" id="tahta"></div>
+</main>
+<script src="js/ortak.js"></script><script src="js/motor.js"></script><script src="js/ahsap.js"></script><script src="js/dama.js"></script>
+<script>
+M.menu('Dama');
+const $ = M.$, R = M.damaKural, D = M.dama;
+let board = '.........ww.....w.w.w.w.w....bww.b..b..w.bbb.bb..b..b.bb........', last = [27, 29], turn = 0, picked = -1, busy = false;
+const names = ['Umut', 'Çağrı'];
+const sq = (q) => 'abcdefgh'[q % 8] + ((q >> 3) + 1);
+$('#r0').innerHTML = D.piece('w'); $('#r1').innerHTML = D.piece('b');
+const score = (b) => [...b].reduce((s, p, i) => s + ({ w: 100 + (i >> 3) * 3, W: 420, b: -100 - (7 - (i >> 3)) * 3, B: -420 }[p] ?? 0), 0);
+const best = (b, t, d) => { const m = R.legalPaths(b, t); if (!m.length) return t ? 9999 : -9999; if (!d) return score(b); const v = m.map((p) => best(R.play(b, p).board, 1 - t, d - 1)); return t ? Math.min(...v) : Math.max(...v); };
+/* Taken discs lie beside the board, overlapping like a row of coins. */
+const taken = () => {
+  for (const s of [0, 1]) {
+    const c = s ? 'w' : 'b'; const count = 16 - [...board].filter((p) => p.toLowerCase() === c).length;
+    let out = ''; for (let i = 0; i < count; i++) out += `<g transform="translate(${44 + (i % 8) * 52} ${52 + (i >> 3) * 74})">${D.piece(c)}</g>`;
+    const svg = $('#a' + s); svg.setAttribute('viewBox', `0 0 456 ${count > 8 ? 172 : 98}`); svg.innerHTML = out; svg.setAttribute('aria-label', `${names[s]} ${count} taş aldı`);
+  }
+};
+const cells = (path) => { const list = []; for (let i = 1; i < path.length; i++) list.push([path[i - 1], path[i]]); return list; };
+const between = (b, [f, t]) => { const step = (f >> 3 === t >> 3 ? 1 : 8) * Math.sign(t - f); for (let q = f + step; q !== t; q += step) if (b[q] !== '.') return q; return -1; };
+function draw() {
+  $('#tahta').innerHTML = D.svg('d', { board, last, dar: innerWidth < 760 }, 'role="group" aria-label="Dama tahtası"'); taken();
+  if (turn) { $('#sira').textContent = `Sıra ${M.ek(names[1], 'de')}`; $('#not').textContent = ''; return; }
+  const paths = R.legalPaths(board, 0);
+  if (!paths.length) { location.href = 'mac-sonu.html'; return; }
+  const eat = R.play(board, paths[0]).captured;
+  $('#sira').textContent = 'Sıra sende';
+  $('#not').textContent = eat ? (eat > 1 ? `${eat} taş birden alıyorsun. Damada en çok taşı almak zorunlu.` : 'Taş almak zorunlu.') : `Çağrı ${sq(last[0])}–${sq(last.at(-1))} oynadı.`;
+  M.say(`Sıra sende. ${$('#not').textContent}`);
+  for (const q of new Set(paths.map((p) => p[0]))) {
+    const g = $(`.tas[data-q="${q}"]`);
+    g.setAttribute('role', 'button'); g.setAttribute('tabindex', '0'); g.setAttribute('aria-label', `${sq(q)} taşı`);
+    if (eat) $('.hedefler').insertAdjacentHTML('beforeend', `<rect class="oynar" x="${D.xy(q)[0] - 45}" y="${D.xy(q)[1] - 45}" width="90" height="90" fill="none" stroke="#fff6de" stroke-width="6"/>`);
+    g.insertAdjacentHTML('beforeend', '<rect x="-50" y="-50" width="100" height="100" fill="transparent"/><rect class="odak" x="-45" y="-45" width="90" height="90" rx="6"/><rect class="odak" x="-45" y="-45" width="90" height="90" rx="6"/>');
+    g.onclick = () => pick(q, paths);
+  }
+}
+function pick(q, paths) {
+  if (busy) return;
+  M.$$('.tas.secili').forEach((g) => g.classList.remove('secili')); M.$$('.hedefler > :not(.oynar)').forEach((x) => x.remove());
+  if (picked === q) { picked = -1; return; }
+  picked = q; $(`.tas[data-q="${q}"]`).classList.add('secili');
+  const ends = new Map();
+  for (const p of paths.filter((x) => x[0] === q)) if (!ends.has(p.at(-1))) ends.set(p.at(-1), p);
+  let out = '', top = '';
+  for (const p of ends.values()) {
+    let b = board;
+    if (Math.abs(p[1] - p[0]) !== 1 && Math.abs(p[1] - p[0]) !== 8 || between(board, [p[0], p[1]]) >= 0) {
+      out += `<path d="M${p.map((x) => D.xy(x).join(' ')).join('L')}" fill="none" stroke="#fff6de" stroke-width="7" stroke-linejoin="round" stroke-dasharray="2 15" stroke-linecap="round"/>`;
+      for (const leg of cells(p)) { const v = between(b, leg); if (v >= 0) { const [x, y] = D.xy(v); top += `<path class="isaret" d="M${x - 13} ${y - 21}l26 26m0-26l-26 26" stroke="#1d0f08" stroke-width="13" stroke-linecap="round"/><path class="isaret" d="M${x - 13} ${y - 21}l26 26m0-26l-26 26" stroke="#fff6de" stroke-width="7" stroke-linecap="round"/>`; } }
+    }
+  }
+  $('.hedefler').insertAdjacentHTML('beforeend', out);
+  M.$$('.isaret,.varis').forEach((x) => x.remove());
+  $('.dama').insertAdjacentHTML('beforeend', top + [...ends.values()].map((p, i) => { const [x, y] = D.xy(p.at(-1)); return `<g class="varis" role="button" tabindex="0" data-i="${i}" aria-label="${sq(p.at(-1))} karesine oyna" transform="translate(${x} ${y})"><rect x="-50" y="-50" width="100" height="100" fill="transparent"/><circle r="21" fill="#fff6de" stroke="#3a1f10" stroke-width="5"/><rect class="odak" x="-45" y="-45" width="90" height="90"/><rect class="odak" x="-45" y="-45" width="90" height="90"/></g>`; }).join(''));
+  M.$$('.varis').forEach((g, i) => (g.onclick = () => play([...ends.values()][i])));
+}
+async function play(path) {
+  busy = true; picked = -1; M.$$('.isaret,.varis,.hedefler > *').forEach((x) => x.remove()); M.$$('.secili').forEach((g) => g.classList.remove('secili'));
+  const g = $(`.tas[data-q="${path[0]}"]`); g.parentNode.append(g);
+  for (const leg of cells(path)) { const v = between(board, leg); const [x, y] = D.xy(leg[1]); g.setAttribute('transform', `translate(${x} ${y})`); if (v >= 0) $(`.tas[data-q="${v}"]`)?.classList.add('alindi'); await M.wait(300); }
+  board = R.play(board, path).board; last = path; turn = 1 - turn; draw();
+  if (turn) {
+    await M.wait(800); const moves = R.legalPaths(board, 1); if (!moves.length) { location.href = 'mac-sonu.html'; return; }
+    const ranked = moves.map((p) => [best(R.play(board, p).board, 0, 2), p]).sort((a, b) => a[0] - b[0]); play(ranked[0][1]);
+  } else busy = false;
+}
+draw();
+matchMedia('(max-width: 760px)').addEventListener('change', () => busy || draw());
+</script>
+</body>
+</html>
