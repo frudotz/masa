@@ -596,27 +596,23 @@ describe('bot', () => {
   });
 
   it('still looks for the second vessel of three cells', async () => {
-    let state = await placed();
-    for (const target of cells('G5 G6 G7')) {
-      state = shoot(state, target, [west, east]);
-      state = shoot(state, chooseShot(state, 1)!, [west, east]);
-    }
-    // Leave only A8 B8 C8 and scattered single cells: no other vessel fits there.
-    const single = (at: number) =>
-      (at % 10) % 2 === 0 && at < 60 && at % 20 < 10;
-    const keep = cells('A8 B8 C8');
-    const tried = water.filter(
-      (at) =>
-        !keep.includes(at) && !single(at) && !cells('G5 G6 G7').includes(at),
-    );
+    const state = await placed();
+    const found = cells('G5 G6 G7 A1 B1');
+    // The cutter and one vessel of three are sunk. Only A8 B8 C8 has room for another ship; the
+    // other open cells stand alone.
+    const open = [...cells('A8 B8 C8'), ...cells('D1 A3 C3 E3')];
     const shots = [
-      ...cells('G5 G6').map((at) => ({ cell: at, claim: 'hit' as const })),
-      { cell: cell('G7'), claim: 'sunk' as const },
-      ...tried.map((at) => ({ cell: at, claim: 'miss' as const })),
+      ...found.map((at) => ({
+        cell: at,
+        claim: cells('G7 B1').includes(at)
+          ? ('sunk' as const)
+          : ('hit' as const),
+      })),
+      ...water
+        .filter((at) => !found.includes(at) && !open.includes(at))
+        .map((at) => ({ cell: at, claim: 'miss' as const })),
     ];
-    expect(chooseShot({ ...state, shots: [shots, state.shots[1]!] }, 0)).toBe(
-      cell('B8'),
-    );
+    expect(chooseShot({ ...state, shots: [shots, []] }, 0)).toBe(cell('A8'));
   });
 
   it('waits for its turn and leaves alone what it cannot do', async () => {
