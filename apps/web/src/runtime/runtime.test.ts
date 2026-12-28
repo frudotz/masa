@@ -11,6 +11,7 @@ import { Runtime } from './index';
 import type { GameId, Snapshot, Action } from './index';
 import { readPair, unpack } from '../../../../packages/network/src/packet';
 import { parseWire } from '@masa/protocol';
+import { expandProposal } from '../../../../packages/network/src/proposal';
 import { choose } from './rules';
 
 let lab: Lab;
@@ -101,7 +102,9 @@ test('hotseat cards close between hands and after reload', async () => {
   expect(await restored.restoreLocal()).toBe(true);
   expect(restored.getSnapshot().handoff).toBe(true);
   restored.reveal();
-  expect(restored.getSnapshot().view).toEqual(before.view);
+  expect(
+    JSON.stringify(restored.getSnapshot().view) === JSON.stringify(before.view),
+  ).toBe(true);
   expect(await restored.act({ type: 'pass' })).toBe('accepted');
   expect(restored.getSnapshot().view).toMatchObject({ hand: [] });
   expect(restored.getSnapshot().handoff).toBe(true);
@@ -212,13 +215,11 @@ function meter(players: Browser[]) {
       for (const [, packet] of packets)
         for (const item of unpack(packet) ?? []) {
           const wire = readPair(item)?.[0] ?? item;
-          const value = parseWire(wire)?.payload;
+          const value =
+            parseWire(wire)?.payload ??
+            parseWire(expandProposal(wire) ?? new Uint8Array())?.payload;
           kinds.add(
-            value
-              ? 'kind' in value
-                ? value.kind
-                : value.body.kind
-              : 'PROPOSAL',
+            value ? ('kind' in value ? value.kind : value.body.kind) : 'other',
           );
         }
       const key = phase + ' ' + [...kinds].sort().join('+');
@@ -236,6 +237,7 @@ function meter(players: Browser[]) {
 
 async function play(players: Browser[]) {
   const stats = meter(players);
+  let forced = 0;
   let count = 0,
     rolls = 0;
   while (!players[0]!.now.result) {
@@ -247,6 +249,7 @@ async function play(players: Browser[]) {
     const choice = choose(actor.now.view!, actor.now.seat!)!;
     stats.set(choice);
     if ((await move(players, choice)) === 'roll') rolls++;
+    if (players[0]!.now.events.length === 2) forced++;
     count++;
   }
   const result = players[0]!.now.result;
@@ -255,12 +258,20 @@ async function play(players: Browser[]) {
     expect(p.net.state.errors.filter((code) => code !== 'offline')).toEqual([]);
   }
   const frames = players.reduce((sum, p) => sum + p.net.state.frames.length, 0);
+  if (players.length === 4 && players[0]!.now.game === 'race-board') {
+    // Including setup, still one proposal and one certificate per player decision.
+    expect(stats.counts['roll PROPOSAL']).toBe(rolls);
+    expect(stats.counts['roll VOTE']).toBe(3 * rolls);
+    expect(stats.counts['roll VOTE_CERTIFICATE']).toBe(rolls);
+    expect(stats.counts['move PROPOSAL']).toBe(count - rolls);
+  }
   if (process.env['MEASURE'])
     console.log({
       game: players[0]!.now.game,
       seats: players.length,
       count,
       rolls,
+      forced,
       frames,
       kinds: stats.counts,
       revision: players[0]!.now.revision,
@@ -402,5 +413,141 @@ test('restart after the draft with the die, before sending the opening', async (
   for (const p of [host, guest]) {
     await p.until((s) => stable(s) && s.revision === 2, 'same roll');
     expect(p.now.events[0]).toMatchObject({ rolled: die });
+  }
+});
+
+async function stored(p: Browser) {
+  const match = p.client['session']!.match!;
+  return (await match['options'].store.load(match.start, 0))!;
+}
+function watchPublic(p: Browser) {
+  const frames: string[] = [];
+  const transport = p.client['session']!['transport']!;
+  const send = transport['sendFrame'].bind(transport);
+  transport['sendFrame'] = async (to, packets) => {
+    for (const [, packet] of packets)
+      frames.push(new TextDecoder().decode(packet));
+    return send(to, packets);
+  };
+  return frames;
+}
+
+test('fleet stays on its owner through reload. A false miss and resignation award the rival', async () => {
+  const players = await table('fleet');
+  const [host, guest] = players as [Browser, Browser];
+
+  const outgoing = players.map(watchPublic);
+  for (const p of players) {
+    const match = p.client['session']!.match!;
+    const { port } = match['options'];
+    const sign = port.sign.bind(port);
+    let storedBeforeSigning = false;
+    port.sign = async (bytes) => {
+      const body = JSON.parse(new TextDecoder().decode(bytes))[2];
+      if (body.kind === 'ACTION' && body.payload.type === 'commit')
+        storedBeforeSigning = !!(await new Storage(p.factory).update(
+          'fleet:' + match.start,
+        ));
+      return sign(bytes);
+    };
+    await move(players);
+    expect(storedBeforeSigning).toBe(true);
+  }
+  for (const [i, p] of players.entries()) {
+    const rival = players[1 - i]!;
+    const view = p.now.view!;
+    if (!('shots' in view) || !view.own) throw new Error('Missing fleet');
+    const disk = await stored(rival);
+
+    for (const value of [
+      JSON.stringify(disk),
+      JSON.stringify(rival.now),
+      ...outgoing.flat(),
+    ])
+      expect(value.includes(view.own.salt)).toBe(false);
+    expect(
+      await new Storage(rival.factory).update('fleet:' + disk.start),
+    ).not.toBeUndefined();
+    expect(
+      JSON.stringify(disk).includes('"secrets":[') &&
+        disk.secrets.every(
+          (s) =>
+            JSON.stringify(s.value) === '{}' ||
+            JSON.stringify(s.value).includes('"public":{}'),
+        ),
+    ).toBe(true);
+  }
+  const view = guest.now.view!;
+  if (!('shots' in view) || !view.own) throw new Error('Missing secret');
+  const original = view.own;
+  await guest.reload();
+  await guest.until((s) => stable(s) && s.revision === 2, 'own fleet restored');
+  expect(
+    'shots' in guest.now.view! && guest.now.view.own?.salt === original.salt,
+  ).toBe(true);
+  // A modified guest discards its own layout to bypass its local truth check.
+  await new Storage(guest.factory).update(
+    'fleet:' + guest.now.room!.match!.start,
+    () => undefined,
+  );
+  await guest.reload();
+  for (const p of players)
+    await p.until((s) => stable(s) && s.revision === 2, 'restored');
+  await move(players, { type: 'fire', cell: original.layout[0]!.at });
+  expect(guest.now.waiting).toContain('lost-layout');
+  const dishonest = async (payload: Action) => {
+    const revision = guest.now.revision;
+    expect(await guest.client['session']!.act(payload)).toBe(true);
+    for (const p of players)
+      await p.until((s) => s.revision > revision && stable(s), 'signed claim');
+  };
+  await dishonest({ type: 'answer', claim: 'miss' });
+  await move(players, { type: 'resign' });
+  await move(players);
+  await dishonest({ type: 'reveal', ...original });
+  for (const p of players) {
+    expect(p.now.verdict?.status).toBe('awarded');
+    expect(p.now.verdict?.faults[0]?.kind).toBe('false-answer');
+    expect(p.now.result?.winners).toEqual([0]);
+  }
+});
+
+test('card openings are dealer-only, projections and stored tails are recipient-only', async () => {
+  const players = await table('color-cards', 3);
+  const [host, guest, other] = players as [Browser, Browser, Browser];
+  const projected = watchPublic(host);
+  const toDealer = watchPublic(guest);
+  await move(players, { type: 'draw' });
+  await move(players, { type: 'pass' });
+  await move(players, { type: 'draw' });
+  const action = (await stored(other)).rows.at(-1)!.action!.body;
+  expect(Object.keys(action.payload!)).toEqual(['sealed']);
+  expect(toDealer.some((item) => item.includes('"salt"'))).toBe(true);
+  expect(projected.some((item) => item.includes('"salt"'))).toBe(false);
+  for (const p of [guest, other]) {
+    const disk = await stored(p);
+    const storedText = JSON.stringify(disk);
+    expect(
+      /"(stock|hands|salt|deal|deliveries|stateHash|entryHash|recycled)":/.test(
+        storedText,
+      ),
+    ).toBe(false);
+    for (const row of disk.secrets) {
+      const data = row.value as {
+        view: { seat: number; hand: number[] };
+        event: { drawn: number[]; recipient: number } | null;
+      };
+      expect(data.view.seat === p.now.seat).toBe(true);
+      if (data.event?.recipient !== p.now.seat)
+        expect(data.event?.drawn.length ?? 0).toBe(0);
+    }
+    for (const rival of players.filter((other) => other !== p)) {
+      const view = rival.now.view!;
+      if (!('hand' in view)) throw new Error('Missing view');
+      const hand = JSON.stringify(view.hand);
+      expect(
+        storedText.includes(hand) || JSON.stringify(p.now).includes(hand),
+      ).toBe(false);
+    }
   }
 });
