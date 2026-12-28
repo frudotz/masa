@@ -395,12 +395,12 @@ test('restart after the draft with the die, before sending the opening', async (
   expect(die >= 1 && die <= 6).toBe(true);
   const disk = await store.load(match.start, 0);
   expect(disk?.record.localVote?.authorityDraft).toBe(true);
-  expect(disk?.record.head.revision).toBe(2);
+  expect(disk?.record.head.revision).toBe(1);
   expect(sent.mock.calls.length).toBe(delivered);
-  expect(guest.now.revision).toBeLessThan(3);
+  expect(guest.now.revision).toBeLessThan(2);
   await host.reload();
   for (const p of [host, guest]) {
-    await p.until((s) => stable(s) && s.revision === 3, 'same roll');
+    await p.until((s) => stable(s) && s.revision === 2, 'same roll');
     expect(p.now.events[0]).toMatchObject({ rolled: die });
   }
 });

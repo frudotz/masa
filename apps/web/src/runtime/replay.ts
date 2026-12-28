@@ -59,6 +59,29 @@ export class Replay extends Port {
       table.first,
     );
   }
+  request(action: NonNullable<Intent>) {
+    const round = this.round;
+    if (
+      !round ||
+      !this.view ||
+      !('pawns' in this.view) ||
+      this.requested ||
+      action.epoch !== round.epoch ||
+      action.seat !== round.authority ||
+      this.table.order[this.view.turn] !== round.authority ||
+      canonical(action.payload) !== canonical({ type: 'roll' })
+    )
+      return null;
+    return round.contributor;
+  }
+  async reply(action: NonNullable<Intent>) {
+    const round = this.round!;
+    const nonce = await this.table.storage.once(
+      ['nonce', action.start, round.roll, round.attempt].join(':'),
+      salt,
+    );
+    return { type: 'roll', nonce };
+  }
   override get automatic() {
     return this.requested && this.round?.contributor === this.table.me;
   }
@@ -109,7 +132,23 @@ export class Replay extends Port {
     return { payload: action };
   }
 
-  async decide(at: Position, action: Intent): Promise<Decision | null> {
+  async decide(
+    at: Position,
+    action: Intent,
+    _opening?: Json,
+    asked?: number | null,
+  ): Promise<Decision | null> {
+    // A contributor cannot start a host roll. The hub must have stored its own request first.
+    if (
+      action &&
+      this.round &&
+      this.view &&
+      'pawns' in this.view &&
+      this.table.order[this.view.turn] === this.round.authority &&
+      (action.payload as Action | null)?.type === 'roll' &&
+      asked !== action.seat
+    )
+      return null;
     const step = await this.compute(at, action);
     return (
       step && { event: step.event, result: step.result, secret: step.draft }
@@ -202,7 +241,12 @@ export class Replay extends Port {
       } else if (input?.type === 'roll') {
         if (!round || !round.commitment || state.rolled !== null) return null;
         const roller = order[state.turn]!;
-        if (!requested && actor === roller && actor !== round.contributor) {
+        if (
+          !requested &&
+          actor === roller &&
+          actor !== round.contributor &&
+          actor !== hub
+        ) {
           if (canonical(input) !== canonical({ type: 'roll' })) return null;
           // A signed roll request precedes a substitute's nonce, even when the host rolls.
           requested = true;
@@ -210,7 +254,7 @@ export class Replay extends Port {
         } else {
           const nonce = (input as { nonce?: string }).nonce;
           if (
-            (!requested && actor !== roller) ||
+            (!requested && actor !== roller && roller !== hub) ||
             typeof nonce !== 'string' ||
             canonical(input) !== canonical({ type: 'roll', nonce })
           )
