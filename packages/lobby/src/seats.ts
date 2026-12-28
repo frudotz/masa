@@ -19,7 +19,7 @@ export interface SeatStore {
   /** The seat that was used last. */
   latest(): Promise<SeatRecord | null>;
   put(record: SeatRecord): Promise<void>;
-  /** Forgets the seat with its key, votes and logs. */
+  /** Forgets the seat with its key, votes and logs. Only if the room says that it is over. */
   delete(room: string): Promise<void>;
 }
 
@@ -46,10 +46,13 @@ export function seatStore(database: Database): SeatStore {
       }),
     delete: (room) =>
       database.transact(
-        ['seats', 'matches', 'log', 'secrets'],
+        ['seats', 'matches', 'log', 'secrets', 'votes'],
         'readwrite',
         (transaction) => {
           transaction.objectStore('seats').delete(room);
+          transaction
+            .objectStore('votes')
+            .delete(IDBKeyRange.bound([room], [room, []]));
           const matches = transaction.objectStore('matches');
           const starts = matches.index('room').getAllKeys(room);
           starts.onsuccess = () => {

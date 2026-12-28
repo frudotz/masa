@@ -107,6 +107,22 @@ async function newRecord(room: string, token: string, now: number) {
   } satisfies SeatRecord;
 }
 
+async function newRelayKeys(): Promise<[CryptoKeyPair, string]> {
+  const keys = (await subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' },
+    false,
+    ['deriveBits'],
+  )) as CryptoKeyPair;
+  return [keys, await rawKey(keys.publicKey)];
+}
+
+/** Every write of a seat record happens under this lock, on what is stored at that moment. */
+const withSeat = async <T>(
+  deps: RoomDeps,
+  room: string,
+  work: () => Promise<T>,
+): Promise<T> => await deps.locks.request('masa-seat:' + room, work);
+
 type Entered = { readonly room: string; readonly ticket: string };
 
 /** One seat in one room: its credentials, its socket and the last state it was told. */
@@ -195,20 +211,23 @@ export class RoomClient {
       return client;
     }
     // The same link again, for example after a lost answer: the stored token gives the same seat.
-    const known = await deps.seats.get(invite.room).catch(() => null);
-    if (known) resume = await hashOf(known.current);
     // Stored first: if the answer gets lost, the seat can still be resumed.
-    const client = known
-      ? new RoomClient(deps, known, listener)
-      : await RoomClient.seated(deps, invite.room, token, listener);
+    const { client, known } = await withSeat(deps, invite.room, async () => {
+      const known = await deps.seats.get(invite.room).catch(() => null);
+      const client = known
+        ? new RoomClient(deps, known, listener)
+        : await RoomClient.seated(deps, invite.room, token, listener);
+      return { client, known };
+    });
+    if (known) resume = await hashOf(known.current);
     try {
       const { ticket } = await enter();
       void client.connect(ticket);
       return client;
     } catch (error) {
       const { code } = error as RoomError;
-      if (code === 'refused' || (!known && code !== 'unreachable'))
-        await deps.seats.delete(invite.room).catch(() => undefined);
+      // An old link says nothing about a seat that is there already. It may still hold a match.
+      if (!known && code !== 'unreachable') await client.forget();
       throw error;
     }
   }
@@ -261,6 +280,12 @@ export class RoomClient {
   send(message: Command | string | Uint8Array<ArrayBuffer>): boolean {
     const lane = message instanceof Uint8Array ? 'relay' : 'room';
     const isFree = typeof message === 'object' && 'type' in message;
+    // It is the last message, so it cannot wait for its turn.
+    if (typeof message === 'object' && 'type' in message)
+      if (message.type === 'leave' && this.registered) {
+        this.socket?.send(JSON.stringify(message));
+        return true;
+      }
     if (
       !this.registered ||
       (this.deps.clock.now() < this.quiet[lane].until &&
@@ -310,7 +335,30 @@ export class RoomClient {
   async leave(): Promise<void> {
     this.send({ type: 'leave' });
     this.stop('left');
-    await this.deps.seats.delete(this.room).catch(() => undefined);
+    await this.forget();
+  }
+
+  /**
+   * New relay keys, and with them a new roster from the room. A START names the roster, so all
+   * seats can sign another one after this.
+   */
+  async renew(): Promise<void> {
+    const { socket } = this;
+    const [relayKeys, relayKey] = await newRelayKeys();
+    if (!this.registered || this.socket !== socket) return;
+    this.roster = null;
+    this.relayKeys = relayKeys;
+    this.relayKey = relayKey;
+    this.register();
+  }
+
+  /** Not if another tab has put a new seat in its place. */
+  private forget(): Promise<void> {
+    const { deps, room, signingKey } = this;
+    return withSeat(deps, room, async () => {
+      const record = await deps.seats.get(room);
+      if (record?.signingKey === signingKey) await deps.seats.delete(room);
+    }).catch(() => undefined);
   }
 
   /** Ends the connection only. The seat can be resumed. */
@@ -329,12 +377,7 @@ export class RoomClient {
     this.setStatus({ state: 'connecting' });
     try {
       const ticket = first ?? (await this.resume());
-      const relayKeys = (await subtle.generateKey(
-        { name: 'ECDH', namedCurve: 'P-256' },
-        false,
-        ['deriveBits'],
-      )) as CryptoKeyPair;
-      const relayKey = await rawKey(relayKeys.publicKey);
+      const [relayKeys, relayKey] = await newRelayKeys();
       if (turn !== this.turn) return;
       const url = this.deps.service.replace(/^http/, 'ws') + '/v1/socket';
       const socket = new this.deps.WebSocket(url, [
@@ -348,12 +391,12 @@ export class RoomClient {
       this.relayKeys = relayKeys;
       this.relayKey = relayKey;
       socket.onmessage = ({ data }) => {
-        this.incoming = this.incoming.then(async () => {
+        this.next(async () => {
           if (this.socket === socket) await this.receive(data);
         });
       };
       socket.onclose = ({ code }) => {
-        this.incoming = this.incoming.then(() => {
+        this.next(() => {
           if (this.socket === socket) this.closed(code);
         });
       };
@@ -362,10 +405,15 @@ export class RoomClient {
     }
   }
 
+  /** In order. One message that cannot be handled must not stop all that come after it. */
+  private next(work: () => Promise<void> | void): void {
+    this.incoming = this.incoming.then(work).catch(() => undefined);
+  }
+
   /** ADR-0004: the replacement is stored before it is announced, so a lost answer is harmless. */
   private async resume(): Promise<string> {
     const { deps, room } = this;
-    return deps.locks.request('masa-seat:' + room, async () => {
+    return withSeat(deps, room, async () => {
       const record = await deps.seats.get(room);
       if (!record) throw new RoomError('refused');
       const { ticket } = await call<Entered>(
@@ -380,6 +428,7 @@ export class RoomClient {
       );
       await this.save({
         ...record,
+        roomKey: record.roomKey ?? this.record.roomKey,
         current: record.next,
         next: newToken(),
         savedAt: deps.clock.now(),
@@ -397,7 +446,7 @@ export class RoomClient {
     if (!(error instanceof RoomError)) return this.wait(0);
     if (error.code === 'refused') {
       this.stop('expired');
-      void this.deps.seats.delete(this.room).catch(() => undefined);
+      void this.forget();
     } else if (error.code === 'quota' || error.code === 'used-up')
       this.stop(error.code, (error.resetAt ?? 0) - this.offset);
     else this.wait(error.code === 'rate' ? BACKOFF.rate : 0);
@@ -408,8 +457,7 @@ export class RoomClient {
     const reason = STOPS[code];
     if (!reason) return this.wait(code === 4008 ? BACKOFF.rate : 0);
     this.stop(reason);
-    if (reason !== 'replaced')
-      void this.deps.seats.delete(this.room).catch(() => undefined);
+    if (reason !== 'replaced') void this.forget();
   }
 
   private wait(least: number): void {
@@ -543,11 +591,7 @@ export class RoomClient {
 
   private async seen(view: RoomView): Promise<void> {
     if (view.room !== this.room) return;
-    if (this.record.roomKey === null)
-      // Without the pin the seat still works. The next resume stores it.
-      await this.save({ ...this.record, roomKey: view.roomKey }).catch(
-        () => (this.record = { ...this.record, roomKey: view.roomKey }),
-      );
+    if (this.record.roomKey === null) await this.pin(view.roomKey);
     if (view.roomKey !== this.record.roomKey) return;
     this.view = view;
     this.offset = view.now - this.deps.clock.now();
@@ -563,6 +607,18 @@ export class RoomClient {
       this.setStatus({ state: 'open' });
     }
     this.listener({ type: 'view' });
+  }
+
+  /** If it cannot be stored, the seat still works, and the next resume stores it. */
+  private async pin(roomKey: string): Promise<void> {
+    const { deps, room, signingKey } = this;
+    this.record = { ...this.record, roomKey };
+    await withSeat(deps, room, async () => {
+      // Another tab may have changed the tokens since this one read them.
+      const record = await deps.seats.get(room);
+      if (record?.signingKey === signingKey && record.roomKey === null)
+        await deps.seats.put({ ...record, roomKey });
+    }).catch(() => undefined);
   }
 
   private async wire(wire: Uint8Array): Promise<void> {

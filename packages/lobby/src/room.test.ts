@@ -31,9 +31,36 @@ describe('entering', () => {
     expect(await room.seats.get(ROOM)).not.toBeNull();
     const resumes = room.calls.map(({ body }) => body['resume']);
     expect(resumes[0]).toBe(resumes[1]);
+  });
+
+  test('an old link does not cost a member the seat', async () => {
+    const room = await FakeRoom.open();
+    (await room.joined()).close();
+    const record = await room.seats.get(ROOM);
+    room.reply = () => ({ status: 403, body: { error: 'refused' } });
+    await expect(room.join()).rejects.toMatchObject({ code: 'refused' });
+    expect(await room.seats.get(ROOM)).toEqual(record);
+    room.reply = () => ({
+      status: 200,
+      body: { room: ROOM, seat: 1, ticket: 'TICKET2' },
+    });
+    const client = await RoomClient.resume(room.deps, ROOM, room.listen);
+    await room.welcome(client!);
+  });
+
+  test('a visitor who is refused keeps nothing', async () => {
+    const room = await FakeRoom.open();
     room.reply = () => ({ status: 403, body: { error: 'refused' } });
     await expect(room.join()).rejects.toMatchObject({ code: 'refused' });
     expect(await room.seats.get(ROOM)).toBeNull();
+  });
+
+  test('two tabs with the same link get one seat', async () => {
+    const room = await FakeRoom.open();
+    const clients = await Promise.all([room.join(), room.join()]);
+    const [one, two] = room.calls.map(({ body }) => body['resume']);
+    expect(one).toBe(two);
+    expect(clients[0].signingKey).toBe(clients[1].signingKey);
   });
 
   test.each([
@@ -178,6 +205,42 @@ describe('the connection', () => {
     expect(room.socket.sent).toHaveLength(120);
     room.clock.advance(60_000);
     expect(room.socket.sent).toHaveLength(141);
+  });
+});
+
+describe('one bad moment', () => {
+  test('leaving does not wait for its turn', async () => {
+    const room = await FakeRoom.open();
+    const client = await room.joined();
+    for (let count = 0; count < 140; count++) client.send({ type: 'return' });
+    await client.leave();
+    expect(room.socket.types.at(-1)).toBe('leave');
+  });
+
+  test('a message that cannot be handled does not stop the next one', async () => {
+    const room = await FakeRoom.open();
+    let views = 0;
+    const invite = { room: ROOM, secret: 'SECRET' };
+    const client = await RoomClient.join(room.deps, invite, 'Ada', (event) => {
+      if (event.type === 'view' && ++views === 2) throw new Error('No');
+    });
+    await room.welcome(client);
+    room.socket.receive(room.view());
+    room.socket.receive(room.view({ locked: true }));
+    await until(() => client.view?.locked === true);
+    expect(views).toBe(3);
+  });
+
+  test('the key of the room never brings back old tokens', async () => {
+    const room = await FakeRoom.open();
+    const client = await room.join();
+    const record = (await room.seats.get(ROOM))!;
+    // Another tab has resumed meanwhile.
+    const tokens = { current: record.next, next: 'NEW' };
+    await room.seats.put({ ...record, ...tokens });
+    await room.welcome(client);
+    const saved = await room.seats.get(ROOM);
+    expect(saved).toMatchObject({ ...tokens, roomKey: room.view().roomKey });
   });
 });
 

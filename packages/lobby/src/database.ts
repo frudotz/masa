@@ -1,5 +1,5 @@
-const VERSION = 1;
-export type StoreName = 'seats' | 'matches' | 'log' | 'secrets';
+const VERSION = 2;
+export type StoreName = 'seats' | 'matches' | 'log' | 'secrets' | 'votes';
 
 /**
  * One IndexedDB database for credentials and matches. The browser evicts an origin's storage as a
@@ -47,8 +47,12 @@ export class Database {
   private open(): Promise<IDBDatabase> {
     const connection = (this.connection ??= new Promise((resolve, reject) => {
       const request = this.factory.open(this.name, VERSION);
-      request.onupgradeneeded = () => {
+      request.onupgradeneeded = ({ oldVersion }) => {
         const database = request.result;
+        database.createObjectStore('votes', {
+          keyPath: ['room', 'match', 'roster'],
+        });
+        if (oldVersion > 0) return;
         database.createObjectStore('seats', { keyPath: 'room' });
         database
           .createObjectStore('matches', { keyPath: 'start' })
