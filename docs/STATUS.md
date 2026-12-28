@@ -10,9 +10,9 @@ Phase 1, wave 2; started 2026-12-28 under the binding zero-cost constraint (mast
 | P-03 room service | merged after three review rounds; 280 tests on local workerd, nothing deployed. Real Cloudflare behaviour stays BLOCKED until the first approved deploy |
 | P-04 transport and recovery | PR #7; independent review found 6 serious and 8 medium problems, fixes in progress. Loopback only, real networks wait for G1 |
 | G-02, G-03 draughts and chess rules | merged (rules only, no UI, bot or clock); perft and an independent capture search agree |
-| G-01 race game rules and bot | merged (no UI); 72 tests, every match bounded. Match time with people is assumed |
-| G-04 hidden fleet rules and bot | done on its branch, 85 tests; independent secrecy review running |
-| G-05 colour cards | proposal "Kemer" ready on branch `feat/G-05-card-design`; 14 vectors and the simulation re-run by the orchestrator; waiting for owner approval, no product code yet |
+| G-01 race game | the merged invented rules were rejected by the owner; being replaced with classic Kızma Birader rules |
+| G-04 hidden fleet | secrecy and check reviewed, no code defect found; grid and ships change to classic Amiral Battı before the merge (PR #10) |
+| G-05 colour cards | proposal "Kemer" dropped; classic colour-card rules in progress |
 | P-05 UI shell and design system | merged; the connection behind it is still a fake adapter. CI browser jobs now use the pinned Playwright image |
 | P-10 visual identity | three directions ready on branch `feat/P-10-directions`; waiting for the owner's choice |
 | R-07 WebSocket Relay and budget guard | merged; 12/12 tests re-run by the orchestrator, constants corrected in ADR-0007 |
