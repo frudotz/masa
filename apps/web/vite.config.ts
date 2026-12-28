@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vite';
 import { rulesText } from './rules-text';
+import { pwa } from './pwa/plugin';
 
 const web = fileURLToPath(new URL('.', import.meta.url));
 const workspace = resolve(web, '../..');
@@ -11,6 +12,7 @@ export default defineConfig({
   base: process.env.VITE_BASE ?? '/',
   plugins: [
     svelte(),
+    pwa(),
     rulesText(resolve(workspace, 'docs/rules/short')),
     {
       name: 'masa:bundle-modules',
