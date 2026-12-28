@@ -109,6 +109,32 @@ describe('entering', () => {
       expect(await room.seats.get(ROOM)).toEqual(record);
     });
 
+    test('a full table lets a member back in with the code, and nobody else', async () => {
+      const room = await FakeRoom.open();
+      answer(room, false);
+      const first = await byCode(room);
+      await room.welcome(first);
+      first.close();
+      const full = (seat: boolean) => {
+        room.reply = (path) =>
+          path === '/v1/resume' && seat
+            ? { status: 200, body: { room: ROOM, seat: 1, ticket: path } }
+            : { status: 403, body: { error: 'refused' } };
+      };
+      full(true);
+      const back = await byCode(room);
+      await room.welcome(back);
+      expect(back.signingKey).toBe(first.signingKey);
+      back.close();
+      const calls = room.calls.length;
+      await expect(
+        RoomClient.join(room.deps, { code: 'OTHER' }, 'Ada', room.listen),
+      ).rejects.toMatchObject({ code: 'refused' });
+      expect(room.calls).toHaveLength(calls + 1);
+      full(false);
+      await expect(byCode(room)).rejects.toMatchObject({ code: 'refused' });
+    });
+
     test('a room that cannot answer now costs a member nothing', async () => {
       const { room, record } = await member();
       room.reply = (path) =>
@@ -153,6 +179,74 @@ describe('entering', () => {
     room.reply = () => ({ status: 403, body: { error: 'refused' } });
     await expect(room.join()).rejects.toMatchObject({ code: 'refused' });
     expect(await room.seats.get(ROOM)).toBeNull();
+  });
+
+  test('a late leave cannot forget a newly resumed seat', async () => {
+    const room = await FakeRoom.open();
+    const old = await room.joined();
+    room.socket.answers = false;
+    const leaving = old.leave();
+    const fresh = await room.join();
+    await room.welcome(fresh);
+    const saved = await room.seats.get(ROOM);
+    room.clock.advance(2_000);
+    await leaving;
+    expect(await room.seats.get(ROOM)).toEqual(saved);
+    fresh.close();
+    expect(
+      await RoomClient.resume(room.deps, ROOM, room.listen),
+    ).not.toBeNull();
+  });
+
+  test('a departed seat invalidates the roster even when its number and connection are reused', async () => {
+    const room = await FakeRoom.open();
+    const client = await room.joined();
+    const other = await FakeRoom.open();
+    room.socket.wire(
+      await room.roster([other.view().roomKey, client.signingKey]),
+    );
+    await until(() => client.roster !== null);
+    room.socket.receive(room.view({ seats: [room.view().seats[0]!] }));
+    await until(() => client.view?.seats.length === 1);
+    expect(client.roster).toBeNull();
+    room.socket.receive(room.view());
+    await until(() => client.view?.seats.length === 2);
+    expect(client.roster).toBeNull();
+  });
+
+  test('a roster that comes before its view stays', async () => {
+    const room = await FakeRoom.open();
+    const client = await room.joined();
+    const other = await FakeRoom.open();
+    room.socket.wire(
+      await room.roster([other.view().roomKey, client.signingKey]),
+    );
+    await until(() => client.roster !== null);
+    const { roster } = client;
+    const [first, second] = room.view().seats;
+    const connection = second!.connection + 1;
+    room.socket.receive(
+      room.view({ seats: [first!, { ...second!, connection }] }),
+    );
+    await until(() => client.view?.seats[1]?.connection === connection);
+    expect(client.roster).toBe(roster);
+  });
+
+  test('a refused knock clears its deadline', async () => {
+    const room = await FakeRoom.open();
+    const client = await RoomClient.join(
+      room.deps,
+      { code: 'CODE' },
+      'Ada',
+      room.listen,
+    );
+    await until(() => room.sockets.length === 1);
+    room.socket.receive({ type: 'knock', until: room.clock.now() + 60_000 });
+    await until(() => client.knockUntil !== null);
+    room.socket.receive({ type: 'error', code: 'refused' });
+    await until(() => client.status.state === 'stopped');
+    expect(client.status.state).toBe('stopped');
+    expect(client.knockUntil).toBeNull();
   });
 
   test('two tabs with the same link get one seat', async () => {

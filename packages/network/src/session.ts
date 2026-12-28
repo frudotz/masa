@@ -596,7 +596,13 @@ export class Session {
     if (!roster) return null;
     const { members } = roster.body;
     const member = members.find((item) => item.seat === seat);
-    return member !== undefined && match.isPlayer(member);
+    const current = this.view?.seats.find((item) => item.seat === seat);
+    return (
+      member !== undefined &&
+      current !== undefined &&
+      member.connectionGeneration === current.connection &&
+      match.isPlayer(member)
+    );
   }
 
   /** The match talks to its own players only, also if a seat got a new one meanwhile. */
