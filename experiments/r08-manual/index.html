@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'"
+    />
+    <link rel="icon" href="data:," />
+    <title>Manual connection</title>
+    <style>
+      body {
+        font:
+          1rem/1.5 system-ui,
+          sans-serif;
+        max-width: 42rem;
+        padding: 0 1rem;
+        margin: 2rem auto;
+      }
+      textarea {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+        margin: 0.25rem 0;
+        overflow-wrap: anywhere;
+      }
+      button,
+      select {
+        font: inherit;
+        min-height: 2.75rem;
+      }
+      section {
+        padding-block: 1rem;
+        border-bottom: 1px solid #bbc;
+      }
+      summary {
+        cursor: pointer;
+      }
+      details {
+        margin: 0.75rem 0;
+      }
+      canvas {
+        max-width: 100%;
+        height: auto;
+        image-rendering: pixelated;
+      }
+      output {
+        display: block;
+      }
+    </style>
+    <script type="module" src="./page.js"></script>
+  </head>
+  <body>
+    <h1>Manual connection</h1>
+    <p>
+      Share each code only with the person you want to play with. Keep both
+      pages open. Return the answer as soon as you can. This mode has no relay
+      and may fail even on the same Wi-Fi.
+    </p>
+    <div id="setup">
+      <p>
+        <label
+          ><input id="stun" type="checkbox" /> Use Cloudflare STUN to discover
+          internet-facing candidates</label
+        >
+      </p>
+      <label
+        >Guests
+        <select id="guests">
+          <option value="1">1</option>
+          <option value="2">2</option>
+        </select></label
+      >
+      <button id="host">Create as host</button>
+      <button id="guest">Join as guest</button>
+    </div>
+    <div id="slots"></div>
+    <p>
+      <button id="start" hidden>Start round</button>
+      <button id="move" hidden>Play turn</button>
+      <button id="reset">Reset</button>
+    </p>
+    <output id="status" aria-live="polite"></output>
+    <template id="slot">
+      <section>
+        <h2></h2>
+        <p data-state aria-live="polite"></p>
+        <details hidden open>
+          <summary>Share this code</summary>
+          <label
+            >Text code<textarea
+              data-output
+              readonly
+              rows="4"
+              autocomplete="off"
+              spellcheck="false"
+            ></textarea>
+          </label>
+          <canvas hidden role="img" aria-label="QR connection code"></canvas>
+        </details>
+        <label
+          ><span data-instructions></span
+          ><textarea
+            data-input
+            rows="4"
+            autocomplete="off"
+            spellcheck="false"
+          ></textarea>
+        </label>
+        <button></button>
+        <output aria-live="polite"></output>
+      </section>
+    </template>
+  </body>
+</html>
