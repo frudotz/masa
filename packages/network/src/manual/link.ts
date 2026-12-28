@@ -86,6 +86,11 @@ export function manualInvite(text: string, clock = systemClock): ExchangeCode {
   return invite;
 }
 
+/** No answer came of it, so the same invitation may be tried again. */
+export function releaseInvite(invite: ExchangeCode): void {
+  redeemed.delete(invite.session);
+}
+
 export class ManualLink {
   private readonly peer: RTCPeerConnection;
   private readonly channel: RTCDataChannel;
@@ -192,7 +197,9 @@ export class ManualLink {
     if (this.expires <= nowSeconds(this.clock))
       throw new ManualError('code-expired');
     if (this.state !== 'awaiting-answer') throw new ManualError('code-used');
-    this.connecting();
+    // The guest still has to hear of this, so only the end of the invitation limits the wait.
+    this.state = 'connecting';
+    this.on.changed();
     try {
       await this.peer.setRemoteDescription(answer.description);
       if (this.error) throw new ManualError(this.error);
@@ -209,7 +216,9 @@ export class ManualLink {
       throw new ManualError('code-expired');
     const candidates = this.candidates;
     this.candidates = [];
-    this.connecting();
+    this.state = 'connecting';
+    this.deadline(CONNECT_MS, 'connection-timeout');
+    this.on.changed();
     try {
       for (const candidate of candidates)
         await this.peer.addIceCandidate(candidate);
@@ -250,12 +259,6 @@ export class ManualLink {
     this.source = null;
     this.channel.close();
     this.peer.close();
-    this.on.changed();
-  }
-
-  private connecting(): void {
-    this.state = 'connecting';
-    this.deadline(CONNECT_MS, 'connection-timeout');
     this.on.changed();
   }
 

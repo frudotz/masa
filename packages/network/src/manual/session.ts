@@ -24,7 +24,7 @@ import type { Game, MatchProblem, Member } from '../match';
 import { readPair } from '../packet';
 import type { Item } from '../packet';
 import { matchStore } from '../store';
-import { ManualError, ManualLink, manualInvite } from './link';
+import { ManualError, ManualLink, manualInvite, releaseInvite } from './link';
 import type { ManualErrorCode, ManualLinkState } from './link';
 
 const HOST = 0;
@@ -204,9 +204,14 @@ export class ManualSession {
     answer: string;
   }> {
     const offer = manualInvite(invitation, options.clock);
-    const session = new ManualSession(options, await identity(), null);
-    const link = session.addLink(HOST, offer);
-    return { session, answer: await link.create(offer) };
+    try {
+      const session = new ManualSession(options, await identity(), null);
+      const link = session.addLink(HOST, offer);
+      return { session, answer: await link.create(offer) };
+    } catch (error) {
+      releaseInvite(offer);
+      throw error;
+    }
   }
 
   getSnapshot(): ManualSnapshot {
