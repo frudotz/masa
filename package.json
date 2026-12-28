@@ -7,16 +7,24 @@
     "node": "24.x"
   },
   "scripts": {
-    "check": "run-p check:types check:lint check:format",
+    "check": "run-p check:types check:lint check:format check:boundaries check:zero-cost",
     "check:types": "run-p check:types:tools check:types:workspace",
     "check:types:tools": "tsc -p tsconfig.json",
     "check:types:workspace": "corepack pnpm -r --parallel run check:types",
     "check:lint": "eslint .",
     "check:format": "prettier --check .",
+    "check:boundaries": "node scripts/check-boundaries.mjs",
+    "check:zero-cost": "./scripts/check-zero-cost",
+    "check:licenses": "node scripts/check-licenses.mjs",
+    "check:secrets": "secretlint \"**/*\" --format compact",
+    "check:audit": "corepack pnpm audit --audit-level high",
+    "check:workflow": "action-validator .github/workflows/ci.yml",
     "format": "prettier --write .",
     "test": "vitest run",
     "build": "corepack pnpm -r --parallel run build",
-    "test:e2e": "corepack pnpm --filter @masa/web build && playwright test"
+    "check:bundle": "node scripts/check-bundle.mjs",
+    "test:e2e": "corepack pnpm --filter @masa/web build && playwright test",
+    "sbom:generate": "corepack pnpm --recursive sbom --split --sbom-format cyclonedx --sbom-spec-version 1.6 --out dist/sbom/%s.cdx.json"
   },
   "devDependencies": {
     "@action-validator/cli": "0.6.0",
