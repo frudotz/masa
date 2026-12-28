@@ -1,8 +1,12 @@
 <script lang="ts">
   import type { MessageKey } from '@masa/i18n';
-  import { Button, Card, NoticeBanner, PlayerSeat } from '@masa/ui/components';
-  import { GAME_CATALOG, getGameById } from '../catalog/games';
-  import TrustNotice from '../components/TrustNotice.svelte';
+  import { Button } from '@masa/ui/components';
+  import { getGameById } from '../catalog/games';
+  import Tally from '../components/Tally.svelte';
+  import { finishedMatch } from '../games/session';
+  import type { GameUi } from '../games/types';
+  import { leaveTable, openRoom, playAgain } from '../lib/connection/play';
+  import { roomExtras } from '../lib/connection/room-extras';
   import { connection } from '../lib/connection/store';
   import { tLocale } from '../lib/i18n';
   import { preferences } from '../lib/preferences/preferences';
@@ -13,169 +17,204 @@
     params?: Readonly<Record<string, string | number>>,
   ): string => tLocale($preferences.locale, key, params);
 
-  const snapshot = $derived($connection);
-  const result = $derived(snapshot.lastResult);
-  const game = $derived(
-    getGameById(result?.gameId ?? snapshot.gameId) ?? GAME_CATALOG[0]!,
-  );
+  const match = $derived($finishedMatch);
+  let ui = $state.raw<GameUi | null>(null);
 
-  const displaySeats = $derived(
-    snapshot.seats.length > 0
-      ? snapshot.seats
-      : [
-          {
-            id: 'seat-local',
-            name: $preferences.nickname,
-            role: 'host' as const,
-            shape: 'circle' as const,
-            tone: 'amber' as const,
-            ready: true,
-            connected: true,
-            isLocal: true,
-          },
-          {
-            id: 'seat-bot-preview',
-            name: 'Masa Bot 1',
-            role: 'bot' as const,
-            shape: 'diamond' as const,
-            tone: 'teal' as const,
-            ready: true,
-            connected: true,
-            isLocal: false,
-          },
-        ],
-  );
-
-  const displayScores = $derived<Readonly<Record<string, number>>>(
-    result?.scores && Object.keys(result.scores).length > 0
-      ? result.scores
-      : { 'seat-local': 30, 'seat-bot-preview': 10 },
-  );
-
-  const effectiveWinnerId = $derived(
-    result ? result.winnerSeatId : 'seat-local',
-  );
-
-  const winnerName = $derived.by(() => {
-    if (!effectiveWinnerId) return null;
-    return displaySeats.find((s) => s.id === effectiveWinnerId)?.name ?? null;
+  $effect(() => {
+    const load = match && getGameById(match.gameId)?.loadUi;
+    if (load) void load().then((loaded) => (ui = loaded));
   });
 
-  const outcomeHeading = $derived.by(() => {
-    if (result?.outcome === 'ended-early') {
-      return t('resultEndedEarlyHeading');
-    }
-    if (winnerName) {
-      return t('resultWinnerHeading', { player: winnerName });
-    }
-    return t('resultDrawHeading');
+  const list = (names: readonly string[]) =>
+    new Intl.ListFormat($preferences.locale).format(names);
+  const title = $derived.by(() => {
+    if (!match) return t('endEmptyTitle');
+    const { outcome, names, seat, shared } = match;
+    if (outcome.reason === 'endEarly') return t('endEarly');
+    if (outcome.draw) return t('endDraw');
+    const winners = outcome.winners.map((winner) => names[winner]!);
+    if (winners.length === 0) return t('endNoResult');
+    if (winners.length > 1) return t('endShared', { players: list(winners) });
+    return !shared && outcome.winners[0] === seat
+      ? t('endWonYou')
+      : t('endWon', { player: winners[0]! });
+  });
+  const reason = $derived.by(() => {
+    const outcome = match?.outcome;
+    if (!match || !outcome?.reason || outcome.reason === 'endEarly')
+      return null;
+    const winner = outcome.winners[0] ?? 0;
+    return t(outcome.reason, {
+      player: match.names[winner]!,
+      other: match.names[winner === 0 ? 1 : 0]!,
+      ...outcome.values,
+    });
   });
 
-  function handleRematch(): void {
-    connection.adapter.rematch();
-    router.navigate(`/table/${game.gameId}`);
-  }
-
-  function handleChangeGame(): void {
+  function otherGame(): void {
+    const { roomCode } = connection.adapter.getSnapshot();
+    if (!roomCode) {
+      void openRoom(match!.gameId);
+      return;
+    }
     connection.adapter.returnToLobby();
-    const code = snapshot.roomCode ?? 'M4SA7K2P';
-    router.navigate(`/room/${code}`);
-  }
-
-  function handleLeave(): void {
-    connection.adapter.leaveRoom();
-    router.navigate('/');
+    router.navigate(`/room/${roomCode}`);
   }
 </script>
 
-<div class="result-page" data-testid="screen-result">
-  <header class="result-header">
-    <h1>{t('resultTitle')}</h1>
-    <p class="outcome-line" data-testid="result-outcome">{outcomeHeading}</p>
-  </header>
+<svelte:head><title>{title} · masa</title></svelte:head>
 
-  {#if snapshot.isDemo}
-    <NoticeBanner tone="demo" title={t('demoBadge')}>
-      {t('resultDemoNote')}
-    </NoticeBanner>
-  {/if}
-
-  <TrustNotice model={game.hiddenInformation} />
-
-  <Card testId="result-standings-card">
-    <div class="result-stack">
-      <h2>{t('resultStandingsTitle')} · {t(game.nameKey)}</h2>
-      <div class="standings-list">
-        {#each displaySeats as seat (seat.id)}
-          <PlayerSeat
-            name={seat.name}
-            shape={seat.shape}
-            tone={seat.tone}
-            isLocal={seat.isLocal}
-            localTag={t('lobbyTagYou')}
-            statusLabel={t('resultScoreLabel', {
-              score: displayScores[seat.id] ?? 0,
-            })}
-            statusTone={seat.id === effectiveWinnerId ? 'ok' : 'neutral'}
-          />
-        {/each}
-      </div>
-
-      <div class="result-actions">
-        <Button
-          variant="primary"
-          testId="result-rematch-btn"
-          onclick={handleRematch}
-        >
-          {t('resultRematch')}
-        </Button>
-        <Button
-          variant="secondary"
-          testId="result-change-game-btn"
-          onclick={handleChangeGame}
-        >
-          {t('resultChangeGame')}
-        </Button>
-        <Button variant="ghost" testId="result-leave-btn" onclick={handleLeave}>
-          {t('resultLeaveRoom')}
-        </Button>
-      </div>
+<div class="end" data-testid="screen-result">
+  {#if match}
+    <div class="board" role="img" aria-label={t('endBoardLabel')}>
+      {#if ui}
+        {const { Final } = $derived(ui)}
+        <Final view={match.view} seat={match.seat} names={match.names} />
+      {/if}
     </div>
-  </Card>
+  {/if}
+  <div class="paper">
+    <h1 data-testid="result-title">{title}</h1>
+    {#if match}
+      {#if reason}
+        <p class="reason" data-testid="result-reason">{reason}</p>
+      {/if}
+      {#if ui?.Standings}
+        {const { Standings } = $derived(ui)}
+        <div class="standings">
+          <Standings view={match.view} seat={match.seat} names={match.names} />
+        </div>
+      {/if}
+      {#if $roomExtras.tally.length > 0}
+        <div class="tally"><Tally rows={$roomExtras.tally} /></div>
+      {/if}
+      <div class="next">
+        <Button variant="main" big testId="result-again" onclick={playAgain}>
+          {t('endAgain')}
+        </Button>
+        <Button big testId="result-other" onclick={otherGame}>
+          {t('endOtherGame')}
+        </Button>
+        <Button variant="quiet" testId="result-leave" onclick={leaveTable}>
+          {t('tableLeave')}
+        </Button>
+      </div>
+    {:else}
+      <p class="reason">{t('endEmptyBody')}</p>
+      <div class="next">
+        <Button testId="result-home" onclick={() => router.navigate('/')}>
+          {t('actionHome')}
+        </Button>
+      </div>
+    {/if}
+  </div>
 </div>
 
 <style>
-  .result-page {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-    max-width: 46rem;
-    width: 100%;
-    margin-inline: auto;
+  .end {
+    display: grid;
+    grid-template-columns: min(100dvh - 110px, 52vw) minmax(0, 430px);
+    align-items: center;
+    justify-content: center;
+    gap: 0 64px;
+    min-height: 100dvh;
+    padding: 24px 40px;
+    overflow-x: clip;
   }
-
-  .result-header h1 {
-    font-size: clamp(1.45rem, 2.8vw, 1.9rem);
+  .board {
+    rotate: -1.5deg;
+    filter: drop-shadow(0 9px 9px rgb(18 50 43 / 0.32));
   }
-
-  .outcome-line {
-    font-size: 1.15rem;
-    font-weight: 700;
-    color: var(--accent-primary);
-    margin-top: 0.25rem;
+  .paper:only-child {
+    grid-column: 1 / 3;
+    text-align: center;
   }
-
-  .result-stack,
-  .standings-list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
+  .paper:only-child .next {
+    justify-content: center;
   }
-
-  .result-actions {
+  h1 {
+    font-size: 58px;
+    overflow-wrap: anywhere;
+  }
+  .reason {
+    margin-top: 10px;
+    font-size: 20px;
+    font-weight: 600;
+  }
+  .standings {
+    margin-top: 20px;
+  }
+  .tally {
+    width: 312px;
+    margin: 26px 0 0 -6px;
+    rotate: 1.5deg;
+    filter: drop-shadow(0 4px 4px rgb(18 50 43 / 0.3));
+  }
+  .next {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2);
-    padding-top: var(--space-2);
+    align-items: center;
+    gap: 10px 12px;
+    margin-top: 26px;
+  }
+  @media (max-width: 1000px) and (min-width: 761px) {
+    .end {
+      gap: 0 32px;
+      padding: 24px;
+    }
+    h1 {
+      font-size: 44px;
+    }
+  }
+  @media (max-width: 760px) {
+    .end {
+      grid-template-columns: 100%;
+      align-content: space-between;
+      gap: 12px;
+      padding: 14px 18px 8px;
+    }
+    .paper {
+      display: contents;
+    }
+    h1 {
+      order: 1;
+      font-size: 42px;
+      text-align: center;
+    }
+    .reason {
+      order: 2;
+      margin: 0;
+      font-size: 18px;
+      text-align: center;
+    }
+    .board {
+      order: 3;
+      width: min(272px, 78vw);
+      justify-self: center;
+    }
+    .standings {
+      order: 4;
+      margin: 0;
+    }
+    .tally {
+      order: 5;
+      justify-self: center;
+      width: 232px;
+      margin: 0;
+    }
+    .next {
+      order: 6;
+      margin: 0;
+    }
+    .next :global(.big) {
+      flex: 1;
+      min-height: 56px;
+      padding: 0 12px;
+      font-size: 20px;
+      white-space: nowrap;
+    }
+    .next :global(.quiet) {
+      width: 100%;
+    }
   }
 </style>

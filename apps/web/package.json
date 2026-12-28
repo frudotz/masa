@@ -10,6 +10,12 @@
     "preview": "vite preview --host localhost --strictPort"
   },
   "dependencies": {
+    "@masa/game-checkers": "workspace:*",
+    "@masa/game-chess": "workspace:*",
+    "@masa/game-color-cards": "workspace:*",
+    "@masa/game-fleet": "workspace:*",
+    "@masa/game-race-board": "workspace:*",
+    "@masa/game-sdk": "workspace:*",
     "@masa/i18n": "workspace:*",
     "@masa/ui": "workspace:*",
     "svelte": "5.63.0"

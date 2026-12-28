@@ -1,0 +1,356 @@
+<script lang="ts">
+  import type { MessageKey } from '@masa/i18n';
+  import { Button } from '@masa/ui/components';
+  import { GAME_CATALOG, type GameManifest } from '../catalog/games';
+  import GamePreview from '../components/GamePreview.svelte';
+  import Link from '../components/Link.svelte';
+  import { openRoom } from '../lib/connection/play';
+  import { connection } from '../lib/connection/store';
+  import { tLocale } from '../lib/i18n';
+  import { SOURCE_REPOSITORY_URL } from '../lib/legal';
+  import { preferences } from '../lib/preferences/preferences';
+  import { router } from '../lib/router/router';
+
+  const t = (
+    key: MessageKey,
+    params?: Readonly<Record<string, string | number>>,
+  ): string => tLocale($preferences.locale, key, params);
+
+  /* Where somebody put each game down, on a table of 1280 by 690. */
+  const places: Readonly<
+    Record<string, { x: number; y: number; w: number; r: number }>
+  > = {
+    'race-board': { x: 40, y: 18, w: 522, r: -3 },
+    fleet: { x: 596, y: 20, w: 384, r: 2.5 },
+    chess: { x: 1020, y: 14, w: 224, r: -2 },
+    'color-cards': { x: 598, y: 346, w: 372, r: 0 },
+    checkers: { x: 1000, y: 344, w: 254, r: 4 },
+  };
+
+  let code = $state('');
+  let codeError = $state(false);
+
+  const players = ({ minPlayers: min, maxPlayers: max }: GameManifest) =>
+    min === max
+      ? t('playersExact', { count: max })
+      : t('playersRange', { min, max });
+
+  function writeCode(event: Event & { currentTarget: HTMLInputElement }): void {
+    const typed = event.currentTarget.value
+      .toLocaleUpperCase('en')
+      .replace(/[^A-Z0-9]/g, '')
+      .slice(0, 8);
+    code = typed.length > 4 ? `${typed.slice(0, 4)} ${typed.slice(4)}` : typed;
+    event.currentTarget.value = code;
+    codeError = false;
+  }
+
+  function enter(event: SubmitEvent): void {
+    event.preventDefault();
+    const typed = code.replace(' ', '');
+    codeError = typed.length !== 8;
+    if (!codeError) router.navigate(`/room/${typed}?join=1`);
+  }
+</script>
+
+<svelte:head><title>{t('homeTitle')}</title></svelte:head>
+
+<div class="home" data-testid="screen-home">
+  <header>
+    <h1 class="logo">masa</h1>
+    <p class="lead">{t('homeLead')}</p>
+    {#if $connection.roomCode}
+      <Link to="/room/{$connection.roomCode}" testId="home-room-link">
+        {t('homeBackToRoom')}
+      </Link>
+    {/if}
+    <form onsubmit={enter} novalidate>
+      <label class="sr-only" for="room-code">{t('homeCodeLabel')}</label>
+      <input
+        type="text"
+        id="room-code"
+        value={code}
+        placeholder={t('homeCodeLabel')}
+        autocomplete="off"
+        autocapitalize="characters"
+        spellcheck="false"
+        aria-invalid={codeError}
+        aria-describedby={codeError ? 'room-code-error' : undefined}
+        data-testid="home-code-input"
+        oninput={writeCode}
+      />
+      <Button type="submit" testId="home-code-submit">
+        {t('homeCodeEnter')}
+      </Button>
+      {#if codeError}
+        <p id="room-code-error" class="code-error" role="alert">
+          {t('homeCodeError')}
+        </p>
+      {/if}
+    </form>
+  </header>
+
+  <ul class="table" aria-label={t('homeGamesLabel')}>
+    {#each GAME_CATALOG as game (game.gameId)}
+      {const { x, y, w, r } = $derived(places[game.gameId]!)}
+      <li
+        class="game {game.gameId}"
+        style:--x={x}
+        style:--y={y}
+        style:--w={w}
+        style:--r="{r}deg"
+      >
+        <button
+          type="button"
+          data-testid="home-game-{game.gameId}"
+          onclick={() => openRoom(game.gameId)}
+        >
+          <span class="thing"><GamePreview gameId={game.gameId} /></span>
+          <span class="name">
+            <b>{t(game.nameKey)}</b>
+            <span class="count">{players(game)}</span>
+          </span>
+        </button>
+      </li>
+    {/each}
+  </ul>
+
+  <footer>
+    <span class="owner" data-testid="home-attribution">{t('footerOwner')}</span>
+    <button
+      type="button"
+      class="plain"
+      lang={$preferences.locale === 'tr' ? 'en' : 'tr'}
+      data-testid="home-language"
+      onclick={() =>
+        preferences.setLocale($preferences.locale === 'tr' ? 'en' : 'tr')}
+    >
+      {t('homeLanguage')}
+    </button>
+    <Link to="/settings" testId="home-settings">{t('navSettings')}</Link>
+    <Link to="/about" testId="home-about">{t('navAbout')}</Link>
+    <a class="plain" href={SOURCE_REPOSITORY_URL} data-testid="home-source">
+      {t('navSource')}
+    </a>
+  </footer>
+</div>
+
+<style>
+  .home {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    overflow-x: clip;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 32px;
+    padding: 18px 40px 0;
+  }
+  .lead {
+    margin-right: auto;
+    font-size: 20px;
+    font-weight: 600;
+    font-stretch: 94%;
+  }
+  form {
+    position: relative;
+    display: flex;
+    gap: 8px;
+  }
+  input {
+    width: 176px;
+    height: 48px;
+    padding: 0 14px;
+    border: 2px solid var(--ink);
+    border-radius: 8px;
+    background: var(--paper);
+    font-weight: 700;
+    font-size: 20px;
+  }
+  input::placeholder {
+    color: #5b6966;
+    font-weight: 500;
+    opacity: 1;
+  }
+  .code-error {
+    position: absolute;
+    top: 54px;
+    right: 0;
+    z-index: 1;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: var(--ink);
+    color: #fff;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  /* --u is one unit of the drawn table; everything on it scales together. */
+  .table {
+    --u: min(100vw / 1280, (100dvh - 118px) / 690);
+    position: relative;
+    width: calc(1280 * var(--u));
+    height: calc(690 * var(--u));
+    margin: 0 auto;
+  }
+  .game {
+    position: absolute;
+    top: calc(var(--y) * var(--u));
+    left: calc(var(--x) * var(--u));
+    width: calc(var(--w) * var(--u));
+  }
+  .game button {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .thing {
+    display: block;
+    rotate: var(--r);
+    filter: drop-shadow(0 7px 6px rgb(18 50 43 / 0.34));
+    transition:
+      rotate 0.2s,
+      translate 0.2s;
+  }
+  .game button:hover .thing,
+  .game button:focus-visible .thing {
+    rotate: 0deg;
+    translate: 0 -6px;
+  }
+  .name {
+    display: block;
+    margin-top: calc(18 * var(--u));
+    text-align: center;
+  }
+  .name b {
+    font-weight: 800;
+    font-stretch: 88%;
+    font-size: max(22px, calc(31 * var(--u)));
+    line-height: 1.05;
+  }
+  .count {
+    margin-left: 8px;
+    font-size: 17px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .game button:hover b {
+    text-decoration: underline;
+    text-decoration-thickness: 3px;
+    text-underline-offset: 5px;
+  }
+
+  footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 24px;
+    margin-top: auto;
+    padding: 0 40px 8px;
+    font-size: 16px;
+  }
+  .owner {
+    margin-right: auto;
+  }
+  .plain {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+    cursor: pointer;
+  }
+
+  @media (max-width: 760px) {
+    header {
+      padding: 14px 18px 0;
+      gap: 8px 16px;
+    }
+    .lead {
+      order: 3;
+      width: 100%;
+      font-size: 18px;
+    }
+    form {
+      order: 2;
+      margin-left: auto;
+    }
+    input {
+      width: 128px;
+      padding: 0 10px;
+      font-size: 18px;
+    }
+    /* Things lie along the left edge of the table and hang over it. */
+    .table {
+      width: 100%;
+      height: auto;
+      padding: 18px 0 6px;
+    }
+    .game {
+      position: static;
+      width: 100%;
+    }
+    .game button {
+      position: relative;
+      display: flex;
+      align-items: center;
+      width: 100%;
+      height: calc((100dvh - 194px) / 5);
+      min-height: 122px;
+    }
+    .thing {
+      flex: none;
+      width: 148px;
+      margin-left: -20px;
+    }
+    .fleet .thing {
+      width: 246px;
+      margin-left: -112px;
+    }
+    .chess .thing {
+      width: 138px;
+      margin-left: -14px;
+    }
+    .color-cards .thing {
+      width: 176px;
+      margin-left: -30px;
+    }
+    .checkers .thing {
+      width: 142px;
+      margin-left: -16px;
+    }
+    .name {
+      position: absolute;
+      left: 166px;
+      margin: 0;
+      text-align: left;
+    }
+    .name b {
+      display: block;
+      font-size: 29px;
+    }
+    .count {
+      margin: 0;
+      font-size: 18px;
+    }
+    footer {
+      padding: 0 18px 8px;
+      gap: 0 18px;
+    }
+    .owner {
+      width: 100%;
+    }
+  }
+</style>

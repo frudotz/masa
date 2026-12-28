@@ -65,6 +65,24 @@ importers:
 
   apps/web:
     dependencies:
+      '@masa/game-checkers':
+        specifier: workspace:*
+        version: link:../../games/checkers
+      '@masa/game-chess':
+        specifier: workspace:*
+        version: link:../../games/chess
+      '@masa/game-color-cards':
+        specifier: workspace:*
+        version: link:../../games/color-cards
+      '@masa/game-fleet':
+        specifier: workspace:*
+        version: link:../../games/fleet
+      '@masa/game-race-board':
+        specifier: workspace:*
+        version: link:../../games/race-board
+      '@masa/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
       '@masa/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
