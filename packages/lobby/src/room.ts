@@ -131,6 +131,7 @@ type Entered = { readonly room: string; readonly ticket: string };
 export class RoomClient {
   view: RoomView | null = null;
   roster: Roster | null = null;
+  private rosterGeneration = 0;
   /** Known to the owner until the page is reloaded. Then only `rotate` brings a new one. */
   invite: Invite | null = null;
   /** End of the wait for the owner's answer, for a visitor who came with a code. */
@@ -420,7 +421,11 @@ export class RoomClient {
     const { deps, room, signingKey } = this;
     return withSeat(deps, room, async () => {
       const record = await deps.seats.get(room);
-      if (record?.signingKey === signingKey) await deps.seats.delete(room);
+      if (
+        record?.signingKey === signingKey &&
+        record.current === this.record.current
+      )
+        await deps.seats.delete(room);
     }).catch(() => undefined);
   }
 
@@ -548,6 +553,7 @@ export class RoomClient {
   private stop(reason: StopReason, resetAt: number | null = null): void {
     this.close();
     this.goodbye?.();
+    this.knockUntil = null;
     this.setStatus({ state: 'stopped', reason, resetAt });
   }
 
@@ -619,6 +625,11 @@ export class RoomClient {
   }
 
   private failure(failure: Failure): void {
+    if (failure.code === 'refused' && this.knockUntil !== null) {
+      this.stop('removed');
+      void this.forget();
+      return;
+    }
     if (failure.code !== 'quota')
       return this.listener({ type: 'failure', failure });
     const { clock } = this.deps;
@@ -662,6 +673,21 @@ export class RoomClient {
     if (view.room !== this.room) return;
     if (this.record.roomKey === null) await this.pin(view.roomKey);
     if (view.roomKey !== this.record.roomKey) return;
+    const previous = this.view;
+    if (
+      previous &&
+      (previous.seats.length !== view.seats.length ||
+        previous.seats.some(
+          (old) =>
+            !view.seats.some(
+              (seat) =>
+                seat.seat === old.seat && seat.connection === old.connection,
+            ),
+        ))
+    ) {
+      this.roster = null;
+      this.rosterGeneration++;
+    }
     this.view = view;
     this.offset = view.now - this.deps.clock.now();
     this.knockUntil = null;
@@ -694,7 +720,7 @@ export class RoomClient {
 
   private async wire(wire: Uint8Array): Promise<void> {
     if (!this.view || !this.record.roomKey) return;
-    const { room, record, view } = this;
+    const { room, record, view, rosterGeneration } = this;
     const packet = await authenticate(wire, webCryptoP256(subtle), {
       room,
       roomKey: record.roomKey!,
@@ -702,7 +728,11 @@ export class RoomClient {
     });
     const message = packet?.message;
     if (message && 'body' in message) {
-      if (message.body.kind !== 'ROSTER') return;
+      if (
+        message.body.kind !== 'ROSTER' ||
+        rosterGeneration !== this.rosterGeneration
+      )
+        return;
       this.roster = { body: message.body, sig: message.sig };
       return this.listener({ type: 'roster' });
     }
