@@ -299,6 +299,10 @@ export async function startLab(
     },
     stop: () => mf.dispose(),
   };
+  // Every run starts at 20:00 UTC, whatever the time is: rooms live 12 h and quotas end with the
+  // UTC day, so the hour of the run would decide which tests pass.
+  const day = 86_400_000;
+  await lab.advance((day + 20 * 3_600_000 - (Date.now() % day)) % day);
   return lab;
 }
 

@@ -252,6 +252,8 @@ describe('quota exhaustion', () => {
 
   test('relay: no first lease from 70%, renewals until 95%, then a typed pause', async () => {
     const lab = await startLab({ vars });
+    // Keep the simulated traffic within one UTC quota day.
+    await lab.advance(DAY - (lab.now() % DAY));
     const table = await lab.table(2);
     const send = async (count: number, from = 0) => {
       const [host, sender] = table.seats as [Client, Client];

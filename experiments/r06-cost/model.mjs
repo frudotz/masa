@@ -114,3 +114,43 @@ const P03_CAP = { blocks: 12, leases: 40, entriesPerMinute: 30, createsPerMinute
     return { rolls, frames, framesPerRoll: +(frames / rolls).toFixed(2), leases: used, matchesPerRoom: Math.floor(P03_CAP.leases / used), matchesPerDay: Math.floor(leases * 0.7 / used), relayLimit }
   }))
 }
+
+// P-06, MEASURED with Node 24.24.0 on macOS arm64, local workerd, one match per case.
+// MEASURE=1 corepack pnpm exec vitest run apps/web/src/runtime -t workerd --reporter=verbose
+// Fresh rooms over relay. Each row counts inbound binary frames from room setup through the
+// last certificate. The Worker routes them using the P-03 lease, without a new HTTP endpoint,
+// signaling command, timer or per-move row. Local play and bots use no server resources.
+{
+  const matches = [
+    ['chess', 2, 250], ['checkers', 2, 61], ['fleet', 2, 387],
+    ['color-cards', 2, 427], ['color-cards', 3, 163], ['color-cards', 4, 544],
+    ['race-board', 2, 733], ['race-board', 3, 1776], ['race-board', 4, 3751],
+  ]
+  console.log('P-06 measured relay traffic and additional budget costs, excluding room signaling')
+  console.table(matches.map(([game, seats, frames]) => {
+    const leases = Math.ceil(frames / LEASE)
+    return { game, seats, frames, leases, doReq: frames / 20 + leases, rowsWritten: leases * LEASE_COST.rowsWritten }
+  }))
+
+  // Different real rolls. Before: 47ee65a. After: b429f9d. The setup remainder includes the
+  // initial commitment. The 200 forced moves in the second match used no separate frames.
+  const phases = [
+    ['before', 'roll', 479, 479, 1544, 1758, 586],
+    ['before', 'move', 367, 271, 367, 1101, 367],
+    ['after', 'roll', 470, 582, 470, 1410, 470],
+    ['after', 'move', 137, 100, 137, 411, 137],
+  ]
+  console.log('P-06 measured four-seat race frames by message kind, excluding setup')
+  const rows = phases.map(([version, phase, actions, ACTION, PROPOSAL, VOTE, VOTE_CERTIFICATE]) => {
+    const frames = ACTION + PROPOSAL + VOTE + VOTE_CERTIFICATE
+    return { version, phase, actions, ACTION, PROPOSAL, VOTE, VOTE_CERTIFICATE, frames, framesPerAction: +(frames / actions).toFixed(2) }
+  })
+  console.table(rows)
+  const setup = 3751 - rows[2].frames - rows[3].frames
+  if (setup !== 6507 - rows[0].frames - rows[1].frames) throw new Error('Inconsistent setup counts')
+
+  // ASSUMED equal turns, no losses. docs/rules/race-board.md measured a 449-roll median
+  // and 31.9% choice rate. Guest roll = 6, host roll = 7, chosen move = 6 or 5.
+  const projected = Math.ceil(setup + 450 * (6.25 + 0.319 * 5.75))
+  console.log('P-06 model for 450 rolls, frames and leases', projected, Math.ceil(projected / LEASE))
+}
