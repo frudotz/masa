@@ -123,7 +123,9 @@ export class ToyGame implements Game {
   async decide(
     position: Position,
     action: Body<'ACTION'> | null,
+    ..._private: [opening?: Json, requested?: number | null]
   ): Promise<Decision | null> {
+    void _private;
     const die = action ? this.roll() : null;
     const entry = await this.entry(position, action, die);
     return (

@@ -29,6 +29,7 @@ import type {
 } from '@masa/protocol';
 import { ITEM_BYTES, pair, readPair } from './packet';
 import type { Item } from './packet';
+import { expandProposal, proposalItem } from './proposal';
 import type { MatchStore, PendingAction, Secret, Times } from './store';
 
 /** ADR-0003. The room service keeps the same limits. These also hold when it cannot be reached. */
@@ -59,6 +60,8 @@ export type Position = {
   readonly revision: number;
   readonly at: number;
   readonly members: readonly number[];
+  /** Every epoch up to this one, as granted. */
+  readonly epochs: EpochState['epochs'];
 };
 export type Decision = {
   /** Digest of the event, made with `eventDigest`. */
@@ -69,6 +72,10 @@ export type Decision = {
 };
 /** The rules of one match, as the game runtime provides them. */
 export interface Game {
+  /** A host action may ask one seat for the signed input to propose, e.g. a nonce.
+   * The host and responder must independently determine that seat from the committed log. */
+  request?(action: Body<'ACTION'>): number | null;
+  reply?(action: Body<'ACTION'>): Promise<Json>;
   /**
    * Authority only. Null refuses the action. With `action` null it may make an entry that nobody
    * asked for, such as skipping a seat that is out, or return null if there is none to make.
@@ -76,6 +83,9 @@ export interface Game {
   decide(
     position: Position,
     action: Body<'ACTION'> | null,
+    /** Private to the dealer. Verify against the seal in the signed payload. */
+    opening?: Json,
+    requested?: number | null,
   ): Promise<Decision | null>;
   /** The part of the secret that `seat` needs to check the entry. */
   detail(secret: Json, seat: number): Json;
@@ -280,7 +290,10 @@ export class Match {
   private outbox = new Map<number, Item[]>();
   /** The ends of answers. They can wait for everything else. */
   private late = new Map<number, Item[]>();
-  private readonly inbox = new Map<number, Signed<Body<'ACTION'>>>();
+  private readonly inbox = new Map<
+    number,
+    { signed: Signed<Body<'ACTION'>>; opening: Json }
+  >();
   /** The newest BASE signature of each seat. An honest seat makes one for each epoch. */
   private readonly bases = new Map<
     number,
@@ -333,6 +346,9 @@ export class Match {
 
   get start(): string {
     return this.options.start.id;
+  }
+  get gamePort(): Game {
+    return this.options.game;
   }
   get game(): string {
     return this.options.start.message.start.game;
@@ -396,7 +412,10 @@ export class Match {
    * Stores a move of this seat, then signs and sends it. False if no move is possible now, or if
    * the move is no JSON value or too large to send. Then nothing is stored.
    */
-  act(payload: Json): Promise<boolean> {
+  act(
+    payload: Json,
+    at?: { epoch: number; revision: number; opening?: Json },
+  ): Promise<boolean> {
     return this.run(async () => {
       const { state } = this;
       if (
@@ -408,7 +427,22 @@ export class Match {
         return false;
       if (!current(state).members.includes(this.options.seat)) return false;
       const revision = state.head.revision + 1;
-      const action = { revision, payload };
+      if (
+        at &&
+        (at.epoch !== current(state).number || at.revision !== revision)
+      )
+        return false;
+      const opening = at?.opening;
+      if (
+        opening !== undefined &&
+        (state.information !== 'hidden' ||
+          note({ detail: opening }).length > DETAIL_BYTES)
+      )
+        return false;
+      const action =
+        opening === undefined
+          ? { revision, payload }
+          : { revision, payload, opening };
       if (!isCarried(this.actionBody(action))) return false;
       await this.save(state, [], null, action);
       return true;
@@ -627,10 +661,16 @@ export class Match {
   private async apply({ tip, signed, action }: CommittedEntry): Promise<void> {
     const { epoch, revision, at } = signed.body;
     const secret = this.secrets.get(tip.hash);
-    const members = this.state.epochs.find(
-      ({ number }) => number === epoch,
-    )!.members;
-    const position = { start: this.start, epoch, revision, at, members };
+    const epochs = this.state.epochs.filter(({ number }) => number <= epoch);
+    const { members } = epochs.at(-1)!;
+    const position = {
+      start: this.start,
+      epoch,
+      revision,
+      at,
+      members,
+      epochs,
+    };
     try {
       if (secret === undefined) throw new Error('Missing secret');
       await this.options.game.apply(
@@ -709,7 +749,9 @@ export class Match {
   // --- Messages from other seats -----------------------------------------------------------------
 
   private async receive(from: number, item: Item): Promise<void> {
-    const [wire, second] = readPair(item) ?? [item];
+    const [first, second] = readPair(item) ?? [item];
+    const wire = second && !isWire(first) ? expandProposal(first) : first;
+    if (!wire) return;
     const detail = second && readNote(second)?.['detail'];
     if (!isWire(wire)) {
       const refused = readNote(wire)?.['refused'];
@@ -723,7 +765,34 @@ export class Match {
     if ('body' in message) {
       const { body, sig } = message;
       if (body.kind === 'ACTION') {
-        if (body.seat === from) this.inbox.set(from, { body, sig });
+        if (from === this.hub && body.seat === from) {
+          const { state, options } = this;
+          const { number, members } = current(state);
+          if (
+            state.phase === 'playing' &&
+            !state.result &&
+            !state.localVote &&
+            !this.action &&
+            body.epoch === number &&
+            body.revision === state.head.revision + 1 &&
+            body.actionId === body.revision &&
+            body.previous === state.head.hash &&
+            members.includes(options.seat) &&
+            options.game.reply &&
+            options.game.request?.(body) === options.seat
+          ) {
+            const payload = await options.game.reply(body);
+            const action = { revision: body.revision, payload };
+            if (isCarried(this.actionBody(action)))
+              await this.save(state, [], null, action);
+          }
+          return;
+        }
+        if (body.seat === from)
+          this.inbox.set(from, {
+            signed: { body, sig },
+            opening: detail ?? null,
+          });
         return;
       }
       if (body.kind === 'BASE') {
@@ -897,8 +966,7 @@ export class Match {
   ): Item | null {
     const secret = this.secrets.get(hash ?? '');
     if (secret === undefined) return null;
-    const wire = encodeWire({ kind: 'PROPOSAL', entry, action });
-    return pair(wire, this.detail(secret, seat));
+    return proposalItem(entry, action, this.detail(secret, seat));
   }
 
   private detail(secret: Json, seat: number): Item {
@@ -1010,18 +1078,24 @@ export class Match {
     const own = await game.decide(position, null);
     if (own) return this.draft(position, own, null);
     const action = this.ownAction();
-    if (action) {
+    const requested = action ? (game.request?.(action) ?? null) : null;
+    if (action && requested === null) {
       const signed = await this.sign(action);
-      const decision = await game.decide(position, action);
+      const decision = await game.decide(
+        position,
+        action,
+        this.action?.opening,
+      );
       if (decision) return this.draft(position, decision, signed);
       await this.refuse();
       return true;
     }
-    for (const [from, signed] of this.inbox) {
+    for (const [from, { signed, opening }] of this.inbox) {
       this.inbox.delete(from);
       const { body } = signed;
       if (
         from === seat ||
+        (requested !== null && requested !== from) ||
         body.epoch !== position.epoch ||
         body.revision !== position.revision ||
         body.previous !== this.state.head.hash ||
@@ -1030,7 +1104,7 @@ export class Match {
       )
         continue;
       const decision = isCarried(body)
-        ? await game.decide(position, body)
+        ? await game.decide(position, body, opening, requested)
         : null;
       if (decision) return this.draft(position, decision, signed);
       this.deny(from, body.revision);
@@ -1110,7 +1184,8 @@ export class Match {
   private position(at: number): Position {
     const { number: epoch, members } = current(this.state);
     const revision = this.state.head.revision + 1;
-    return { start: this.start, epoch, revision, at, members };
+    const { epochs } = this.state;
+    return { start: this.start, epoch, revision, at, members, epochs };
   }
 
   private lastTime(): number {
@@ -1184,7 +1259,15 @@ export class Match {
               const item = this.proposal(peer, signed, action, tip.hash);
               if (item) post(item);
             });
-      if (isHub || peer !== this.hub) continue;
+      if (isHub) {
+        const request = this.ownAction();
+        if (request && this.options.game.request?.(request) === peer)
+          await once(`request ${request.epoch} ${request.revision}`, async () =>
+            post(encodeWire(await this.sign(request))),
+          );
+        continue;
+      }
+      if (peer !== this.hub) continue;
       for (const body of intents)
         if (body.kind === 'VOTE' || body.kind === 'BASE')
           await once(`${body.kind} ${body.epoch} ${body.tip.hash}`, async () =>
@@ -1192,9 +1275,15 @@ export class Match {
           );
       const action = this.ownAction();
       if (action)
-        await once(`action ${action.epoch} ${action.revision}`, async () =>
-          post(encodeWire(await this.sign(action))),
-        );
+        await once(`action ${action.epoch} ${action.revision}`, async () => {
+          const wire = encodeWire(await this.sign(action));
+          const opening = this.action?.opening;
+          post(
+            opening === undefined
+              ? wire
+              : pair(wire, note({ detail: opening })),
+          );
+        });
     }
     await this.reportEvidence(intents, isHub);
   }
@@ -1312,7 +1401,12 @@ export class Match {
     if (this.isBehind || state.phase === 'recovering') return peers;
     if (state.phase !== 'playing') return null;
     const { localVote, votes } = state;
-    if (!localVote) return this.ownAction() ? peers : null;
+    if (!localVote) {
+      const action = this.ownAction();
+      if (!action) return null;
+      const requested = isHub ? this.options.game.request?.(action) : null;
+      return requested == null ? peers : [requested];
+    }
     return peers.filter(
       (seat) =>
         !isHub ||

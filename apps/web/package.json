@@ -13,10 +13,18 @@
     "@masa/game-checkers": "workspace:*",
     "@masa/game-chess": "workspace:*",
     "@masa/game-color-cards": "workspace:*",
+<<<<<<< HEAD
+=======
+    "@masa/game-engine": "workspace:*",
+>>>>>>> origin/main
     "@masa/game-fleet": "workspace:*",
     "@masa/game-race-board": "workspace:*",
     "@masa/game-sdk": "workspace:*",
     "@masa/i18n": "workspace:*",
+    "@masa/lobby": "workspace:*",
+    "@masa/network": "workspace:*",
+    "@masa/protocol": "workspace:*",
+    "@masa/storage": "workspace:*",
     "@masa/ui": "workspace:*",
     "svelte": "5.63.0"
   },
@@ -25,6 +33,7 @@
     "@sveltejs/vite-plugin-svelte": "7.4.0",
     "playwright-core": "1.66.1",
     "svelte-check": "4.8.2",
-    "vite": "8.4.6"
+    "vite": "8.4.6",
+    "fake-indexeddb": "6.2.9"
   }
 }
