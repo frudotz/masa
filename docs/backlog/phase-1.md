@@ -114,8 +114,9 @@ G1, P-02 ile aynı anda da yürüyebilir. G1 beklenen relay oranını verir; rel
   title: Manuel bağlantı modu
   depends_on: [P-04, P-05]
   allowed_paths: [packages/network/src/manual, apps/web/src/manual]
-  inputs: [ADR-0008, R-08]
+  inputs: [ADR-0008, R-08, R-08-addendum]
   acceptance:
+    - Önce kanıt: varsayılan ayarlı Firefox'ta misafir, yanıt 120 sn geç girilse de `failed` olmadan bağlanır (adayları bekletme yöntemi); olmazsa mod deneysel kalır
     - Signaling sunucusuna istek yapmadan iki kişilik tam maç; 3-4 kişi yıldız düzeni
     - NAT ve tarayıcı sınırları bağlanmadan önce ekranda; kod loglanmaz ve saklanmaz
   suggested_agent: Codex

@@ -11,5 +11,9 @@
 | Engine contract | ADR-0005 | plan section 5.1 | R-05 | orchestrator proposes |
 | Connectivity | ADR-0006: direct, then capped WebSocket Relay, then manual | TURN (forbidden) | owner mandate, R-06 | project owner |
 | Cost guard | ADR-0007: free plan is the guarantee, budget protects availability | paid plan, spend alerts (forbidden) | owner mandate, provider docs | project owner |
-| Serverless connection | ADR-0008 | none | owner mandate, R-08 pending | project owner |
+| Serverless connection | ADR-0008 | none | owner mandate, R-08 | project owner |
+| Licence | AGPL-3.0-only, plus author attribution under section 7(b) in `NOTICE.md`. The UI must show the attribution and a link to the source (section 13), so the source has to be reachable by users at release | MIT, Apache-2.0 | owner, 2026-12-28 | project owner |
+| Repository | public since 2026-12-28; commits, pushes, PRs, merges and GitHub Actions on standard runners approved; deploys are not | none | owner, 2026-12-28 | project owner |
+| Cloudflare account | the owner states it is on Workers Free | none | owner, 2026-12-28 | project owner |
+| G1 test link | a temporary free `cloudflared` link is approved for the real network test | none | owner, 2026-12-28 | project owner |
 | Card dealer | host deals; the DO dealer option is closed for the MVP because it would spend scarce free rows | DO dealer | R-06 | project owner to confirm the trust text |

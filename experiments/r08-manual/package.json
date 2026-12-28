@@ -1,0 +1,31 @@
+{
+  "name": "r08-manual",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "build": "esbuild src/page.ts --bundle --format=esm --outfile=dist/page.js && cp index.html dist/index.html",
+    "check": "tsc --noEmit",
+    "test": "npm run check && node --test lab/codec.test.ts",
+    "sizes": "node lab/sizes.ts",
+    "serve": "npm run build && node lab/server.ts",
+    "bench": "npm run build && node lab/bench.ts",
+    "faults": "npm run build && node lab/faults.ts",
+    "udp-fault": "npm run build && node lab/udp-fault.ts"
+  },
+  "dependencies": {
+    "qrcode": "1.5.4"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/qrcode": "1.5.5",
+    "esbuild": "0.28.2",
+    "fast-check": "4.8.0",
+    "playwright": "1.65.0",
+    "prettier": "3.10.3",
+    "typescript": "7.1.2"
+  }
+}

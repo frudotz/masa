@@ -30,4 +30,4 @@ Aylık işletim maliyeti 0 TL olmalıdır. Ürün yalnız GitHub Pages, Cloudfla
 
 ## Lisans
 
-Proje sahibi henüz Masa için lisans seçmedi. Üçüncü taraf bağımlılıklarının lisansları [üçüncü taraf bildirimlerinde](THIRD_PARTY_NOTICES.md) yer alır.
+Masa, [GNU AGPL-3.0](LICENSE) ile lisanslanır (`AGPL-3.0-only`). Kopyalarda ve değiştirilmiş sürümlerde [NOTICE.md](NOTICE.md) dosyasındaki yazar atfı korunmalıdır. Değiştirilmiş bir sürümü ağ üzerinden sunanlar, kullanıcılarına kaynak kodunu da sunmalıdır. Üçüncü taraf bağımlılıklarının lisansları [üçüncü taraf bildirimlerinde](THIRD_PARTY_NOTICES.md) yer alır.

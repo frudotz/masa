@@ -16,7 +16,9 @@ PLAYWRIGHT_BROWSERS_PATH="$browser_cache" COREPACK_HOME="$corepack_cache" \
 
 `pnpm check:bundle` Vite çıktısında statik giriş grafiğini ve oyuna özel JavaScript'i denetler. Dinamik katalog modüllerini `apps/web/src/catalog/`, oyun modüllerini `games/<oyun>/` altında tutun. `pnpm sbom:generate` CycloneDX dosyalarını `dist/sbom/` altına yazar.
 
-## Özel depoda GitHub Actions
+## GitHub Actions ve maliyet
+
+Depo 28 Aralık 2026'dan beri herkese açık. Herkese açık depolarda standart GitHub barındırmalı çalıştırıcılar ücretsizdir. Aşağıdaki kota notları depo yeniden özel yapılırsa geçerlidir. Böyle bir durumda önce `MASA_ACTIONS_ZERO_COST` değişkenini kaldırın. Büyük (larger) çalıştırıcılar her durumda yasaktır.
 
 SOURCED (2026-12-28). Dahil işlem kotası GitHub hesabı düzeyinde paylaşılır ve fatura dönemi başında yenilenir. Geçerli ödeme yöntemi yoksa kota dolunca çalıştırmalar engellenir. Geçerli bir ödeme yöntemiyle aşım faturalanabilir. GitHub, durdurma etkin bir bütçe sınırına ulaşıldığında ek kullanımı engeller. Önbellek limitini dahil kotanın üzerine çıkarmayın. [GitHub Actions faturalandırması](https://docs.github.com/en/billing/concepts/product-billing/github-actions), [harcama bütçeleri](https://docs.github.com/en/billing/how-tos/set-up-budgets)
 
