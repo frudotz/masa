@@ -103,7 +103,7 @@ export const tr = {
     'Yeni oda ve aktarma yarına kadar kapalı ({time}). Süren doğrudan maçlar, aynı cihazda oyun ve botlar çalışıyor. Ücret çıkmaz.',
   connRelayDisabledLabel: 'Aktarma şu an kapalı',
   connRelayDisabledDetail:
-    'Doğrudan bağlanamayan oyuncular için aktarma kapalı. Yeniden dene, kod değiş tokuşuyla bağlan ya da aynı cihazda oynayın.',
+    'Doğrudan bağlanamayan oyuncular için aktarma kapalı. Yeniden dene ya da aynı cihazda oynayın.',
   connEndMatch: 'Maçı bitir',
   connUseManual: 'Kodla bağlan',
   connStalledLabel: '{player|in} hamlesi gelmiyor',
@@ -124,15 +124,6 @@ export const tr = {
   manualApplyAnswer: 'Bağlan',
   manualAnswerError: 'Bu kod eksik görünüyor. Tamamını yapıştır.',
   manualConnected: 'Bağlandınız.',
-
-  // Trial room, only while the connection behind the shell is a stand-in
-  demoNote:
-    'Online oyun henüz bağlı değil: buradaki oda ve kişiler deneme, rakipleri bot oynatıyor.',
-  demoStateLabel: 'Deneme durumu',
-  demoKnock: 'Kapıda biri var',
-  demoStalled: 'Hamle gelmiyor',
-  demoDoorWaiting: 'Kapıda bekliyorum',
-  demoDoorRefused: 'İçeri alınmadım',
 
   // Table
   tableMenu: 'Menü',
@@ -159,7 +150,6 @@ export const tr = {
   endShared: '{players} birlikte kazandı',
   endDraw: 'Berabere',
   endNoResult: 'Sonuç yok',
-  endEarly: 'Maç yarıda bitti',
   endAgain: 'Bir daha',
   endOtherGame: 'Başka oyun',
   endBoardLabel: 'Son durum',
@@ -216,7 +206,7 @@ export const tr = {
     'Odadakiler sayfanın başka bir sürümünü kullanıyor. Hepiniz sayfayı yenileyin.',
   errorConnectionFailedTitle: 'Bağlanılamadı',
   errorConnectionFailedBody:
-    'Ne doğrudan ne de aktarma ile bağlanılabildi. Yeniden dene, kodla bağlan ya da aynı cihazda oyna.',
+    'Ne doğrudan ne de aktarma ile bağlanılabildi. Yeniden dene ya da aynı cihazda oyna.',
   errorHostLostTitle: 'Oda kapandı',
   errorHostLostBody:
     'Kurucunun bağlantısı koptu ve dönmedi. Maç burada bitti, kazanan yok.',
@@ -301,6 +291,97 @@ export const tr = {
   chessEndSeventyFive: '75 hamledir taş alınmadı, piyon sürülmedi.',
   chessEndFifty: '50 hamledir taş alınmadı, piyon sürülmedi.',
   chessEndBareKing: '{other|in} elinde yalnız şah vardı.',
+
+  // Online rooms
+  setupInvite: 'Arkadaşını çağır',
+  setupInviting: 'Oda kuruluyor…',
+  setupBots: 'Botlarla oyna',
+  setupContinue: 'Yarım maça devam et',
+  onlineOff:
+    'Online oyun bu kurulumda kapalı. Botlarla ve aynı cihazda oynayabilirsin.',
+  netRelayOnly: 'Adresimi gizle, aktarmayla oyna',
+  netRelayHint: 'Aktarma daha yavaş olabilir ve günlük kotayla sınırlıdır.',
+  roomConnecting: 'Masaya bağlanılıyor…',
+  roomNeedLink: 'Bağlantı bekleniyor',
+  roomGuestTitle: '{player|in} masası',
+  roomGuestNoTable: 'Kurucuya bağlanınca hazır olabilirsin.',
+  roomLock: 'Odayı kilitle',
+  roomUnlock: 'Kilidi aç',
+  roomLocked: 'Oda kilitli, yeni kimse giremez.',
+  roomNewLink: 'Yeni link al',
+  roomNewLinkHint: 'Sayfa yenilendi. Yeni link alırsan eskisi geçmez olur.',
+  roomRemovePlayer: '{player|i} çıkar',
+  roomMatchOver: 'Maç bitti.',
+  roomWaitNext: 'Kurucu yeni maç açınca hazır olabilirsin.',
+  roomBackToTable: 'Masaya dön',
+  roomSeeResult: 'Sonucu gör',
+  doorLinkGoneTitle: 'Davet linkini yeniden aç',
+  doorLinkGoneBody:
+    'Bu sayfa davet anahtarını saklamaz. Linke bir daha dokun ya da oda koduyla gir.',
+  errRefused:
+    'Giremedin: oda kapanmış, dolmuş ya da kilitlenmiş olabilir. Link ya da kod da eskimiş olabilir.',
+  errQuota:
+    'Bugünlük online kota doldu. Saat {time} olunca açılır. Botlar ve aynı cihazda oyun çalışıyor.',
+  errUsedUp: 'Bu oda kullanım sınırına geldi. Yeni bir oda açın.',
+  errRate: 'Çok sık denendi. Birkaç dakika sonra yeniden dene.',
+  errFormat: 'Kod ya da link hatalı görünüyor.',
+  errUnavailable: 'Oda servisi şu an cevap veremiyor. Biraz sonra dene.',
+  errUnreachable:
+    'Oda servisine ulaşılamadı. İnternetini kontrol et; botlarla yine oynayabilirsin.',
+  errStorage: 'Tarayıcı kaydetmeye izin vermiyor. Online oda için bu gerekli.',
+  connConnectingLabel: 'Bağlanılıyor…',
+  connReplacedTitle: 'Bu masa başka sekmede açık',
+  connReplacedBody: 'Oradan devam et ya da masayı buraya al.',
+  connTakeBack: 'Burada oyna',
+  connRemovedTitle: 'Masadan çıkarıldın',
+  connRemovedBody: 'Kurucu seni odadan çıkardı.',
+  connClosedTitle: 'Oda kapandı',
+  connClosedBody: 'Bu oda artık yok. Yeni bir masa kurabilirsin.',
+  connLostServiceTitle: 'Oda servisine ulaşılamıyor',
+  connLostServiceBody: 'Yeniden dene. Doğrudan bağlıysanız maç sürer.',
+  connStorageTitle: 'Tarayıcı kaydedemiyor',
+  connStorageBody: 'Yer açıp yeniden dene. O zamana kadar hamlen gitmez.',
+  connStoreLostTitle: 'Maç kaydı kayboldu',
+  connStoreLostBody:
+    'Bu cihazdaki kayıt silinmiş, bu maçta artık hamle yapamazsın.',
+  connRefusedEntryTitle: 'Maç durdu',
+  connRefusedEntryBody:
+    'Kurucunun cihazı kurallara uymayan bir hamle gönderdi.',
+  connGameFailedTitle: 'Oyun bu cihazda takıldı',
+  connGameFailedBody: 'Sayfayı yenile. Olmazsa masadan kalk.',
+  connReload: 'Yenile',
+  connLostLayoutTitle: 'Filonun kaydı bu cihazda yok',
+  connLostLayoutBody:
+    'Yerleşim olmadan atışlara cevap veremezsin. Menüden pes edebilirsin.',
+  connWatchingTitle: 'Artık izliyorsun',
+  connWatchingBody: 'Masadakiler sensiz devam ediyor.',
+  connStalledGuestDetail: 'Yeniden iste ya da masadan kalk.',
+  connRemovalWait: 'Diğerlerinin onayı bekleniyor.',
+  connRemovalAsked: 'Diğerleri {player} olmadan devam etmek istiyor.',
+  connRemovalLater:
+    'Dönmezse saat {time} sonrası {player} olmadan devam edebilirsiniz.',
+  connContinueWithout: '{player} olmadan devam et',
+  connDeadline:
+    'Bağlantısı koptu. Saat {time} olana kadar dönmezse maç sonuçsuz biter.',
+  connDealerAway:
+    'Kartları dağıtan cihazın bağlantısı koptu. Dönmezse maç biter.',
+  connUsedUpTitle: 'Bu oda sınırına geldi',
+  connUsedUpBody: 'Sonraki maç için yeni bir oda açın.',
+  connSuggestNewRoom:
+    'Bu oda aktarmayı kullandı. Sonraki maç için yeni oda açmak iyi olur.',
+  connNewRoom: 'Yeni oda aç',
+  actBusy: 'Bir saniye, önceki hamle gidiyor.',
+  actStorage: 'Kaydedilemedi. Yeniden dene.',
+  actNotPlaying: 'Bu maçta hamle yapamazsın.',
+  actMatchEnded: 'Maç bitti.',
+  startNotOwner: 'Oyunu yalnız kurucu başlatır.',
+  startNotReady: 'Herkes bağlı ve hazır olmalı.',
+  startRunning: 'Maç sürüyor.',
+  endByLeft: 'Bir oyuncu ayrıldı.',
+  endByTimeout: 'Oyuncu zamanında dönmedi.',
+  endByClash: 'Çelişen hamleler görüldü, maç sayılmadı.',
+  endDealerLost: 'Kartları dağıtan cihaz ayrıldı.',
+  endNewTable: 'Kurucu yeni masa açtı.',
 
   // Amiral Battı
   fleetMine: 'Benim denizim',

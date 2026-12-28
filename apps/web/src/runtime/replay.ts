@@ -206,9 +206,13 @@ export class Replay extends Port {
             ]
           : []),
       ];
+      this.revision = at.revision;
       if ('shots' in this.view && !this.view.commitments[this.seat])
         this.placed = !!(await this.table.storage.update('fleet:' + at.start));
-    } else this.events = [];
+    } else {
+      this.events = [];
+      this.revision = at.revision;
+    }
     if (step.draft.public.s) this.rolls++;
     if (step.draft.public.c) this.future = (secret as Draft).future ?? null;
     this.round = step.round;

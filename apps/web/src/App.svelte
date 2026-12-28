@@ -13,6 +13,7 @@
   import RoomScreen from './screens/RoomScreen.svelte';
   import RulesScreen from './screens/RulesScreen.svelte';
   import SettingsScreen from './screens/SettingsScreen.svelte';
+  import SetupScreen from './screens/SetupScreen.svelte';
   import TableScreen from './screens/TableScreen.svelte';
 
   const t = (key: MessageKey): string => tLocale($preferences.locale, key);
@@ -23,7 +24,7 @@
     document.documentElement.dataset['surface'] =
       route.screen === 'table'
         ? route.gameId
-        : route.screen === 'lobby'
+        : route.screen === 'lobby' || route.screen === 'setup'
           ? 'room'
           : 'table';
   });
@@ -56,14 +57,14 @@
 <main id="main" tabindex="-1">
   {#if route.screen === 'catalogue'}
     <HomeScreen />
+  {:else if route.screen === 'setup'}
+    <SetupScreen gameId={route.gameId} />
   {:else if route.screen === 'lobby'}
-    <RoomScreen
-      roomCode={route.code}
-      preJoin={route.preJoin}
-      invitedGameId={route.invitedGameId}
-    />
+    <RoomScreen roomCode={route.code} invitedGameId={route.invitedGameId} />
   {:else if route.screen === 'table'}
-    {#key route.gameId}<TableScreen gameId={route.gameId} />{/key}
+    {#key `${route.gameId} ${route.room}`}
+      <TableScreen gameId={route.gameId} roomId={route.room} />
+    {/key}
   {:else if route.screen === 'result'}
     <ResultScreen />
   {:else if route.screen === 'settings'}

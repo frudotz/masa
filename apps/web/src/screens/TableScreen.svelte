@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { get } from 'svelte/store';
   import type { MessageKey } from '@masa/i18n';
   import { Button, Dialog, Notice, ToggleField } from '@masa/ui/components';
   import { GAME_CATALOG, getGameById } from '../catalog/games';
@@ -8,9 +9,27 @@
   import type { MatchFrame } from '../games/feed';
   import { finishSession, session } from '../games/session';
   import type { ActResult, GameUi } from '../games/types';
-  import { leaveTable, startBotMatch } from '../lib/connection/play';
-  import { roomExtras } from '../lib/connection/room-extras';
-  import { connection, toastController } from '../lib/connection/store';
+  import {
+    enterLocalTable,
+    leaveLocal,
+    leaveRoom,
+    noticeAction,
+    resumeRoom,
+    seatOnline,
+  } from '../lib/connection/play';
+  import {
+    actMessage,
+    brokenOff,
+    connectionNotice,
+    type NoticeAction,
+  } from '../lib/connection/status';
+  import {
+    localRuntime,
+    localTable,
+    onlineTable,
+    toastController,
+  } from '../lib/connection/store';
+  import { clockTime } from '../lib/dom';
   import { tLocale } from '../lib/i18n';
   import { preferences } from '../lib/preferences/preferences';
   import { router } from '../lib/router/router';
@@ -18,9 +37,11 @@
 
   interface Props {
     gameId: string;
+    /** Set for a match in a room. */
+    roomId: string | null;
   }
 
-  let { gameId }: Props = $props();
+  let { gameId, roomId }: Props = $props();
 
   const t = (
     key: MessageKey,
@@ -28,11 +49,18 @@
   ): string => tLocale($preferences.locale, key, params);
 
   const game = $derived(getGameById(gameId) ?? GAME_CATALOG[0]!);
-  const match = $derived($session?.gameId === gameId ? $session : null);
-  const snapshot = $derived($connection);
-  const stopped = $derived(
-    snapshot.mode === 'paused' || snapshot.mode === 'reconnecting',
+  const match = $derived(
+    $session?.gameId === gameId && $session.room === roomId ? $session : null,
   );
+  const table = $derived(roomId === null ? $localTable : $onlineTable);
+  const mine = $derived(roomId !== null && table?.room?.room === roomId);
+  const notice = $derived(
+    table && (roomId === null ? match : mine)
+      ? connectionNotice(table, (at) => clockTime(at, $preferences.locale))
+      : null,
+  );
+  /* A match over the relay plays like any other: it is said once and covers no board. */
+  const relayed = $derived(notice?.id === 'relay');
 
   let ui = $state.raw<GameUi | null>(null);
   let failed = $state(false);
@@ -41,9 +69,44 @@
   let shownRevision = 0;
   let ending = false;
 
-  // Someone opened the address of a table directly: start against bots.
+  // The address was opened directly, or the page was reloaded.
   $effect(() => {
-    if ($session?.gameId !== gameId) untrack(() => void startBotMatch(gameId));
+    const room = roomId;
+    const id = gameId;
+    untrack(() => {
+      if (room === null) {
+        if (!match) void enterLocalTable(id);
+      } else if (!mine)
+        void resumeRoom(room)
+          .catch(() => false)
+          .then((found) => {
+            if (!found) router.navigate(`/room/${room}`);
+          });
+    });
+  });
+
+  // The room decides which match lies on the table.
+  $effect(() => {
+    if (!mine || !table) return;
+    const room = table.room!;
+    if (table.view && room.match && table.game) {
+      if (table.game !== gameId)
+        router.navigate(`/table/${table.game}?room=${roomId}`);
+      else {
+        const now = table;
+        untrack(() => void seatOnline(now));
+      }
+    } else if (
+      room.matchStatus === 'lobby' &&
+      table.game &&
+      room.service?.state !== 'stopped'
+    )
+      router.navigate(`/room/${roomId}`);
+  });
+
+  $effect(() => {
+    if (relayed)
+      untrack(() => toastController.push(t('connRelayDetail'), 'info'));
   });
 
   async function load(): Promise<void> {
@@ -59,6 +122,7 @@
   $effect(() => {
     if (!match) return;
     ending = false;
+    frame = null;
     const { feed } = match;
     return untrack(() =>
       feed.subscribe((next) => {
@@ -66,6 +130,10 @@
         finishWhenShown();
       }),
     );
+  });
+  // A board that loads after its match is already over.
+  $effect(() => {
+    if (ui) untrack(finishWhenShown);
   });
 
   function onshown(revision: number): void {
@@ -76,24 +144,36 @@
 
   /** The last move stays on the board for a moment before the score paper comes. */
   function finishWhenShown(): void {
-    const outcome = frame && ui?.outcome(frame.view);
-    if (!match || !frame || !outcome || ending) return;
+    if (!ui || !match || !frame || ending) return;
+    const now = get(match.room === null ? localTable : onlineTable);
+    if (!now) return;
+    // A match in a room can also end without anything changing on the board.
+    const broken = match.room === null ? null : brokenOff(now);
+    const outcome =
+      ui.outcome(frame.view) ??
+      (broken && { winners: [], draw: false, reason: broken.reason });
+    if (!outcome) return;
     if (shownRevision < (frame.events.at(-1)?.revision ?? 0)) return;
     ending = true;
     playSound('end', 0.5);
-    const { names, shared } = match;
+    const playing = match;
     const { view, seat } = frame;
     setTimeout(
       () => {
-        if ($session !== match) return;
-        const winner = outcome.winners[0];
-        const alone = !outcome.draw && outcome.winners.length === 1;
-        connection.adapter.finishMatch(
-          alone ? (snapshot.seats[winner!]?.id ?? null) : null,
-          {},
-        );
-        if (!outcome.draw) roomExtras.countMatch(names, outcome.winners);
-        finishSession({ gameId, names, shared, seat, view, outcome });
+        if ($session !== playing) return;
+        const { key, names, shared, room } = playing;
+        const last = get(room === null ? localTable : onlineTable)!;
+        finishSession({
+          key,
+          gameId,
+          names,
+          shared,
+          room,
+          seat,
+          view,
+          outcome,
+          wins: last.wins,
+        });
         router.navigate('/result');
       },
       $preferences.reducedMotion ? 60 : 1500,
@@ -103,7 +183,7 @@
   async function act(intent: unknown): Promise<ActResult> {
     if (!match) return { ok: false, code: 'match-ended' };
     const answer = await match.feed.act(intent);
-    if (!answer.ok) toastController.push(t('tableActionRefused'), 'warn');
+    if (!answer.ok) toastController.push(t(actMessage(answer.code)), 'warn');
     return answer;
   }
 
@@ -118,19 +198,12 @@
       toastController.push(t('tableDrawOffered'), 'info');
   }
 
-  function endMatch(): void {
-    connection.adapter.finishMatch(null, {}, true);
-    if (match && frame)
-      finishSession({
-        gameId,
-        names: match.names,
-        shared: match.shared,
-        seat: frame.seat,
-        view: frame.view,
-        outcome: { winners: [], draw: false, reason: 'endEarly' },
-      });
-    router.navigate('/result');
+  function onaction(action: NoticeAction): void {
+    if (roomId !== null) void noticeAction(action);
+    else void localRuntime().then((runtime) => runtime.retryConnection());
   }
+
+  const leave = () => (roomId === null ? leaveLocal() : leaveRoom());
 </script>
 
 <svelte:head><title>{t(game.nameKey)} · masa</title></svelte:head>
@@ -170,7 +243,7 @@
         seat={frame.seat}
         names={match.names}
         events={frame.events}
-        busy={frame.busy || stopped}
+        busy={frame.busy}
         shared={match.shared}
         {act}
         {onshown}
@@ -180,30 +253,9 @@
     <p class="wait" role="status">{t('tableLoading')}</p>
   {/if}
 
-  {#if $roomExtras.stalledSeatName}
-    <div class="note" data-testid="table-stalled">
-      <Notice
-        title={t('connStalledLabel', { player: $roomExtras.stalledSeatName })}
-      >
-        <p>{t('connStalledDetail')}</p>
-        {#snippet actions()}
-          <Button onclick={() => roomExtras.set({ stalledSeatName: null })}>
-            {t('actionRetry')}
-          </Button>
-          <Button onclick={endMatch}>{t('connStalledRemove')}</Button>
-          <Button variant="quiet" onclick={() => (dialog = 'leave')}>
-            {t('tableLeave')}
-          </Button>
-        {/snippet}
-      </Notice>
-    </div>
-  {:else if !['direct', 'local', 'manual'].includes(snapshot.mode)}
-    <div class="note" data-testid="table-note" data-status={snapshot.mode}>
-      <ConnectionNote
-        {snapshot}
-        onretry={() => connection.adapter.retryConnection()}
-        onend={endMatch}
-      />
+  {#if notice && !relayed}
+    <div class="note" data-testid="table-note" data-status={notice.id}>
+      <ConnectionNote {notice} {onaction} />
     </div>
   {/if}
 </div>
@@ -294,7 +346,7 @@
     <Button
       variant="main"
       testId="confirm-yes"
-      onclick={dialog === 'leave' ? leaveTable : resign}
+      onclick={dialog === 'leave' ? leave : resign}
     >
       {dialog === 'leave' ? t('tableLeave') : t('tableResign')}
     </Button>

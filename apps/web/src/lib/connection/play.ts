@@ -1,78 +1,221 @@
+/* Everything a screen can do with a table. Only `createRoom`, `joinRoom` and `resumeRoom` ever
+   speak to the room service. */
 import { get } from 'svelte/store';
 import { getGameById } from '../../catalog/games';
-import { closeSession, finishedMatch, openSession } from '../../games/session';
+import { runtimeFeed } from '../../games/runtime-feed';
+import { closeSession, openSession, session } from '../../games/session';
+import type { GameId, Person, Runtime, Snapshot } from '../../runtime';
 import { tLocale } from '../i18n';
 import { preferences } from '../preferences/preferences';
 import { router } from '../router/router';
-import { roomExtras } from './room-extras';
-import { connection } from './store';
+import type { NoticeAction } from './status';
+import { localRuntime, onlineRuntime, toastController } from './store';
 
-const nickname = () => get(preferences).nickname;
-
-/** Sets up a table for this game and goes there. */
-export async function openRoom(gameId: string): Promise<void> {
-  roomExtras.clear();
-  const code = await connection.adapter.createRoom({
-    gameId,
-    playerName: nickname(),
-  });
-  router.navigate(`/room/${code}`);
-}
-
-/** Starts the match with everybody in the room. */
-export async function startRoomMatch(): Promise<void> {
-  const { gameId, seats } = connection.adapter.getSnapshot();
-  await openSession(gameId, seats, null);
-  connection.adapter.startMatch();
-  router.navigate(`/table/${gameId}`);
-}
-
-/** Starts a match for `players` people on this device. */
-export async function startSharedMatch(
-  gameId: string,
-  players: number,
-): Promise<void> {
-  const names = Array.from({ length: players }, (_, i) =>
-    i === 0
-      ? nickname()
-      : tLocale(get(preferences).locale, 'roomSecondPlayer', { number: i + 1 }),
+const t = (key: Parameters<typeof tLocale>[1], number?: number) =>
+  tLocale(
+    get(preferences).locale,
+    key,
+    number === undefined ? undefined : { number },
   );
-  await openSession(gameId, [], names);
-  connection.adapter.startLocalMatch({ gameId, playerName: nickname() });
-  router.navigate(`/table/${gameId}`);
-}
+const nickname = () => get(preferences).nickname;
+let matches = 0;
 
-/** A match against bots without a room. */
-export async function startBotMatch(gameId: string): Promise<void> {
-  const known = getGameById(gameId) ? gameId : 'checkers';
-  connection.adapter.startLocalMatch({
-    gameId: known,
-    playerName: nickname(),
+/** The game of an address, or checkers for one that does not exist. */
+export const playable = (gameId: string): GameId =>
+  getGameById(gameId) ? (gameId as GameId) : 'checkers';
+
+function seatLocally(runtime: Runtime): void {
+  const { game, names, bots } = runtime.getSnapshot();
+  const shared = bots.filter((bot) => !bot).length > 1;
+  openSession({
+    key: `local:${++matches}`,
+    gameId: game!,
+    names,
+    shared,
+    room: null,
+    feed: runtimeFeed(runtime, { shared }),
   });
-  await openSession(known, connection.adapter.getSnapshot().seats, null);
-  router.navigate(`/table/${known}`);
 }
 
-/** The same people, the same game, once more. */
-export async function playAgain(): Promise<void> {
-  const last = get(finishedMatch);
-  if (!last) return;
-  if (last.shared) {
-    await openSession(last.gameId, [], last.names);
-  } else {
-    await openSession(
-      last.gameId,
-      connection.adapter.getSnapshot().seats,
-      null,
-    );
-  }
-  connection.adapter.rematch();
-  router.navigate(`/table/${last.gameId}`);
-}
-
-export function leaveTable(): void {
+async function startLocal(gameId: string, people: readonly Person[]) {
+  const runtime = await localRuntime();
+  const game = playable(gameId);
   closeSession();
-  roomExtras.clear();
-  connection.adapter.leaveRoom();
+  await runtime.startLocal(game, people);
+  seatLocally(runtime);
+  router.navigate(`/table/${game}`);
+}
+
+/** A match against bots, without a room. */
+export function startBots(gameId: string, seats = 2): Promise<void> {
+  return startLocal(
+    gameId,
+    Array.from({ length: seats }, (_, i) =>
+      i === 0
+        ? { name: nickname() }
+        : { name: `Masa Bot ${i}`, bot: true as const },
+    ),
+  );
+}
+
+/** A match for `players` people on this device. */
+export function startShared(gameId: string, players: number): Promise<void> {
+  return startLocal(
+    gameId,
+    Array.from({ length: players }, (_, i) => ({
+      name: i === 0 ? nickname() : t('roomSecondPlayer', i + 1),
+    })),
+  );
+}
+
+/** Whether an unfinished match of this game lies on this device. */
+export async function savedMatch(gameId: string): Promise<boolean> {
+  const runtime = await localRuntime();
+  if (!runtime.getSnapshot().view) await runtime.restoreLocal();
+  const { game, view, result } = runtime.getSnapshot();
+  return game === gameId && !!view && !result;
+}
+
+/** The table's address was opened: the saved match goes on, or a new one against a bot. */
+export async function enterLocalTable(gameId: string): Promise<void> {
+  if (!(await savedMatch(gameId))) return startBots(gameId);
+  const runtime = await localRuntime();
+  seatLocally(runtime);
+}
+
+/** The same people, the same game, once more. The other one starts. */
+export async function replayLocal(): Promise<void> {
+  const runtime = await localRuntime();
+  closeSession();
+  if (await runtime.rematch()) return;
+  seatLocally(runtime);
+  router.navigate(`/table/${runtime.getSnapshot().game}`);
+}
+
+export async function leaveLocal(): Promise<void> {
+  closeSession();
   router.navigate('/');
+  await (await localRuntime()).leave();
+}
+
+// --- Rooms ------------------------------------------------------------------------------------
+
+/** Leaves another room first, so that its seat is free. */
+async function freeFor(room: string | null): Promise<Runtime> {
+  const runtime = await onlineRuntime();
+  const now = runtime.getSnapshot().room?.room;
+  if (now && now !== room) {
+    if (get(session)?.room) closeSession();
+    await runtime.leave();
+  }
+  return runtime;
+}
+
+/** A runtime that failed to enter a room must not keep the half-made session. */
+async function entering(
+  runtime: Runtime,
+  work: () => Promise<unknown>,
+): Promise<void> {
+  try {
+    await work();
+  } catch (error) {
+    await runtime.leave().catch(() => undefined);
+    throw error;
+  }
+}
+
+export async function createRoom(gameId: string): Promise<void> {
+  const runtime = await freeFor(null);
+  await entering(runtime, () =>
+    runtime.createRoom(gameId as GameId, nickname()),
+  );
+  router.navigate(`/room/${runtime.getSnapshot().room!.room}`);
+}
+
+export async function joinRoom(
+  input: { readonly playerName: string } & (
+    | { readonly roomId: string; readonly secret: string }
+    | { readonly code: string }
+  ),
+): Promise<void> {
+  const runtime = await freeFor('roomId' in input ? input.roomId : null);
+  await entering(runtime, () =>
+    'code' in input ? runtime.joinByCode(input) : runtime.joinByInvite(input),
+  );
+  router.navigate(`/room/${runtime.getSnapshot().room!.room}`);
+}
+
+/** After a reload: the same seat again. False if this browser has none in that room. */
+export async function resumeRoom(room: string): Promise<boolean> {
+  const runtime = await onlineRuntime();
+  if (runtime.getSnapshot().room?.room === room) return true;
+  if (get(session)?.room) closeSession();
+  return runtime.resume(room);
+}
+
+/** Puts the running match of the room on the table. */
+export async function seatOnline(snapshot: Snapshot): Promise<void> {
+  const room = snapshot.room?.room;
+  const start = snapshot.room?.match?.start;
+  if (!room || !start || !snapshot.view || !snapshot.game) return;
+  if (get(session)?.key === start) return;
+  const runtime = await onlineRuntime();
+  if (get(session)?.key === start) return;
+  openSession({
+    key: start,
+    gameId: snapshot.game,
+    names: snapshot.names,
+    shared: false,
+    room,
+    feed: runtimeFeed(runtime, { shared: false, match: start }),
+  });
+}
+
+export async function leaveRoom(): Promise<void> {
+  if (get(session)?.room) closeSession();
+  router.navigate('/');
+  await (await onlineRuntime()).leave();
+}
+
+/** Where "my room" leads, or null without one. */
+export function roomPath(snapshot: Snapshot | null): string | null {
+  const room = snapshot?.room;
+  return room?.room && room.service?.state !== 'stopped'
+    ? `/room/${room.room}`
+    : null;
+}
+
+/** Runs an action on the room and tells the player if it could not be done. */
+export async function inRoom(
+  work: (runtime: Runtime) => unknown,
+): Promise<void> {
+  try {
+    await work(await onlineRuntime());
+  } catch {
+    toastController.push(t('actStorage'), 'warn');
+  }
+}
+
+/** What the buttons of a connection note do. */
+export async function noticeAction(action: NoticeAction): Promise<void> {
+  if (action === 'reload') return window.location.reload();
+  if (action === 'leave') return leaveRoom();
+  if (action === 'home') {
+    closeSession();
+    router.navigate('/');
+    return;
+  }
+  await inRoom((runtime) => {
+    const room = runtime.getSnapshot().room;
+    if (action === 'retry') runtime.retryConnection();
+    else if (action === 'continue') runtime.continueWithoutSeat();
+    else if (action === 'take-back') return runtime.resume(room!.room!);
+    else {
+      const seat =
+        action === 'remove'
+          ? room?.match?.stalled?.seats[0]
+          : room?.waitingForSeat;
+      if (seat != null) runtime.removeSeat(seat);
+    }
+  });
 }

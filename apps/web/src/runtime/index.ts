@@ -22,6 +22,10 @@ export type { GameId, Action, View, Person };
 export type Options = Partial<Omit<SessionOptions, 'game'>> & {
   storage?: Storage;
   thinkMs?: number;
+  /** Bots wait until `shown` reaches the revision on the table. */
+  paced?: boolean;
+  /** The player's choice of connection, read when an online table is set up. */
+  link?: () => Pick<SessionOptions, 'relay' | 'rtc'>;
 };
 export type Answer =
   'accepted' | 'busy' | 'illegal-action' | 'storage' | 'not-playing';
@@ -33,6 +37,8 @@ export type Snapshot = {
   readonly view: View | null;
   readonly seat: number | null;
   readonly names: readonly string[];
+  /** By seat, like `names`: which of them this device plays by itself. */
+  readonly bots: readonly boolean[];
   readonly order: readonly number[];
   readonly turn: number | null;
   readonly due: readonly number[];
@@ -70,6 +76,7 @@ const idle: Snapshot = {
   view: null,
   seat: null,
   names: [],
+  bots: [],
   order: [],
   turn: null,
   due: [],
@@ -101,6 +108,7 @@ export class Runtime {
   private lastMatch: string | null = null;
   private judged: string | null = null;
   private relayUsed = false;
+  private seen = -1;
   constructor(private readonly options: Options = {}) {
     this.store = options.storage ?? new Storage();
   }
@@ -126,6 +134,7 @@ export class Runtime {
     this.score = empty();
     this.storageFailed = false;
     this.timedOut = null;
+    this.seen = -1;
     this.snapshot = idle;
   }
   async startLocal(game: GameId, people: readonly Person[]) {
@@ -143,12 +152,20 @@ export class Runtime {
     this.local?.reveal();
     this.publish();
   }
+  /** The table has shown everything up to this revision. Only a paced runtime waits for it. */
+  shown(revision: number) {
+    if (revision <= this.seen) return;
+    this.seen = revision;
+    if (this.options.paced && this.local && this.local.mover !== -1)
+      this.publish();
+  }
   private online() {
     this.reset();
-    const { service, ...options } = this.options;
+    const { service, link, ...options } = this.options;
     if (!service) throw new Error('Room service required');
     const session = (this.session = new Session({
       ...options,
+      ...link?.(),
       service,
       game: (start, me, seats) => {
         const table = tableOf(start, me, seats, this.store);
@@ -214,6 +231,8 @@ export class Runtime {
     if (this.local) {
       this.cancel();
       this.local = await this.local.rematch(game);
+      // Revisions start again, so what was shown of the last match says nothing.
+      this.seen = -1;
       this.publish();
       return null;
     }
@@ -248,10 +267,11 @@ export class Runtime {
   }
 
   async act(action: Action): Promise<Answer> {
-    const { view, seat, legal, busy } = this.snapshot;
+    const { view, seat, legal: offered, busy } = this.snapshot;
+    // Any seat with a legal action may act, also while another one is on turn.
     if (busy) return 'busy';
     if (!view || seat === null) return 'not-playing';
-    const allowed = legal.some(
+    const allowed = offered.some(
       (item) =>
         canonical(item) === canonical(action) ||
         (item.type === 'place' && action.type === 'place') ||
@@ -451,12 +471,12 @@ export class Runtime {
       waiting.push('lost-layout');
     const busy = !!(
       this.submitting ||
-      local?.bot ||
       local?.handoff ||
       match?.pending ||
       match?.watching ||
       match?.problem ||
       port?.waiting ||
+      (port && match && port.revision !== match.revision) ||
       (room && room.matchStatus !== 'playing') ||
       !view ||
       result
@@ -473,12 +493,17 @@ export class Runtime {
       game,
       view,
       names,
+      bots: order.map((id) => !!local?.record.people[id]?.bot),
       due,
       turn: due[0] ?? null,
       result,
       busy,
       waiting,
-      revision: local?.record.save.head.revision ?? match?.revision ?? 0,
+      revision:
+        local?.record.save.head.revision ??
+        port?.revision ??
+        match?.revision ??
+        0,
       events: local?.events ?? port?.events ?? [],
       handoff: !!local?.handoff,
       verdict: view && 'shots' in view ? (view.verdict ?? this.timedOut) : null,
@@ -490,11 +515,18 @@ export class Runtime {
         this.score.relayed || room?.obstacle?.reason === 'used-up',
     });
     if (!this.submitting && !this.storageFailed) {
-      if (local?.bot)
+      if (
+        local &&
+        local.mover !== -1 &&
+        (!this.options.paced || this.seen >= this.snapshot.revision)
+      ) {
+        // A person gets time to call a missed card before a bot moves on.
+        const open = !!view && 'table' in view && view.table.catchable !== null;
         this.cancel = (this.options.clock ?? systemClock).after(
-          this.options.thinkMs ?? 350,
+          (this.options.thinkMs ?? 350) * (open ? 4 : 1),
           () => void this.send(),
         );
+      }
       const automatic = port?.automatic;
       if (
         automatic &&

@@ -2,11 +2,11 @@ import type { Storage } from '@masa/storage';
 import type { Json } from '@masa/game-sdk';
 import {
   cardFacts,
-  choose,
   commitFleet,
   Engine,
   fleetFacts,
   layout,
+  legal,
   name,
   player,
   random,
@@ -18,6 +18,7 @@ import {
   turns,
 } from './rules';
 import type { Action, GameId, Projection, Result, Save } from './rules';
+import { botMove } from './bots';
 
 export type Person = { readonly name: string; readonly bot?: boolean };
 type RecordOfPlay = {
@@ -125,13 +126,33 @@ export class Local {
   get events() {
     return this.event ? [this.event] : [];
   }
+  /** The bot that can call a missed last card, which is allowed out of turn. */
+  private get catcher() {
+    const { game, order, people } = this.record;
+    if (game !== 'color-cards' || this.result) return -1;
+    return (
+      order.find(
+        (id, seat) =>
+          people[id]?.bot &&
+          legal(this.engine.project(id), seat).some(
+            ({ type }) => type === 'catch',
+          ),
+      ) ?? -1
+    );
+  }
+  /** The bot that moves next, or -1 while only people can do something. */
+  get mover() {
+    const catcher = this.catcher;
+    if (catcher !== -1) return catcher;
+    return !this.result && this.bot ? this.actor : -1;
+  }
+  /** Without an input the next bot moves. Whoever looks at the board may act for their seat. */
   async move(input?: Action) {
     const { game, save, order, tally } = this.record;
-    const actor = this.actor,
-      seat = order.indexOf(actor);
-    if (this.result || actor === -1 || this.handoff || this.bot !== !input)
-      return false;
-    let action = input ?? choose(this.engine.project(actor), seat);
+    const actor = input ? this.viewer : this.mover,
+      seat = actor === null ? -1 : order.indexOf(actor);
+    if (this.result || actor === null || actor === -1) return false;
+    let action = input ?? botMove(this.engine.project(actor), seat);
     if (!action || action.type === 'remove-seat') return false;
     const { matchId, revision } = save.head;
     const { state } = this.engine;

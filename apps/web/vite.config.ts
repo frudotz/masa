@@ -4,9 +4,18 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vite';
 import { rulesText } from './rules-text';
 import { pwa } from './pwa/plugin';
+import {
+  contentSecurityPolicy,
+  roomService,
+} from './src/lib/connection/service';
 
 const web = fileURLToPath(new URL('.', import.meta.url));
 const workspace = resolve(web, '../..');
+
+const address = process.env.VITE_ROOM_SERVICE;
+const service = roomService(address);
+if (address && !service)
+  throw new Error('VITE_ROOM_SERVICE must be an https origin, without a path');
 
 export default defineConfig({
   base: process.env.VITE_BASE ?? '/',
@@ -14,6 +23,21 @@ export default defineConfig({
     svelte(),
     pwa(),
     rulesText(resolve(workspace, 'docs/rules/short')),
+    {
+      // The built page may talk to itself and to this one room service.
+      name: 'masa:content-security-policy',
+      apply: 'build',
+      transformIndexHtml: () => [
+        {
+          tag: 'meta',
+          attrs: {
+            'http-equiv': 'Content-Security-Policy',
+            content: contentSecurityPolicy(service),
+          },
+          injectTo: 'head-prepend',
+        },
+      ],
+    },
     {
       name: 'masa:bundle-modules',
       apply: 'build',

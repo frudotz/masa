@@ -21,3 +21,13 @@ export function focusElementById(id: string): void {
     el.focus();
   }
 }
+
+/** A moment as the hour on this device; midnight UTC if nobody said when. */
+export function clockTime(at: number | null, locale: string): string {
+  return at === null || at <= 0
+    ? '00:00 UTC'
+    : new Intl.DateTimeFormat(locale, {
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(at);
+}

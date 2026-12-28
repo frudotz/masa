@@ -75,6 +75,14 @@
       testId="settings-relay"
       onchange={(on) => preferences.setAllowRelayFallback(on)}
     />
+    <ToggleField
+      id="settings-relay-only"
+      label={t('netRelayOnly')}
+      hint={t('netRelayHint')}
+      checked={$preferences.relayOnly}
+      testId="settings-relay-only"
+      onchange={(on) => preferences.setRelayOnly(on)}
+    />
   </div>
   <p data-testid="settings-storage">
     {$preferences.storageBackend === 'indexeddb'

@@ -26,7 +26,7 @@ test.describe('Accessibility', () => {
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('./room/M4SA7K2P');
+    await page.goto('./play/checkers');
     await page.getByTestId('room-change-game').click();
     await expect(page.getByTestId('choose-checkers')).toBeVisible();
     await expectNoViolations(page);
