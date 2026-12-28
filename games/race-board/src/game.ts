@@ -5,21 +5,23 @@ import type {
   Outcome,
   ViewState,
 } from '@masa/game-sdk';
-import { cells, distance, finish, reach, start } from './board';
+import {
+  cornerOf,
+  lastHome,
+  pawnCount,
+  trackIndex,
+  trackLength,
+} from './board';
 
-export const pawnCount = 3;
-/** Value of the shared die before the first roll. */
-export const firstTableDie = 3;
+/** Rolls in one turn for a player who has pawns in the yard and none on the track. */
+export const tryLimit = 3;
+/** This many sixes in one turn end it; the last one is not played. */
+export const sixLimit = 3;
 /** After this many rounds the match ends and progress decides. */
-export const roundLimit = 60;
+export const roundLimit = 500;
 
-/** `die` is the value used; the other die stays on the table. */
-export type Move = {
-  readonly type: 'move';
-  readonly from: number;
-  readonly to: number;
-  readonly die: number;
-};
+/** Moves the pawn with this progress by the rolled die, or out of the yard. */
+export type Move = { readonly type: 'move'; readonly from: number };
 export type RaceAction =
   | { readonly type: 'roll' }
   | Move
@@ -40,18 +42,21 @@ export type SeatStatus = 'playing' | 'resigned' | 'removed';
 export type EndReason = 'finished' | 'round-limit' | 'last-player';
 
 type Match = {
-  /** Seats in turn order. */
+  /** Seats in turn order, clockwise. */
   readonly players: readonly string[];
   readonly status: readonly SeatStatus[];
-  /** Cell ids per seat, ascending. Empty once a seat is out of the match. */
+  /**
+   * Progress of each seat's pawns, ascending: 0 in the yard, 1 on the own start cell, 40 on the
+   * last track cell, 41 to 44 at home. Empty once a seat is out of the match.
+   */
   readonly pawns: readonly (readonly number[])[];
-  /** Pawns each seat has sent back; breaks a tie between seats that finish in the same round. */
-  readonly hits: readonly number[];
-  /** The die anyone may use on their turn. */
-  readonly table: number;
-  /** The die rolled this turn, null before the roll. */
+  /** The die to play now, null before a roll. */
   readonly rolled: number | null;
   readonly turn: number;
+  /** Rolls without a legal move in this turn. */
+  readonly misses: number;
+  /** Sixes played in this turn. */
+  readonly sixes: number;
   /** Starts at 1. */
   readonly round: number;
   readonly end: {
@@ -62,24 +67,27 @@ type Match = {
 export type RaceState = Match & FullState;
 export type RaceView = Match & ViewState;
 
+/** Progress after moving a pawn, or null if it cannot move by this die. */
+export function destination(
+  own: readonly number[],
+  from: number,
+  die: number,
+): number | null {
+  if (from === 0 && die !== 6) return null;
+  const to = from === 0 ? 1 : from + die;
+  if (to > lastHome || own.includes(to)) return null;
+  // Pawns may be passed on the track, but not at home.
+  const jumped = own.some((at) => at > trackLength && at > from && at < to);
+  return jumped ? null : to;
+}
+
 function movesOf(match: Match): Move[] {
-  const { rolled, table, turn } = match;
+  const { rolled, turn } = match;
   if (match.end || rolled === null) return [];
   const own = match.pawns[turn]!;
-  const dice = rolled === table ? [rolled] : [rolled, table];
-  return [...new Set(own)].flatMap((from) =>
-    dice.flatMap((die) =>
-      reach(from, die)
-        .filter((to) => {
-          const { kind } = cells[to]!;
-          if (kind === 'junction') return true;
-          return kind === 'pocket'
-            ? !match.pawns.some((pawns) => pawns.includes(to))
-            : !own.includes(to);
-        })
-        .map((to): Move => ({ type: 'move', from, to, die })),
-    ),
-  );
+  return [...new Set(own)]
+    .filter((from) => destination(own, from, rolled) !== null)
+    .map((from) => ({ type: 'move', from }));
 }
 
 /** What the seat to move can do. Resigning and seat removal are not listed. */
@@ -115,12 +123,9 @@ function check(
         ? { ok: true, value: { type: 'roll' } }
         : illegal;
     case 'move': {
-      if (fields !== 4) return invalid;
+      if (fields !== 2) return invalid;
       if (seat !== match.turn) return { ok: false, code: 'not-your-turn' };
-      const move = movesOf(match).find(
-        ({ from, to, die }) =>
-          from === action.from && to === action.to && die === action.die,
-      );
+      const move = movesOf(match).find(({ from }) => from === action.from);
       return move ? { ok: true, value: move } : illegal;
     }
     case 'resign':
@@ -154,43 +159,33 @@ function isDie(value: unknown): value is number {
 
 const ascending = (pawns: readonly number[]) =>
   [...pawns].sort((a, b) => a - b);
-const isHome = (pawns: readonly number[]) => pawns.every((at) => at === finish);
+const atHome = (pawns: readonly number[]) =>
+  pawns.filter((at) => at > trackLength).length;
 
 function playing(match: Match): number[] {
   return match.status.flatMap((item, seat) => (item === 'playing' ? seat : []));
 }
 
-/** Most pawns home, then fewest steps left, then most hits. Seats equal in all three share. */
+/** Most pawns at home, then most steps made. Seats equal in both share the win. */
 function leaders(match: Match): number[] {
+  const score = (seat: number) => {
+    const pawns = match.pawns[seat]!;
+    return atHome(pawns) * 1000 + pawns.reduce((sum, at) => sum + at, 0);
+  };
   const seats = playing(match);
-  const keys = [
-    (seat: number) => match.pawns[seat]!.filter((at) => at === finish).length,
-    (seat: number) =>
-      -match.pawns[seat]!.reduce((sum, at) => sum + distance[at]!, 0),
-    (seat: number) => match.hits[seat]!,
-  ];
-  return keys.reduce((left, key) => {
-    const best = Math.max(...left.map(key));
-    return left.filter((seat) => key(seat) === best);
-  }, seats);
+  const best = Math.max(...seats.map(score));
+  return seats.filter((seat) => score(seat) === best);
 }
 
-/** Passes the turn on. A match ends only here, after a full round, or in `withdraw`. */
+/** Starts the next turn, or ends the match when the last round is over. */
 function endTurn<M extends Match>(match: M): M {
   const seats = playing(match);
   const next = seats.find((seat) => seat > match.turn);
-  if (next !== undefined) return { ...match, rolled: null, turn: next };
-  const finished = seats.some((seat) => isHome(match.pawns[seat]!));
-  if (finished || match.round >= roundLimit)
-    return {
-      ...match,
-      rolled: null,
-      end: {
-        reason: finished ? 'finished' : 'round-limit',
-        winners: leaders(match),
-      },
-    };
-  return { ...match, rolled: null, turn: seats[0]!, round: match.round + 1 };
+  const fresh = { ...match, rolled: null, misses: 0, sixes: 0 };
+  if (next !== undefined) return { ...fresh, turn: next };
+  if (match.round < roundLimit)
+    return { ...fresh, turn: seats[0]!, round: match.round + 1 };
+  return { ...fresh, end: { reason: 'round-limit', winners: leaders(match) } };
 }
 
 function withdraw<M extends Match>(match: M, seat: number, to: SeatStatus): M {
@@ -206,16 +201,50 @@ function withdraw<M extends Match>(match: M, seat: number, to: SeatStatus): M {
   return seat === match.turn ? endTurn(next) : next;
 }
 
-/** The pawns after a move by the seat to move, with anyone it hit sent back. */
-export function pawnsAfter(match: Match, { from, to }: Move): number[][] {
-  return match.pawns.map((pawns, seat) => {
-    if (seat === match.turn) {
-      const index = pawns.indexOf(from);
-      return ascending(pawns.map((at, item) => (item === index ? to : at)));
+function roll<M extends Match>(match: M, die: number): M {
+  const next = { ...match, rolled: die };
+  if (die === 6 && match.sixes === sixLimit - 1) return endTurn(match);
+  if (movesOf(next).length > 0) return next;
+  const own = match.pawns[match.turn]!;
+  const mayTryAgain =
+    match.sixes === 0 &&
+    match.misses < tryLimit - 1 &&
+    own.includes(0) &&
+    own.every((at) => at === 0 || at > trackLength);
+  return mayTryAgain ? { ...match, misses: match.misses + 1 } : endTurn(match);
+}
+
+/** The pawns after the seat to move plays `from`, with a rival it hits back in the yard. */
+export function pawnsAfter(match: Match, { from }: Move): number[][] {
+  const { pawns, players, turn } = match;
+  const to = destination(pawns[turn]!, from, match.rolled!)!;
+  const cell = trackIndex(cornerOf(turn, players.length), to);
+  return pawns.map((group, seat) => {
+    if (seat === turn) {
+      const index = group.indexOf(from);
+      return ascending(group.map((at, item) => (item === index ? to : at)));
     }
-    if (cells[to]!.kind !== 'open') return [...pawns];
-    return ascending(pawns.map((at) => (at === to ? cells[to]!.base : at)));
+    const corner = cornerOf(seat, players.length);
+    return ascending(
+      group.map((at) =>
+        cell !== null && trackIndex(corner, at) === cell ? 0 : at,
+      ),
+    );
   });
+}
+
+function play<M extends Match>(match: M, move: Move): M {
+  const { turn, rolled, sixes } = match;
+  const next = { ...match, pawns: pawnsAfter(match, move) };
+  if (atHome(next.pawns[turn]!) === pawnCount)
+    return {
+      ...next,
+      rolled: null,
+      end: { reason: 'finished', winners: [turn] },
+    };
+  return rolled === 6
+    ? { ...next, rolled: null, sixes: sixes + 1 }
+    : endTurn(next);
 }
 
 function apply<M extends Match>(match: M, event: RaceEvent): M {
@@ -227,26 +256,10 @@ function apply<M extends Match>(match: M, event: RaceEvent): M {
     throw new Error('Invalid race event');
 
   switch (action.type) {
-    case 'roll': {
-      const next = { ...match, rolled };
-      // Forced pass: the new die replaces the one nobody could use.
-      return movesOf(next).length > 0
-        ? next
-        : endTurn({ ...match, table: rolled! });
-    }
-    case 'move': {
-      const hit =
-        cells[action.to]!.kind === 'open' &&
-        match.pawns.some((pawns) => pawns.includes(action.to));
-      return endTurn({
-        ...match,
-        hits: match.hits.map((count, index) =>
-          index === seat && hit ? count + 1 : count,
-        ),
-        pawns: pawnsAfter(match, action),
-        table: action.die === match.rolled ? match.table : match.rolled!,
-      });
-    }
+    case 'roll':
+      return roll(match, rolled!);
+    case 'move':
+      return play(match, action);
     case 'resign':
       return withdraw(match, seat, 'resigned');
     case 'remove-seat':
@@ -294,11 +307,11 @@ export const raceBoard: GameModule<
       kind: 'full',
       players: [...players],
       status: players.map(() => 'playing'),
-      pawns: players.map(() => Array<number>(pawnCount).fill(start)),
-      hits: players.map(() => 0),
-      table: firstTableDie,
+      pawns: players.map(() => Array<number>(pawnCount).fill(0)),
       rolled: null,
       turn: 0,
+      misses: 0,
+      sixes: 0,
       round: 1,
       end: null,
     };
