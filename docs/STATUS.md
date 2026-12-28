@@ -15,8 +15,8 @@ Phase 1, wave 2; started 2026-12-28 under the binding zero-cost constraint (mast
 | G-01 Kızma Birader | classic rules and bot replace the invented race; merged, 71 tests |
 | G-04 Amiral Battı | classic grid, 93 tests, two independent reviews of secrecy and verdict; merged |
 | G-05 colour cards | classic rules and bot done, 26 tests; read in full by the orchestrator; merged |
-| P-05 UI shell and design system | merged; the connection behind it is still a fake adapter. CI browser jobs now use the pinned Playwright image |
-| P-10 visual identity | second round approved by the owner on 2026-12-28; being built into `apps/web` on `feat/P-10-product-ui` |
+| P-05 UI shell and design system | merged; its look was replaced by P-10 |
+| P-10 visual identity | approved by the owner on 2026-12-28; slices 1 and 2 merged: all general screens, Kızma Birader, Dama and Satranç playable against bots. In progress: tables of Amiral Battı and Renkli Kartlar, then sound and rules pages |
 | R-07 WebSocket Relay and budget guard | merged; 12/12 tests re-run by the orchestrator, constants corrected in ADR-0007 |
 | R-08 manual connection | merged; ADR-0008 amended after a re-run found that a stock Firefox guest gives up in 5 to 11 s. Default browser settings failed between two contexts on this Mac, so real phones are the release gate |
 | G1 real network test | link approved by the owner; needs the owner's devices |
