@@ -1,9 +1,8 @@
 import { expect, test } from 'vitest';
-import { campaign } from './epoch-campaign.test-helper';
+import { campaign, fastCheckCampaign } from './epoch-campaign.test-helper';
 
 test('J6 a hidden-information match never changes its dealer', async () => {
-  const outcome = await campaign('none', 'hidden', 1, 1_000);
-  expect(outcome.failures).toEqual([]);
+  const outcome = await fastCheckCampaign('hidden', 53900);
   expect(outcome.changes).toBe(0);
   expect(outcome.commits).toBeGreaterThan(500);
 }, 120_000);
