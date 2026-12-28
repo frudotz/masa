@@ -1,4 +1,4 @@
-/* global __CONFIG__, self, caches, URL, fetch */
+/* global self, caches, URL, fetch */
 /* The build replaces this marker with only public, immutable asset paths. */
 const config = __CONFIG__;
 const cachePrefix = `masa-pwa-${encodeURIComponent(config.base)}-`;
@@ -88,3 +88,5 @@ self.addEventListener('message', (event) => {
       ),
   );
 });
+
+/* global __CONFIG__ */
