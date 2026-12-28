@@ -301,6 +301,7 @@ export class Room extends DurableObject<Env> {
       const a: Attachment = ws.deserializeAttachment();
       if (this.sockets.get(a.id) !== ws) return;
       this.delta.closed++;
+      ws.close(1000, "closed");
       this.sockets.delete(a.id);
       const r = this.state!;
       r.seats.find((s) => s.id === a.id)!.lease =
