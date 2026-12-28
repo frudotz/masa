@@ -6,6 +6,15 @@
   "exports": "./src/index.ts",
   "scripts": {
     "check:types": "tsc -p tsconfig.json",
-    "build": "tsc -p tsconfig.json --noEmit false --outDir dist"
+    "build": "esbuild src/index.ts --bundle --format=esm --external:cloudflare:workers --outfile=dist/index.js"
+  },
+  "dependencies": {
+    "@masa/game-engine": "workspace:*",
+    "@masa/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261217.1",
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261217.1"
   }
 }

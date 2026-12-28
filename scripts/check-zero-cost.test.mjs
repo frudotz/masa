@@ -37,6 +37,18 @@ test.each([
   [{ services: [] }, 'services'],
   [{ unsafe: { bindings: [] } }, 'unsafe'],
   [{ vars: { BINDING: 'value' } }, 'vars'],
+  [{ vars: { RELAY: { nested: true } } }, 'vars must be strings'],
+  [{ vars: { ACCOUNT_SHARE: '2' } }, 'vars.ACCOUNT_SHARE'],
+  [{ vars: { ACCOUNT_SHARE: '' } }, 'vars.ACCOUNT_SHARE'],
+  [{ observability: { enabled: true } }, 'observability must be off'],
+  [{ observability: {} }, 'observability must be off'],
+  [
+    { observability: { enabled: false, logs: { enabled: true } } },
+    'observability.logs',
+  ],
+  [{ logpush: true }, 'logpush'],
+  [{ tail_consumers: [] }, 'tail_consumers'],
+  [{ analytics_engine_datasets: [] }, 'analytics_engine_datasets'],
   [{ usage_model: 'unbound' }, 'usage_model'],
   [{ limits: { cpu_ms: 50 } }, 'limits'],
   [{ triggers: { crons: ['* * * * *'] } }, 'Cron is outside the allowlist'],
@@ -145,6 +157,8 @@ test('allows SQLite Durable Objects, static assets, and valid rate-limit binding
         ratelimits: [
           { name: 'RATE', namespace_id: '1', simple: { limit: 7, period: 60 } },
         ],
+        vars: { ACCOUNT_SHARE: '0.5', ALLOWED_ORIGINS: '', RELAY: 'on' },
+        observability: { enabled: false },
       }),
   );
   write(
