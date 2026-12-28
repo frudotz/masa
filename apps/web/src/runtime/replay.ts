@@ -49,6 +49,8 @@ export class Replay extends Port {
   private future: string | null = null;
   private requested = false;
   private rolls = 0;
+  /** This seat has chosen its fleet. The rival's commitment may have taken the revision. */
+  private placed = false;
   constructor(table: Table) {
     super(table);
     this.view = initial(table.game, table.order, table.me);
@@ -82,8 +84,19 @@ export class Replay extends Port {
     );
     return { type: 'roll', nonce };
   }
-  override get automatic() {
-    return this.requested && this.round?.contributor === this.table.me;
+  override get automatic(): Action | null {
+    const { view } = this;
+    if (
+      this.placed &&
+      view &&
+      'shots' in view &&
+      !view.end &&
+      !view.commitments[this.seat]
+    )
+      return { type: 'place' };
+    return this.requested && this.round?.contributor === this.table.me
+      ? { type: 'roll' }
+      : null;
   }
   override get waiting() {
     return (
@@ -109,6 +122,7 @@ export class Replay extends Port {
       const secret = await storage.once('fleet:' + at.start, () =>
         layout(action.layout),
       );
+      this.placed = true;
       const commitment = await commitFleet(at.start)(
         this.seat,
         secret.layout,
@@ -192,6 +206,8 @@ export class Replay extends Port {
             ]
           : []),
       ];
+      if ('shots' in this.view && !this.view.commitments[this.seat])
+        this.placed = !!(await this.table.storage.update('fleet:' + at.start));
     } else this.events = [];
     if (step.draft.public.s) this.rolls++;
     if (step.draft.public.c) this.future = (secret as Draft).future ?? null;

@@ -10,10 +10,10 @@ import { Locks, TestClock } from '../../../../packages/lobby/test/clock';
 import { Runtime } from './index';
 import type { GameId, Snapshot, Action } from './index';
 import { readPair, unpack } from '../../../../packages/network/src/packet';
-import { vessels } from '@masa/game-fleet';
+import { placeFleet, vessels } from '@masa/game-fleet';
 import { parseWire, sealAction } from '@masa/protocol';
 import { expandProposal } from '../../../../packages/network/src/proposal';
-import { choose, sha } from './rules';
+import { choose, random, sha } from './rules';
 
 let lab: Lab;
 beforeAll(async () => {
@@ -676,4 +676,20 @@ test('storage opens again after a failure and after the browser closed it', asyn
     factory.deleteDatabase('masa-runtime').onsuccess = resolve;
   });
   expect(await storage.update('key', () => 3)).toBe(3);
+});
+
+test('two fleets placed at the same time both arrive as chosen', async () => {
+  const players = await table('fleet');
+  const chosen = players.map(() => placeFleet(random));
+  await Promise.all(
+    players.map((p, i) => p.client.act({ type: 'place', layout: chosen[i]! })),
+  );
+  for (const [i, p] of players.entries()) {
+    const { view } = await p.until(
+      (s) => stable(s) && s.revision === 2,
+      'both placed',
+    );
+    if (!view || !('shots' in view)) throw new Error('Missing fleet');
+    expect(view.own?.layout).toEqual(chosen[i]);
+  }
 });

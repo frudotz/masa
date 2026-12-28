@@ -494,13 +494,14 @@ export class Runtime {
           this.options.thinkMs ?? 350,
           () => void this.send(),
         );
+      const automatic = port?.automatic;
       if (
-        port?.automatic &&
+        automatic &&
         room?.matchStatus === 'playing' &&
         !match?.pending &&
         !match?.problem
       )
-        void this.send({ type: 'roll' });
+        void this.send(automatic);
     }
     for (const listener of this.listeners) listener(this.snapshot);
   }

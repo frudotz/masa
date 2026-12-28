@@ -59,8 +59,9 @@ export abstract class Port implements Game {
   get seat() {
     return this.table.order.indexOf(this.table.me);
   }
-  get automatic() {
-    return false;
+  /** A move that this device owes without a choice of its player. */
+  get automatic(): Action | null {
+    return null;
   }
   get waiting() {
     return false;
