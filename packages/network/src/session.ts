@@ -1137,7 +1137,7 @@ export class Session {
     const removal =
       phase === 'paused' &&
       missing !== null &&
-      information === 'open' &&
+      (information === 'open' || missing !== match.hub) &&
       members.length >= 3 &&
       !consent
         ? {

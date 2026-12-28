@@ -520,7 +520,12 @@ export class Model {
           throw new Error('J1 epoch');
         epochs.set(epoch.number, text);
       });
-      if (state.information === 'hidden' && state.epochs.length !== 1)
+      if (
+        state.information === 'hidden' &&
+        state.epochs.some(
+          (epoch) => epoch.authority !== this.start.message.start.authority,
+        )
+      )
         throw new Error('J6 dealer changed');
       const last = state.history.at(-1)?.signed.body.result ?? null;
       if (JSON.stringify(last) !== JSON.stringify(state.result))

@@ -105,7 +105,33 @@ test('consent closes the way back and stops votes in the old epoch', async () =>
   expect(game.states[2]!.phase).toBe('playing');
 });
 
-test('two seats and hidden games never vote a member out', async () => {
+test('hidden guests can leave while the original dealer keeps playing', async () => {
+  const game = await model(3, 'hidden');
+  for (const seat of [0, 2]) {
+    await game.handle(seat, { kind: 'pause', absent: 1 });
+    await game.handle(seat, { kind: 'removal-window', seat: 1 });
+    await game.handle(seat, consent);
+  }
+  await game.grant();
+  for (const seat of [0, 2]) {
+    await game.deliver(seat, game.grants[0]!);
+    await game.handle(seat, { kind: 'choose-base' });
+  }
+  for (const seat of [0, 1, 2]) {
+    await game.deliver(seat, game.grants[0]!);
+    await game.deliver(seat, game.openings[0]!);
+    expect(game.states[seat]!.epochs.at(-1)).toMatchObject({
+      number: 2,
+      members: [0, 2],
+      authority: 0,
+    });
+  }
+  expect(game.states[1]!.phase).toBe('removed');
+  await play(game, [2]);
+  expect(game.states[2]!.head.revision).toBe(1);
+});
+
+test('two seats cannot remove a member and hidden games cannot remove the dealer', async () => {
   for (const game of [await model(2), await model(3, 'hidden')]) {
     for (const event of [pause, window, consent]) await game.handle(1, event);
     expect(game.states[1]).toMatchObject({ phase: 'paused', consent: null });
