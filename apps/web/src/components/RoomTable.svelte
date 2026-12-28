@@ -1,15 +1,24 @@
+<script module lang="ts">
+  export interface TableSeat {
+    readonly name: string;
+    readonly role: 'host' | 'guest' | 'bot';
+    readonly ready: boolean;
+    readonly connected: boolean;
+    readonly isLocal: boolean;
+  }
+</script>
+
 <script lang="ts">
   import type { MessageKey } from '@masa/i18n';
   import { shortName } from '../art/draw';
   import { raceColours } from '../art/race';
-  import type { ConnectionSeat } from '../lib/connection/types';
   import { tLocale } from '../lib/i18n';
   import { preferences } from '../lib/preferences/preferences';
   import GamePreview from './GamePreview.svelte';
 
   interface Props {
     gameId: string;
-    seats: readonly ConnectionSeat[];
+    seats: readonly TableSeat[];
     maxPlayers: number;
   }
 
@@ -66,9 +75,9 @@
         seats.find((_seat, index) => chairOf(index) === chair) ?? null,
     ),
   );
-  const nameOf = (seat: ConnectionSeat) =>
+  const nameOf = (seat: TableSeat) =>
     seat.isLocal ? t('roomSeatYou', { name: seat.name }) : seat.name;
-  function stateOf(seat: ConnectionSeat): string {
+  function stateOf(seat: TableSeat): string {
     if (!seat.connected) return t('roomSeatAway');
     if (seat.role === 'bot') return t('roomSeatBot');
     return seat.ready ? '' : t('roomSeatNotReady');

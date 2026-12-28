@@ -2,8 +2,8 @@
   import type { MessageKey } from '@masa/i18n';
   import { Button } from '@masa/ui/components';
   import Link from '../components/Link.svelte';
-  import { openRoom, startBotMatch } from '../lib/connection/play';
-  import { connection } from '../lib/connection/store';
+  import { playable } from '../lib/connection/play';
+  import { onlineTable } from '../lib/connection/store';
   import { tLocale } from '../lib/i18n';
   import { preferences } from '../lib/preferences/preferences';
   import { router, type ErrorScreenKind } from '../lib/router/router';
@@ -15,7 +15,7 @@
   let { kind }: Props = $props();
   const t = (key: MessageKey): string => tLocale($preferences.locale, key);
 
-  type Way = 'home' | 'own-table' | 'here' | 'manual' | 'reload';
+  type Way = 'home' | 'own-table' | 'here' | 'reload';
   const errors: Readonly<
     Record<
       ErrorScreenKind,
@@ -40,7 +40,7 @@
     'connection-failed': {
       title: 'errorConnectionFailedTitle',
       body: 'errorConnectionFailedBody',
-      ways: ['reload', 'manual', 'here'],
+      ways: ['reload', 'here'],
     },
     'host-lost': {
       title: 'errorHostLostTitle',
@@ -64,21 +64,20 @@
     },
   };
   const { title, body, ways } = $derived(errors[kind]);
-  const gameId = $derived($connection.gameId);
+  const gameId = $derived(playable($onlineTable?.game ?? 'checkers'));
 
   const actions: Readonly<Record<Way, { label: MessageKey; go: () => void }>> =
     {
       home: { label: 'actionHome', go: () => router.navigate('/') },
-      'own-table': { label: 'navOwnTable', go: () => void openRoom(gameId) },
-      here: { label: 'errorPlayHere', go: () => void startBotMatch(gameId) },
-      reload: { label: 'actionRetry', go: () => window.location.reload() },
-      manual: {
-        label: 'connUseManual',
-        go: async () => {
-          await openRoom(gameId);
-          connection.adapter.createManualOffer();
-        },
+      'own-table': {
+        label: 'navOwnTable',
+        go: () => router.navigate(`/play/${gameId}`),
       },
+      here: {
+        label: 'errorPlayHere',
+        go: () => router.navigate(`/table/${gameId}`),
+      },
+      reload: { label: 'actionRetry', go: () => window.location.reload() },
     };
 </script>
 

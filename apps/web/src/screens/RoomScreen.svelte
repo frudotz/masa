@@ -1,60 +1,128 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { MessageKey } from '@masa/i18n';
-  import { Button, Dialog, Notice, TextField } from '@masa/ui/components';
+  import { Button, Notice, TextField } from '@masa/ui/components';
   import { GAME_CATALOG, getGameById } from '../catalog/games';
   import ConnectionNote from '../components/ConnectionNote.svelte';
-  import Link from '../components/Link.svelte';
-  import ManualExchange from '../components/ManualExchange.svelte';
-  import RoomTable from '../components/RoomTable.svelte';
-  import TrialControls from '../components/TrialControls.svelte';
+  import GameChooser from '../components/GameChooser.svelte';
+  import NetworkChoice from '../components/NetworkChoice.svelte';
+  import RoomLayout from '../components/RoomLayout.svelte';
+  import type { TableSeat } from '../components/RoomTable.svelte';
+  import { finishedMatch } from '../games/session';
   import {
-    leaveTable,
-    openRoom,
-    startRoomMatch,
-    startSharedMatch,
+    createRoom,
+    inRoom,
+    joinRoom,
+    leaveRoom,
+    noticeAction,
+    resumeRoom,
   } from '../lib/connection/play';
-  import { roomExtras } from '../lib/connection/room-extras';
-  import { connection, toastController } from '../lib/connection/store';
-  import { copyToClipboard } from '../lib/dom';
+  import {
+    connectionNotice,
+    doorState,
+    roomErrorMessage,
+    startMessage,
+  } from '../lib/connection/status';
+  import {
+    onlineTable,
+    ROOM_SERVICE,
+    toastController,
+  } from '../lib/connection/store';
+  import { clockTime, copyToClipboard } from '../lib/dom';
   import { tLocale } from '../lib/i18n';
   import { preferences } from '../lib/preferences/preferences';
   import { router } from '../lib/router/router';
+  import type { GameId } from '../runtime';
 
   interface Props {
+    /** A room id, or the short code somebody typed. */
     roomCode: string;
-    /** The visitor came with a code or a link and has not knocked yet. */
-    preJoin: boolean;
     invitedGameId: string | null;
   }
 
-  let { roomCode, preJoin, invitedGameId }: Props = $props();
+  let { roomCode, invitedGameId }: Props = $props();
 
   const t = (
     key: MessageKey,
     params?: Readonly<Record<string, string | number>>,
   ): string => tLocale($preferences.locale, key, params);
+  const time = (at: number | null) => clockTime(at, $preferences.locale);
 
-  const snapshot = $derived($connection);
-  const atDoor = $derived(preJoin && snapshot.roomCode !== roomCode);
-  const invited = $derived(
-    invitedGameId === null ? undefined : getGameById(invitedGameId),
+  const table = $derived($onlineTable);
+  const room = $derived(table?.room ?? null);
+  const mine = $derived(room?.room === roomCode);
+
+  let name = $state(preferences.getSnapshot().nickname);
+  let choosing = $state(false);
+  let copied = $state(false);
+  let joining = $state(false);
+  let hint = $state<string | null>(null);
+  /** Taken from the router once, so that a failed try can be repeated. */
+  let secret = $state.raw<{ room: string; value: string } | null>(null);
+  /** This browser has no seat in the room of the address. */
+  let lost = $state<string | null>(null);
+  let error = $state.raw<ReturnType<typeof roomErrorMessage> | null>(null);
+  const canShare =
+    typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+  const invitedHere = $derived(
+    secret?.room === roomCode || router.hasPendingInvite(roomCode),
   );
-  const game = $derived(
-    (atDoor ? invited : getGameById(snapshot.gameId)) ?? GAME_CATALOG[0]!,
+  const atDoor = $derived(!mine && (invitedHere || roomCode.length === 8));
+
+  $effect(() => {
+    if (invitedGameId) hint = invitedGameId;
+  });
+
+  // A reload: the same seat again.
+  $effect(() => {
+    const code = roomCode;
+    error = null;
+    if (untrack(() => mine || atDoor) || !ROOM_SERVICE) return;
+    void resumeRoom(code)
+      .then((found) => {
+        if (!found) lost = code;
+      })
+      .catch((reason: unknown) => (error = roomErrorMessage(reason)));
+  });
+
+  // The match has begun.
+  $effect(() => {
+    if (
+      mine &&
+      table?.view &&
+      table.game &&
+      (room!.matchStatus === 'playing' || room!.matchStatus === 'paused')
+    )
+      router.navigate(`/table/${table.game}?room=${roomCode}`);
+  });
+
+  const invited = $derived(hint === null ? undefined : getGameById(hint));
+  const current = $derived(
+    mine && table?.game ? getGameById(table.game) : invited,
   );
-  const local = $derived(snapshot.seats.find((seat) => seat.isLocal) ?? null);
+  const game = $derived(current ?? GAME_CATALOG.at(-1)!);
+  const seats = $derived<readonly TableSeat[]>(mine ? room!.seats : []);
+  const local = $derived(
+    mine ? (room!.seats.find((seat) => seat.isLocal) ?? null) : null,
+  );
+  const host = $derived(
+    mine ? (room!.seats.find((seat) => seat.role === 'host') ?? null) : null,
+  );
   const isHost = $derived(local?.role === 'host');
-  const count = $derived(snapshot.seats.length);
-  const bots = $derived(snapshot.seats.filter(({ role }) => role === 'bot'));
-  const allReady = $derived(snapshot.seats.every(({ ready }) => ready));
-  const blocked = $derived(
-    ['reconnecting', 'paused'].includes(snapshot.mode) ||
-      (snapshot.mode === 'manual' && snapshot.manual.step !== 'connected'),
+  const others = $derived(
+    mine ? room!.seats.filter((seat) => !seat.isLocal) : [],
   );
+  const count = $derived(seats.length);
+  const allReady = $derived(seats.every(({ ready }) => ready));
+  const allLinked = $derived(seats.every(({ connected }) => connected));
+  const door = $derived(mine && table ? doorState(table) : null);
+  const notice = $derived(mine && table ? connectionNotice(table, time) : null);
+  const finished = $derived(room?.matchStatus === 'finished');
   const trust = $derived(
-    game.hiddenInformation === 'trusted-dealer'
+    current?.hiddenInformation === 'trusted-dealer'
       ? t('noticeCardHostBody')
-      : game.hiddenInformation === 'per-player-commit'
+      : current?.hiddenInformation === 'per-player-commit'
         ? t('noticeFleetBody')
         : null,
   );
@@ -63,62 +131,65 @@
       ? t('roomTableComing')
       : count < game.minPlayers
         ? t('roomNeedOne')
-        : !allReady
-          ? t('roomNeedReady')
-          : game.maxPlayers > 2
-            ? t('roomStartWith', { count })
-            : t('roomStart'),
+        : !allLinked
+          ? t('roomNeedLink')
+          : !allReady
+            ? t('roomNeedReady')
+            : game.maxPlayers > 2
+              ? t('roomStartWith', { count })
+              : t('roomStart'),
+  );
+  const canStart = $derived(
+    !!game.loadUi &&
+      count >= game.minPlayers &&
+      count <= game.maxPlayers &&
+      allReady &&
+      allLinked,
   );
 
-  let name = $state(preferences.getSnapshot().nickname);
-  let choosing = $state(false);
-  let copied = $state(false);
-  const canShare =
-    typeof navigator !== 'undefined' && typeof navigator.share === 'function';
-
-  // A room address opened directly: the trial connection sets the room up.
-  $effect(() => {
-    if (!preJoin && snapshot.roomCode !== roomCode) {
-      void connection.adapter.createRoom({
-        gameId: game.gameId,
-        playerName: preferences.getSnapshot().nickname,
-      });
-    }
-  });
-
-  const spacedCode = $derived(
-    roomCode.length === 8
-      ? `${roomCode.slice(0, 4)} ${roomCode.slice(4)}`
-      : roomCode,
+  const spaced = (code: string) =>
+    code.length === 8 ? `${code.slice(0, 4)} ${code.slice(4)}` : code;
+  const code = $derived(mine ? (room!.invite?.code ?? null) : null);
+  const heading = $derived(
+    atDoor
+      ? invited
+        ? t('doorTitle', { game: t(invited.nameKey) })
+        : t('doorTitleCode')
+      : current
+        ? t(current.nameKey)
+        : t('doorTitleCode'),
   );
 
   async function knock(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     const playerName = name.trim() || $preferences.nickname;
     preferences.setNickname(playerName);
-    const wanted = invited ? { gameId: invited.gameId } : {};
-    const secret = router.consumeInviteSecret(roomCode);
-    if (secret)
-      await connection.adapter.joinByInvite({
-        roomId: roomCode,
-        secret,
-        playerName,
-        ...wanted,
-      });
-    else
-      await connection.adapter.joinByCode({
-        code: roomCode,
-        playerName,
-        ...wanted,
-      });
-    router.navigate(`/room/${roomCode}`);
+    if (secret?.room !== roomCode) {
+      const value = router.consumeInviteSecret(roomCode);
+      secret = value === null ? null : { room: roomCode, value };
+    }
+    joining = true;
+    error = null;
+    try {
+      await joinRoom(
+        secret
+          ? { roomId: roomCode, secret: secret.value, playerName }
+          : { code: roomCode, playerName },
+      );
+      secret = null;
+    } catch (reason) {
+      error = roomErrorMessage(reason);
+    } finally {
+      joining = false;
+    }
   }
 
   function inviteUrl(): string {
-    const invite = connection.adapter.getDemoInviteCredentials?.();
-    return invite
-      ? router.buildInviteUrl(invite.roomId, invite.secret, invite.gameId)
-      : window.location.href;
+    return router.buildInviteUrl(
+      roomCode,
+      room!.invite!.secret,
+      table?.game ?? undefined,
+    );
   }
 
   async function copyLink(): Promise<void> {
@@ -137,23 +208,48 @@
       // Closing the share sheet is not an error.
     }
   }
+
+  const start = () =>
+    inRoom((runtime) => {
+      const refused = runtime.startMatch();
+      if (refused) toastController.push(t(startMessage(refused)), 'warn');
+    });
+  const rematch = () =>
+    inRoom(async (runtime) => {
+      const refused = await runtime.rematch();
+      if (refused) toastController.push(t(startMessage(refused)), 'warn');
+    });
+  const changeGame = (chosen: string) =>
+    inRoom(async (runtime) => {
+      const refused = await runtime.changeGame(chosen as GameId);
+      if (refused) toastController.push(t(startMessage(refused)), 'warn');
+    });
+
+  async function newRoom(): Promise<void> {
+    const chosen = game.gameId;
+    await leaveRoom();
+    try {
+      await createRoom(chosen);
+    } catch (reason) {
+      router.navigate(`/play/${chosen}`);
+      const { key, resetAt } = roomErrorMessage(reason);
+      toastController.push(t(key, { time: time(resetAt) }), 'warn');
+    }
+  }
 </script>
 
 <svelte:head>
-  <title
-    >{t('roomTitle', { code: spacedCode })} · {t(game.nameKey)} · masa</title
-  >
+  <title>{heading} · masa</title>
 </svelte:head>
 
-<div class="room" data-testid="screen-room">
-  <header>
-    <Link to="/" class="logo" label="masa, {t('actionHome')}">masa</Link>
-    <h1>
-      {#if !atDoor}{t(game.nameKey)}
-      {:else if invited}{t('doorTitle', { game: t(invited.nameKey) })}
-      {:else}{t('doorTitleCode')}{/if}
-    </h1>
-    {#if !atDoor && isHost}
+<RoomLayout
+  {heading}
+  gameId={game.gameId}
+  maxPlayers={game.maxPlayers}
+  seats={door ? [] : seats}
+>
+  {#snippet action()}
+    {#if isHost && (room?.matchStatus === 'lobby' || finished)}
       <Button
         variant="quiet"
         testId="room-change-game"
@@ -162,58 +258,107 @@
         {t('roomChangeGame')}
       </Button>
     {/if}
-  </header>
+  {/snippet}
 
-  <div class="scene">
-    <RoomTable
-      gameId={game.gameId}
-      maxPlayers={game.maxPlayers}
-      seats={atDoor || $roomExtras.door !== 'none' ? [] : snapshot.seats}
-    />
-  </div>
-
-  <div class="side">
-    {#if atDoor}
-      <p class="code small" data-testid="room-code">{spacedCode}</p>
-      <form onsubmit={knock} data-testid="door-form">
-        {#if $router.inviteFragmentCleared}
-          <p data-testid="invite-cleared">{t('doorInviteSafe')}</p>
-        {/if}
-        <TextField
-          id="door-name"
-          label={t('doorNameLabel')}
-          bind:value={name}
-          maxlength={24}
-          autocomplete="nickname"
-          testId="door-name-input"
-        />
-        {#if trust}<p data-testid="trust-note">{trust}</p>{/if}
-        <Button type="submit" variant="main" big testId="door-knock">
-          {t('doorKnock')}
-        </Button>
-      </form>
-    {:else if $roomExtras.door === 'waiting'}
-      <p class="code small">{spacedCode}</p>
-      <Notice testId="door-waiting">
-        <p>{t('doorWaiting')}</p>
+  {#if !ROOM_SERVICE && !atDoor}
+    <p class="state" data-testid="online-off">{t('onlineOff')}</p>
+    <Button onclick={() => router.navigate('/')}>{t('actionHome')}</Button>
+  {:else if atDoor}
+    <p class="code small" data-testid="room-code">
+      {roomCode.length === 8 ? spaced(roomCode) : ''}
+    </p>
+    <form onsubmit={knock} data-testid="door-form">
+      {#if $router.inviteFragmentCleared}
+        <p data-testid="invite-cleared">{t('doorInviteSafe')}</p>
+      {/if}
+      <TextField
+        id="door-name"
+        label={t('doorNameLabel')}
+        bind:value={name}
+        maxlength={24}
+        autocomplete="nickname"
+        testId="door-name-input"
+      />
+      {#if trust}<p data-testid="trust-note">{trust}</p>{/if}
+      {#if ROOM_SERVICE}
+        <NetworkChoice />
+      {:else}
+        <p data-testid="online-off">{t('onlineOff')}</p>
+      {/if}
+      {#if error}
+        <Notice role="alert" testId="room-error">
+          <p>{t(error.key, { time: time(error.resetAt) })}</p>
+        </Notice>
+      {/if}
+      <Button
+        type="submit"
+        variant="main"
+        big
+        disabled={joining || !ROOM_SERVICE}
+        testId="door-knock"
+      >
+        {t('doorKnock')}
+      </Button>
+    </form>
+  {:else if !mine}
+    {#if lost === roomCode}
+      <Notice title={t('doorLinkGoneTitle')} testId="door-lost">
+        <p>{t('doorLinkGoneBody')}</p>
         {#snippet actions()}
-          <Button onclick={leaveTable}>{t('actionCancel')}</Button>
+          <Button variant="main" onclick={() => router.navigate('/')}>
+            {t('actionHome')}
+          </Button>
         {/snippet}
       </Notice>
-    {:else if $roomExtras.door === 'refused'}
-      <Notice title={t('doorRefusedTitle')} testId="door-refused">
-        <p>{t('doorRefusedBody')}</p>
+    {:else if error}
+      <Notice role="alert" testId="room-error">
+        <p>{t(error.key, { time: time(error.resetAt) })}</p>
         {#snippet actions()}
-          <Button variant="main" onclick={() => openRoom(game.gameId)}>
-            {t('navOwnTable')}
+          <Button onclick={() => router.navigate('/')}>
+            {t('actionHome')}
           </Button>
         {/snippet}
       </Notice>
     {:else}
-      {#if snapshot.mode !== 'quota-exhausted'}
-        <div class="invite">
-          <p class="caption">{t('roomCodeLabel')}</p>
-          <p class="code" data-testid="room-code">{spacedCode}</p>
+      <p class="state" role="status">{t('roomConnecting')}</p>
+    {/if}
+  {:else if door === 'waiting'}
+    <Notice testId="door-waiting">
+      <p>{t('doorWaiting')}</p>
+      {#snippet actions()}
+        <Button onclick={leaveRoom}>{t('actionCancel')}</Button>
+      {/snippet}
+    </Notice>
+  {:else if door === 'refused'}
+    <Notice title={t('doorRefusedTitle')} testId="door-refused">
+      <p>{t('doorRefusedBody')}</p>
+      {#snippet actions()}
+        <Button
+          variant="main"
+          onclick={() =>
+            leaveRoom().then(() => router.navigate('/play/checkers'))}
+        >
+          {t('navOwnTable')}
+        </Button>
+      {/snippet}
+    </Notice>
+  {:else if count === 0}
+    {#if notice}
+      <ConnectionNote {notice} onaction={noticeAction} />
+    {:else}
+      <p class="state" role="status">{t('roomConnecting')}</p>
+    {/if}
+    <Button variant="quiet" testId="room-leave" onclick={leaveRoom}>
+      {t('roomLeave')}
+    </Button>
+  {:else}
+    {#if isHost && room!.mode !== 'quota-exhausted'}
+      <div class="invite">
+        {#if room!.invite}
+          {#if code}
+            <p class="caption">{t('roomCodeLabel')}</p>
+            <p class="code" data-testid="room-code">{spaced(code)}</p>
+          {/if}
           <div class="row">
             <Button testId="room-copy-link" onclick={copyLink}>
               {copied ? t('roomCopied') : t('roomCopyLink')}
@@ -222,292 +367,151 @@
               <Button onclick={share}>{t('roomShare')}</Button>
             {/if}
           </div>
-        </div>
-      {/if}
-
-      {#each $roomExtras.knocks as visitor (visitor.id)}
-        <Notice
-          title={t('roomKnock', { player: visitor.name })}
-          testId="room-knock"
-        >
-          {#snippet actions()}
+        {:else}
+          <p>{t('roomNewLinkHint')}</p>
+          <div class="row">
             <Button
-              testId="knock-let-in"
-              onclick={() => {
-                roomExtras.answerKnock(visitor.id);
-                connection.adapter.addBot();
-              }}
+              testId="room-new-link"
+              onclick={() => inRoom((runtime) => runtime.rotateInvite())}
             >
-              {t('roomLetIn')}
+              {t('roomNewLink')}
             </Button>
-            <Button
-              variant="quiet"
-              testId="knock-turn-away"
-              onclick={() => roomExtras.answerKnock(visitor.id)}
-            >
-              {t('roomTurnAway')}
-            </Button>
-          {/snippet}
-        </Notice>
-      {/each}
-
-      <div data-testid="connection-state" data-status={snapshot.mode}>
-        {#if snapshot.mode === 'direct'}
-          <p class="state">{t('connDirectLabel')}</p>
+          </div>
         {/if}
-        <ConnectionNote
-          {snapshot}
-          onretry={() => connection.adapter.retryConnection()}
-          onmanual={() => connection.adapter.createManualOffer()}
-        />
       </div>
-      {#if snapshot.mode === 'manual'}<ManualExchange />{/if}
+    {:else if !isHost && host}
+      <p class="state">{t('roomGuestTitle', { player: host.name })}</p>
+    {/if}
+    {#if room!.locked}<p role="status">{t('roomLocked')}</p>{/if}
 
-      <div class="start">
-        {#if trust}<p class="trust" data-testid="trust-note">{trust}</p>{/if}
-        {#if isHost}
+    {#each room!.knocks as visitor (visitor.id)}
+      <Notice
+        title={t('roomKnock', { player: visitor.name })}
+        testId="room-knock"
+      >
+        {#snippet actions()}
           <Button
-            variant="main"
-            big
-            disabled={!game.loadUi ||
-              blocked ||
-              count < game.minPlayers ||
-              !allReady}
-            testId="room-start"
-            onclick={startRoomMatch}
+            testId="knock-let-in"
+            onclick={() => inRoom((r) => r.admit(visitor.id, true))}
           >
-            {startLabel}
+            {t('roomLetIn')}
+          </Button>
+          <Button
+            variant="quiet"
+            testId="knock-turn-away"
+            onclick={() => inRoom((r) => r.admit(visitor.id, false))}
+          >
+            {t('roomTurnAway')}
+          </Button>
+        {/snippet}
+      </Notice>
+    {/each}
+
+    <div data-testid="connection-state" data-status={room!.mode}>
+      {#if room!.mode === 'direct' && others.length > 0 && allLinked}
+        <p class="state">{t('connDirectLabel')}</p>
+      {/if}
+      {#if notice}<ConnectionNote {notice} onaction={noticeAction} />{/if}
+    </div>
+
+    {#if isHost && table!.suggestNewRoom}
+      <Notice testId="room-suggest-new">
+        <p>{t('connSuggestNewRoom')}</p>
+        {#snippet actions()}
+          <Button testId="room-new" onclick={newRoom}>
+            {t('connNewRoom')}
+          </Button>
+        {/snippet}
+      </Notice>
+    {/if}
+
+    <div class="start">
+      {#if trust}<p class="trust" data-testid="trust-note">{trust}</p>{/if}
+      {#if finished}
+        <p role="status">{t('roomMatchOver')}</p>
+        {#if isHost}
+          <Button variant="main" big testId="room-rematch" onclick={rematch}>
+            {t('endAgain')}
           </Button>
         {:else}
-          <Button
-            variant={local?.ready ? 'plain' : 'main'}
-            big
-            testId="room-ready"
-            onclick={() => connection.adapter.setReady(!local?.ready)}
-          >
-            {local?.ready ? t('roomUnready') : t('roomReady')}
-          </Button>
-          {#if local?.ready}<p role="status">{t('roomWaitHost')}</p>{/if}
+          <p>{t('roomWaitNext')}</p>
         {/if}
-        <div class="row">
-          {#if isHost && count < game.maxPlayers}
-            <Button
-              variant="quiet"
-              testId="room-add-bot"
-              onclick={() => connection.adapter.addBot()}
-            >
-              {t('roomAddBot')}
-            </Button>
-          {/if}
-          {#if isHost && bots.length > 0}
-            <Button
-              variant="quiet"
-              testId="room-remove-bot"
-              onclick={() => connection.adapter.removeSeat(bots.at(-1)!.id)}
-            >
-              {t('roomRemoveBot')}
-            </Button>
-          {/if}
-          {#if game.supportedModes.hotseat}
-            <Button
-              variant="quiet"
-              testId="room-same-device"
-              onclick={() =>
-                startSharedMatch(game.gameId, Math.max(game.minPlayers, count))}
-            >
-              {t('roomSameDevice')}
-            </Button>
-          {/if}
-          <Button variant="quiet" testId="room-leave" onclick={leaveTable}>
-            {t('roomLeave')}
+        {#if $finishedMatch?.room === roomCode}
+          <Button onclick={() => router.navigate('/result')}>
+            {t('roomSeeResult')}
           </Button>
-        </div>
-      </div>
-    {/if}
-    {#if !atDoor}<TrialControls />{/if}
-  </div>
-</div>
-
-<Dialog
-  open={choosing}
-  title={t('roomChangeGameTitle')}
-  closeLabel={t('actionClose')}
-  testId="change-game-dialog"
-  onclose={() => (choosing = false)}
->
-  <ul class="games">
-    {#each GAME_CATALOG as option (option.gameId)}
-      <li>
-        <button
-          type="button"
-          aria-pressed={option.gameId === game.gameId}
-          data-testid="choose-{option.gameId}"
-          onclick={() => {
-            connection.adapter.setGame(option.gameId);
-            choosing = false;
-          }}
+        {/if}
+      {:else if room!.matchStatus !== 'lobby'}
+        <Button
+          variant="main"
+          big
+          testId="room-to-table"
+          onclick={() =>
+            table!.game &&
+            router.navigate(`/table/${table!.game}?room=${roomCode}`)}
         >
-          {t(option.nameKey)}
-          <span>
-            {option.minPlayers === option.maxPlayers
-              ? t('playersExact', { count: option.maxPlayers })
-              : t('playersRange', {
-                  min: option.minPlayers,
-                  max: option.maxPlayers,
-                })}
-          </span>
-        </button>
-      </li>
-    {/each}
-  </ul>
-</Dialog>
+          {t('roomBackToTable')}
+        </Button>
+      {:else if isHost}
+        <Button
+          variant="main"
+          big
+          disabled={!canStart}
+          testId="room-start"
+          onclick={start}
+        >
+          {startLabel}
+        </Button>
+      {:else}
+        <Button
+          variant={local?.ready ? 'plain' : 'main'}
+          big
+          disabled={!table!.game}
+          testId="room-ready"
+          onclick={() => inRoom((r) => r.setReady(!local?.ready))}
+        >
+          {local?.ready ? t('roomUnready') : t('roomReady')}
+        </Button>
+        {#if local?.ready}
+          <p role="status">{t('roomWaitHost')}</p>
+        {:else if !table!.game}
+          <p role="status">{t('roomGuestNoTable')}</p>
+        {/if}
+      {/if}
+      <div class="row">
+        {#if isHost}
+          <Button
+            variant="quiet"
+            testId="room-lock"
+            ariaPressed={room!.locked}
+            onclick={() => inRoom((r) => r.lock(!room!.locked))}
+          >
+            {room!.locked ? t('roomUnlock') : t('roomLock')}
+          </Button>
+          {#each others.filter((seat) => !seat.connected) as seat (seat.id)}
+            <Button
+              variant="quiet"
+              testId="room-remove-player"
+              onclick={() => inRoom((r) => r.removeSeat(seat.seat))}
+            >
+              {t('roomRemovePlayer', { player: seat.name })}
+            </Button>
+          {/each}
+        {/if}
+        <Button variant="quiet" testId="room-leave" onclick={leaveRoom}>
+          {t('roomLeave')}
+        </Button>
+      </div>
+    </div>
+  {/if}
+</RoomLayout>
 
-<style>
-  .room {
-    display: grid;
-    grid-template-rows: auto 1fr;
-    grid-template-columns: minmax(0, 1fr) 372px;
-    gap: 0 36px;
-    min-height: 100dvh;
-    padding: 18px 40px 28px;
-    overflow-x: clip;
-  }
-  header {
-    display: flex;
-    grid-column: 1 / 3;
-    align-items: center;
-    gap: 28px;
-  }
-  h1 {
-    font-size: 32px;
-  }
-  .scene {
-    align-self: center;
-    justify-self: center;
-    width: min(100%, (100dvh - 100px) * 1.125);
-  }
-  .side {
-    display: flex;
-    flex-direction: column;
-    align-self: center;
-    gap: 22px;
-  }
-  .caption {
-    font-size: 18px;
-    font-weight: 600;
-  }
-  .code {
-    margin: 4px 0 14px;
-    font-weight: 800;
-    font-stretch: 92%;
-    font-size: 62px;
-    line-height: 1;
-    letter-spacing: 0.01em;
-    white-space: nowrap;
-  }
-  .code.small {
-    margin: 0;
-    font-size: 40px;
-  }
-  .row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 18px;
-  }
-  .invite .row {
-    gap: 10px;
-  }
-  form,
-  .start {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-  .state {
-    font-weight: 600;
-  }
-  .trust {
-    font-size: 16px;
-  }
-  .games li + li {
-    border-top: 1px solid var(--rule);
-  }
-  .games button {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    min-height: 54px;
-    padding: 0;
-    border: 0;
-    background: none;
-    font-weight: 700;
-    font-size: 20px;
-    text-align: left;
-    cursor: pointer;
-  }
-  .games button:hover,
-  .games button[aria-pressed='true'] {
-    text-decoration: underline;
-    text-decoration-thickness: 3px;
-    text-underline-offset: 5px;
-  }
-  .games span {
-    font-size: 16px;
-    font-weight: 500;
-  }
-
-  @media (max-width: 1000px) and (orientation: landscape) {
-    .room {
-      grid-template-columns: minmax(0, 1fr) 312px;
-      gap: 0 20px;
-      padding: 14px 24px 24px;
-    }
-    .code {
-      font-size: 52px;
-    }
-  }
-  @media (max-height: 480px) and (orientation: landscape) {
-    .scene {
-      align-self: start;
-    }
-  }
-  @media (max-width: 760px), (orientation: portrait) {
-    .room {
-      display: flex;
-      flex-direction: column;
-      padding: 10px 18px 18px;
-    }
-    header {
-      gap: 14px;
-    }
-    header :global(.logo) {
-      font-size: 30px;
-    }
-    h1 {
-      margin-right: auto;
-      font-size: 24px;
-    }
-    .scene {
-      width: min(100% + 72px, 62dvh);
-      margin: 2px -36px 0;
-    }
-    .side {
-      flex: 1;
-      align-self: center;
-      width: min(100%, 560px);
-      gap: 14px;
-    }
-    .caption {
-      display: none;
-    }
-    .code {
-      margin-bottom: 10px;
-      font-size: min(54px, 14.5vw);
-    }
-    .start {
-      margin-top: auto;
-    }
-  }
-</style>
+<GameChooser
+  open={choosing}
+  current={game.gameId}
+  onchoose={(chosen) => {
+    choosing = false;
+    void changeGame(chosen);
+  }}
+  onclose={() => (choosing = false)}
+/>

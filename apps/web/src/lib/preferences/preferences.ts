@@ -23,6 +23,7 @@ function detectSystemDefaults(): UserPreferences {
     reducedMotion,
     soundEnabled: false,
     allowRelayFallback: true,
+    relayOnly: false,
     nickname: 'Oyuncu',
   };
 }
@@ -68,6 +69,7 @@ async function hydrate(): Promise<void> {
           reducedMotion: current.reducedMotion,
           soundEnabled: current.soundEnabled,
           allowRelayFallback: current.allowRelayFallback,
+          relayOnly: current.relayOnly,
           nickname: current.nickname,
         };
   applyToDocument(merged);
@@ -79,9 +81,9 @@ async function hydrate(): Promise<void> {
   markSaved();
 }
 
-if (typeof window !== 'undefined') {
-  void hydrate();
-}
+/** Resolves once the stored choices are read. Nothing may connect before that. */
+export const preferencesReady: Promise<void> =
+  typeof window === 'undefined' ? Promise.resolve() : hydrate();
 
 function track(write: Promise<void>): void {
   pendingWrites++;
@@ -102,6 +104,7 @@ function updateAndPersist(patch: Partial<UserPreferences>): void {
       soundEnabled: patch.soundEnabled ?? current.soundEnabled,
       allowRelayFallback:
         patch.allowRelayFallback ?? current.allowRelayFallback,
+      relayOnly: patch.relayOnly ?? current.relayOnly,
       nickname:
         patch.nickname !== undefined
           ? patch.nickname.slice(0, 24)
@@ -139,6 +142,7 @@ export const preferences = {
     updateAndPersist({ soundEnabled }),
   setAllowRelayFallback: (allowRelayFallback: boolean): void =>
     updateAndPersist({ allowRelayFallback }),
+  setRelayOnly: (relayOnly: boolean): void => updateAndPersist({ relayOnly }),
   setNickname: (nickname: string): void => updateAndPersist({ nickname }),
   reset: (): void => {
     changedByUser = true;

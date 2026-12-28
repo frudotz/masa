@@ -1,12 +1,11 @@
 <script lang="ts">
   import { pen, penLine, penStroke } from '../art/notebook';
   import { shortName, wobble } from '../art/draw';
-  import type { RoomExtras } from '../lib/connection/room-extras';
   import { tLocale } from '../lib/i18n';
   import { preferences } from '../lib/preferences/preferences';
 
   interface Props {
-    rows: RoomExtras['tally'];
+    rows: readonly { readonly name: string; readonly wins: number }[];
   }
 
   let { rows }: Props = $props();

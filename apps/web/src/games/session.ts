@@ -1,26 +1,34 @@
 import { get, writable } from 'svelte/store';
-import type { ConnectionSeat } from '../lib/connection/types';
 import type { MatchFeed } from './feed';
-import { startLocal } from './local';
 import type { Outcome } from './types';
 
 /** The match on the table. It outlives the table screen, so that settings can be opened. */
 export interface Session {
+  /** Another match has another key. */
+  readonly key: string;
   readonly gameId: string;
   /** By seat of the rules. */
   readonly names: readonly string[];
   readonly shared: boolean;
+  /** Set for a match in a room. */
+  readonly room: string | null;
   readonly feed: MatchFeed;
 }
 
 /** What the end screen shows. */
 export interface FinishedMatch {
+  readonly key: string;
   readonly gameId: string;
   readonly names: readonly string[];
   readonly shared: boolean;
+  readonly room: string | null;
   readonly seat: number | null;
   readonly view: unknown;
   readonly outcome: Outcome;
+  /** Matches won at this table, by seat. */
+  readonly wins: readonly number[];
+  /** A fleet match without a winner: for which of the two reasons. */
+  readonly verdict: 'no-result' | 'not-verified' | null;
 }
 
 const current = writable<Session | null>(null);
@@ -29,30 +37,10 @@ const finished = writable<FinishedMatch | null>(null);
 export const session = { subscribe: current.subscribe };
 export const finishedMatch = { subscribe: finished.subscribe };
 
-/**
- * The seam for the online runtime: it decides here where the feed comes from. Today every match
- * runs on this device, and a bot plays each seat that is not local.
- */
-export async function openSession(
-  gameId: string,
-  seats: readonly ConnectionSeat[],
-  shared: readonly string[] | null,
-): Promise<void> {
+export function openSession(next: Session): void {
   closeSession();
   finished.set(null);
-  const names = shared ?? seats.map(({ name }) => name);
-  const feed = await startLocal(gameId, {
-    players: names.length,
-    seat: shared
-      ? 'shared'
-      : Math.max(
-          0,
-          seats.findIndex(({ isLocal }) => isLocal),
-        ),
-    pace: 650,
-  });
-  closeSession();
-  current.set({ gameId, names, shared: shared !== null, feed });
+  current.set(next);
 }
 
 export function closeSession(): void {

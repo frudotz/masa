@@ -2,15 +2,22 @@
   import type { MessageKey } from '@masa/i18n';
   import { Button } from '@masa/ui/components';
   import { getGameById } from '../catalog/games';
+  import GameChooser from '../components/GameChooser.svelte';
   import Tally from '../components/Tally.svelte';
   import { finishedMatch } from '../games/session';
   import type { GameUi } from '../games/types';
-  import { leaveTable, openRoom, playAgain } from '../lib/connection/play';
-  import { roomExtras } from '../lib/connection/room-extras';
-  import { connection } from '../lib/connection/store';
+  import {
+    inRoom,
+    leaveLocal,
+    leaveRoom,
+    replayLocal,
+  } from '../lib/connection/play';
+  import { startMessage } from '../lib/connection/status';
+  import { onlineTable, toastController } from '../lib/connection/store';
   import { tLocale } from '../lib/i18n';
   import { preferences } from '../lib/preferences/preferences';
   import { router } from '../lib/router/router';
+  import type { GameId, Runtime } from '../runtime';
 
   const t = (
     key: MessageKey,
@@ -19,6 +26,34 @@
 
   const match = $derived($finishedMatch);
   let ui = $state.raw<GameUi | null>(null);
+  let choosing = $state(false);
+
+  /* The room of this match, while this page still sits in it. */
+  const table = $derived(
+    match?.room && $onlineTable?.room?.room === match.room
+      ? $onlineTable
+      : null,
+  );
+  const online = $derived(!!match && match.room !== null);
+  const isHost = $derived(
+    !!table?.room?.seats.some((seat) => seat.isLocal && seat.role === 'host'),
+  );
+  const newTable = $derived(
+    table?.room?.matchStatus === 'lobby' && !table.room.match && !!table.game,
+  );
+
+  // The next match of the room has begun.
+  $effect(() => {
+    const room = table?.room;
+    if (
+      table?.view &&
+      table.game &&
+      room?.match &&
+      room.match.start !== match!.key &&
+      room.matchStatus === 'playing'
+    )
+      router.navigate(`/table/${table.game}?room=${room.room}`);
+  });
 
   $effect(() => {
     const load = match && getGameById(match.gameId)?.loadUi;
@@ -29,8 +64,9 @@
     new Intl.ListFormat($preferences.locale).format(names);
   const title = $derived.by(() => {
     if (!match) return t('endEmptyTitle');
-    const { outcome, names, seat, shared } = match;
-    if (outcome.reason === 'endEarly') return t('endEarly');
+    const { outcome, names, seat, shared, verdict } = match;
+    if (verdict === 'not-verified') return t('endNotVerified');
+    if (verdict === 'no-result') return t('endNoResult');
     if (outcome.draw) return t('endDraw');
     const winners = outcome.winners.map((winner) => names[winner]!);
     if (winners.length === 0) return t('endNoResult');
@@ -41,8 +77,7 @@
   });
   const reason = $derived.by(() => {
     const outcome = match?.outcome;
-    if (!match || !outcome?.reason || outcome.reason === 'endEarly')
-      return null;
+    if (!match || !outcome?.reason) return null;
     const winner = outcome.winners[0] ?? 0;
     return t(outcome.reason, {
       player: match.names[winner]!,
@@ -50,16 +85,38 @@
       ...outcome.values,
     });
   });
+  const tally = $derived(
+    match?.wins.some((wins) => wins > 0)
+      ? match.names
+          .map((name, seat) => ({ name, wins: match.wins[seat] ?? 0 }))
+          .sort((a, b) => b.wins - a.wins)
+      : [],
+  );
+
+  const toRoom = () => router.navigate(`/room/${match!.room}`);
+
+  async function onRoom(
+    work: (runtime: Runtime) => ReturnType<Runtime['rematch']>,
+  ): Promise<void> {
+    await inRoom(async (runtime) => {
+      const refused = await work(runtime);
+      if (refused) toastController.push(t(startMessage(refused)), 'warn');
+    });
+    toRoom();
+  }
+
+  function again(): void {
+    if (!online) void replayLocal();
+    else if (isHost && !newTable) void onRoom((runtime) => runtime.rematch());
+    else toRoom();
+  }
 
   function otherGame(): void {
-    const { roomCode } = connection.adapter.getSnapshot();
-    if (!roomCode) {
-      void openRoom(match!.gameId);
-      return;
-    }
-    connection.adapter.returnToLobby();
-    router.navigate(`/room/${roomCode}`);
+    if (online) choosing = true;
+    else router.navigate(`/play/${match!.gameId}`);
   }
+
+  const leave = () => (online ? leaveRoom() : leaveLocal());
 </script>
 
 <svelte:head><title>{title} · masa</title></svelte:head>
@@ -85,17 +142,24 @@
           <Standings view={match.view} seat={match.seat} names={match.names} />
         </div>
       {/if}
-      {#if $roomExtras.tally.length > 0}
-        <div class="tally"><Tally rows={$roomExtras.tally} /></div>
+      {#if tally.length > 0}
+        <div class="tally"><Tally rows={tally} /></div>
+      {/if}
+      {#if newTable}
+        <p class="reason" role="status">{t('endNewTable')}</p>
       {/if}
       <div class="next">
-        <Button variant="main" big testId="result-again" onclick={playAgain}>
-          {t('endAgain')}
+        <Button variant="main" big testId="result-again" onclick={again}>
+          {online && (!isHost || newTable)
+            ? t('roomBackToTable')
+            : t('endAgain')}
         </Button>
-        <Button big testId="result-other" onclick={otherGame}>
-          {t('endOtherGame')}
-        </Button>
-        <Button variant="quiet" testId="result-leave" onclick={leaveTable}>
+        {#if !online || isHost}
+          <Button big testId="result-other" onclick={otherGame}>
+            {t('endOtherGame')}
+          </Button>
+        {/if}
+        <Button variant="quiet" testId="result-leave" onclick={leave}>
           {t('tableLeave')}
         </Button>
       </div>
@@ -109,6 +173,16 @@
     {/if}
   </div>
 </div>
+
+<GameChooser
+  open={choosing}
+  current={match?.gameId ?? ''}
+  onchoose={(chosen) => {
+    choosing = false;
+    void onRoom((runtime) => runtime.changeGame(chosen as GameId));
+  }}
+  onclose={() => (choosing = false)}
+/>
 
 <style>
   .end {

@@ -5,6 +5,8 @@ export interface UserPreferences {
   readonly reducedMotion: boolean;
   readonly soundEnabled: boolean;
   readonly allowRelayFallback: boolean;
+  /** Never connect directly, so that the others do not see this device's network address. */
+  readonly relayOnly: boolean;
   readonly nickname: string;
 }
 
@@ -48,6 +50,10 @@ export function sanitizePreferences(
       typeof obj['allowRelayFallback'] === 'boolean'
         ? obj['allowRelayFallback']
         : fallback.allowRelayFallback,
+    relayOnly:
+      typeof obj['relayOnly'] === 'boolean'
+        ? obj['relayOnly']
+        : fallback.relayOnly,
     nickname: nicknameRaw || fallback.nickname,
   };
 }

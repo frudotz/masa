@@ -1,8 +1,15 @@
 import { get, writable } from 'svelte/store';
-import type { ConnectionErrorCode } from '../connection/types';
 import { buildInviteFragmentUrl, parseInviteFragment } from './invite';
 
-export type ErrorScreenKind = ConnectionErrorCode | 'not-found';
+export type ErrorScreenKind =
+  | 'room-not-found'
+  | 'room-full'
+  | 'version-mismatch'
+  | 'connection-failed'
+  | 'host-lost'
+  | 'quota-exhausted'
+  | 'offline'
+  | 'not-found';
 
 export type AppRoute =
   | { readonly screen: 'catalogue' }
@@ -12,7 +19,13 @@ export type AppRoute =
       readonly preJoin: boolean;
       readonly invitedGameId: string | null;
     }
-  | { readonly screen: 'table'; readonly gameId: string }
+  | { readonly screen: 'setup'; readonly gameId: string }
+  | {
+      readonly screen: 'table';
+      readonly gameId: string;
+      /** Set for a match in a room: a reload takes the seat in it again. */
+      readonly room: string | null;
+    }
   | { readonly screen: 'result' }
   | { readonly screen: 'settings' }
   | { readonly screen: 'about' }
@@ -78,9 +91,19 @@ function parseAppPath(path: string, search: string): AppRoute {
     };
   }
 
+  const setupMatch = /^\/play\/([a-z0-9-]+)$/.exec(clean);
+  if (setupMatch?.[1]) {
+    return { screen: 'setup', gameId: setupMatch[1] };
+  }
+
   const tableMatch = /^\/table\/([a-z0-9-]+)$/.exec(clean);
   if (tableMatch?.[1]) {
-    return { screen: 'table', gameId: tableMatch[1] };
+    const room = new URLSearchParams(search).get('room');
+    return {
+      screen: 'table',
+      gameId: tableMatch[1],
+      room: room && /^[A-Z0-9]{4,24}$/.test(room) ? room : null,
+    };
   }
 
   const errorMatch = /^\/error\/([a-z-]+)$/.exec(clean);

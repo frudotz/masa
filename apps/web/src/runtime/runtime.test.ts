@@ -324,6 +324,48 @@ test('two seats reload, rematch, rotate while keeping the dealer, and switch gam
   await play(players);
 });
 
+test('a guest calls a missed card while another seat is on turn', async () => {
+  const players = await table('color-cards', 3);
+  const catcher = () =>
+    players.find(
+      (p) =>
+        p.now.turn !== p.now.seat &&
+        p.now.legal.some(({ type }) => type === 'catch'),
+    );
+  // Nobody announces: the first hand that shrinks to one card can be caught.
+  for (let i = 0; i < 300 && !catcher(); i++) {
+    if (players[0]!.now.result) {
+      expect(await players[0]!.client.rematch()).toBeNull();
+      await begin(players, 'color-cards');
+    }
+    if (i % 12 === 11) {
+      await lab.advance(61000);
+      for (const p of players) p.clock.skip(61000);
+    }
+    const actor = players.find((p) => p.now.seat === p.now.turn)!;
+    const play = actor.now.legal.find((action) => action.type === 'play');
+    await move(
+      players,
+      play?.type === 'play'
+        ? { ...play, announce: false }
+        : actor.now.legal[0]!,
+    );
+  }
+  const caller = catcher()!;
+  expect(caller).toBeDefined();
+  const before = caller.now.revision;
+  expect(await caller.client.act({ type: 'catch' })).toBe('accepted');
+  await Promise.all(
+    players.map((p) =>
+      p.until((s) => s.revision > before && stable(s), 'catch'),
+    ),
+  );
+  for (const p of players) {
+    expect(p.now.revision).toBe(before + 1);
+    expect(p.now.legal.map(({ type }) => type)).not.toContain('catch');
+  }
+}, 120000);
+
 test('only a granted departure removes a race player and changes the host', async () => {
   const players = await table('race-board', 3);
   const [host, heir, other] = players as [Browser, Browser, Browser];
@@ -636,6 +678,43 @@ test('a rival who vanishes before any opening is not held against the other seat
     expect(verdict).toMatchObject({ status: 'not-verified', faults: [] });
     await host.reload();
   }
+});
+
+/** The person draws and passes, never announcing, until a bot's missed card can be called. */
+test('a person calls a missed card while a bot is on turn', async () => {
+  const client = new Runtime({
+    storage: new Storage(new IDBFactory()),
+    thinkMs: 10,
+  });
+  clients.add(client);
+  await client.startLocal('color-cards', [
+    { name: 'A' },
+    { name: 'B', bot: true },
+    { name: 'C', bot: true },
+  ]);
+  const caught = () => {
+    const { view, turn, seat, legal } = client.getSnapshot();
+    return (
+      !!view &&
+      'table' in view &&
+      turn !== seat &&
+      legal.some(({ type }) => type === 'catch')
+    );
+  };
+  for (let i = 0; i < 2000 && !caught(); i++) {
+    const { legal, turn, seat, result, revision } = client.getSnapshot();
+    // Bots forget one time in four, so a new match follows one that gave no chance.
+    if (result) await client.rematch();
+    else if (turn === seat) {
+      const move = legal.find((action) => action.type === 'play') ?? legal[0]!;
+      await client.act(move);
+    } else {
+      await until(client, (s) => s.revision > revision, 'bot moves');
+    }
+  }
+  expect(caught()).toBe(true);
+  expect(client.getSnapshot().busy).toBe(false);
+  expect(await client.act({ type: 'catch' })).toBe('accepted');
 });
 
 test('an illegal layout or one failed write does not stop a local match', async () => {
