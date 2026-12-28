@@ -102,6 +102,7 @@ G1, P-02 ile aynı anda da yürüyebilir. G1 beklenen relay oranını verir; rel
   neden: Arayüz çalışıyor ama yapay zekâ üretimi bir yönetim paneli gibi duruyor; oyun masası hissi yok
   acceptance:
     - Önce birbirinden gerçekten farklı üç yön, katalog ve masa ekranı olarak; proje sahibi birini seçer, sonra bütün ekranlara uygulanır
+    - Ek istek (28 Aralık 2026): genel sayfaların kendi teması olur; her oyunun tasarımı o oyunun yapısından gelir, tek kaplama bütün oyunlara giydirilmez; insanların gerçekten oyun oynadığı siteler incelenir ama kopyalanmaz; tahtalar bilinen klasik hâlindedir
     - Kaçınılacaklar: her şeyi aynı yuvarlak kartlara koymak, rozet ve bilgi kutusu yığını, tek vurgu renkli koyu panel, mor degrade, geliştirici diliyle yazılmış metin
     - Her oyunun kendi sahnesi, malzemesi ve parçaları var; katalogda oyunun kendisi görünür, simge ve etiket listesi değil
     - Özgün çizimler kod veya SVG ile; ticari oyunlardan ad, tahta, kart tasarımı yok; dış istek yok; yazı tipi gömülüyse lisansı açık

@@ -10,10 +10,10 @@ import { gameConformance } from '@masa/test-fixtures';
 import * as fc from 'fast-check';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { cells } from './board';
-import { act, cell, generator, names, position } from './board.test-helper';
+import { cornerOf, pawnCount, pointOf } from './board';
+import { act, generator, names, position } from './board.test-helper';
 import { chooseAction } from './bot';
-import { legalActions, pawnCount, raceBoard, roundLimit } from './game';
+import { legalActions, raceBoard, roundLimit } from './game';
 import type { RaceAction, RaceEvent, RaceFacts, RaceState } from './game';
 
 const sha256 = async (bytes: Uint8Array) =>
@@ -23,9 +23,9 @@ const viewOf = (state: RaceState) => raceBoard.project(state, spectator);
 const begin = (seats: number) =>
   raceBoard.create({ players: names.slice(0, seats) }, null);
 
-/** Two entries per turn, one resignation per seat, and removals down to two members. */
+/** Eight entries per turn (two misses, then three rolls with a move), one resignation per seat, and removals down to two members. */
 const entryLimit = (seats: number) =>
-  2 * seats * roundLimit + (seats - 1) + Math.max(0, seats - 2);
+  8 * seats * roundLimit + (seats - 1) + Math.max(0, seats - 2);
 
 function checkPosition(state: RaceState): void {
   state.pawns.forEach((pawns, seat) =>
@@ -33,10 +33,12 @@ function checkPosition(state: RaceState): void {
       state.status[seat] === 'playing' ? pawnCount : 0,
     ),
   );
-  const single = state.pawns
-    .flat()
-    .filter((at) => cells[at]!.kind !== 'junction');
-  expect(new Set(single).size).toBe(single.length);
+  const drawn = state.pawns.flatMap((pawns, seat) =>
+    pawns.map((at, place) =>
+      pointOf(cornerOf(seat, state.players.length), at, place).join(),
+    ),
+  );
+  expect(new Set(drawn).size).toBe(drawn.length);
 }
 
 function step(state: RaceState, seat: number, action: RaceAction, die: number) {
@@ -53,9 +55,12 @@ describe('matches', () => {
   it('passes conformance', () => {
     const steps: [number, object, RaceFacts][] = [
       [0, { type: 'roll' }, 5],
-      [0, { type: 'move', from: cell('S'), to: cell('A3'), die: 3 }, null],
-      [1, { type: 'roll' }, 3],
-      [1, { type: 'move', from: cell('S'), to: cell('A3'), die: 3 }, null],
+      [0, { type: 'roll' }, 6],
+      [0, { type: 'move', from: 0 }, null],
+      [0, { type: 'roll' }, 4],
+      [0, { type: 'move', from: 1 }, null],
+      [1, { type: 'roll' }, 6],
+      [1, { type: 'move', from: 0 }, null],
       [0, { type: 'remove-seat', seat: 2 }, { removed: 2 }],
       [1, { type: 'resign' }, null],
     ];
@@ -172,16 +177,29 @@ describe('matches', () => {
   });
 
   it('never runs past the round limit', () => {
-    // Everyone stands within five steps of home and rolls only sixes, so every turn is a pass.
-    let state = position(['M4 L5 F', 'M3 L4 F'], { table: 6 });
+    let state = begin(2);
     let entries = 0;
     while (!state.end) {
       entries++;
-      state = step(state, state.turn, { type: 'roll' }, 6);
+      state = step(state, state.turn, { type: 'roll' }, 1);
     }
-    expect(state.end.reason).toBe('round-limit');
+    expect(state.end).toEqual({ reason: 'round-limit', winners: [0, 1] });
     expect(state.round).toBe(roundLimit);
-    expect(entries).toBe(2 * roundLimit);
+    expect(entries).toBe(3 * 2 * roundLimit);
+  });
+
+  it('a turn has at most eight entries', () => {
+    let state = begin(2);
+    const dice = [1, 1, 6, 6, 5];
+    let entries = 0;
+    for (const die of dice) {
+      state = step(state, 0, { type: 'roll' }, die);
+      entries++;
+      if (state.rolled === null) continue;
+      state = step(state, 0, legalActions(state).at(-1)!, die);
+      entries++;
+    }
+    expect([entries, state.turn]).toEqual([8, 1]);
   });
 });
 
@@ -195,13 +213,28 @@ describe('bot', () => {
     expect(chooseAction(viewOf(ended), 'bora')).toBeNull();
   });
 
-  it('takes the last step home', () => {
-    const state = position(['M4 F F', 'S S S'], { rolled: 1, table: 5 });
-    expect(chooseAction(viewOf(state), 'ada')).toEqual({
+  it('takes the winning step and prefers a hit over a plain step', () => {
+    const last = position(
+      [
+        [40, 42, 43, 44],
+        [0, 0, 0, 0],
+      ],
+      { rolled: 1 },
+    );
+    expect(chooseAction(viewOf(last), 'ada')).toEqual({
       type: 'move',
-      from: cell('M4'),
-      to: cell('F'),
-      die: 1,
+      from: 40,
+    });
+    const hit = position(
+      [
+        [0, 0, 10, 22],
+        [0, 0, 0, 5],
+      ],
+      { rolled: 3 },
+    );
+    expect(chooseAction(viewOf(hit), 'ada')).toEqual({
+      type: 'move',
+      from: 22,
     });
   });
 
@@ -223,14 +256,14 @@ describe('bot', () => {
       const { winners } = state.end;
       if (winners.includes(botSeat)) won += 1 / winners.length;
     }
-    expect(won / matches).toBeGreaterThan(0.75);
+    expect(won / matches).toBeGreaterThan(0.65);
   });
 });
 
 describe('hostile input', () => {
   const fresh = begin(3);
-  const state = step(fresh, 0, { type: 'roll' }, 5);
-  const good = { type: 'move', from: cell('S'), to: cell('A3'), die: 3 };
+  const state = step(fresh, 0, { type: 'roll' }, 6);
+  const good = { type: 'move', from: 0 };
   const hostile: unknown[] = [
     null,
     1,
@@ -242,14 +275,14 @@ describe('hostile input', () => {
     { type: 'roll', die: 6 },
     { type: 'resign', extra: 1 },
     { type: 'move' },
-    { ...good, to: cell('A4') },
-    { ...good, die: 5 },
-    { ...good, die: 6 },
-    { ...good, die: '3' },
-    { ...good, from: cell('A1') },
-    { ...good, to: 1e9 },
+    { ...good, from: 1 },
+    { ...good, from: 44 },
     { ...good, from: -1 },
-    { ...good, extra: 1 },
+    { ...good, from: '0' },
+    { ...good, from: [0] },
+    { ...good, from: 1e9 },
+    { ...good, to: 6 },
+    { ...good, die: 6 },
     { type: 'remove-seat' },
     { type: 'remove-seat', seat: 0 },
     { type: 'remove-seat', seat: 3 },
@@ -270,12 +303,8 @@ describe('hostile input', () => {
 
   it('never accepts or throws on arbitrary JSON', async () => {
     await fc.assert(
-      fc.property(fc.jsonValue(), fc.jsonValue(), (value, other) => {
-        for (const input of [
-          value,
-          { ...good, to: value },
-          { ...good, from: value, die: other },
-        ]) {
+      fc.property(fc.jsonValue(), (value) => {
+        for (const input of [value, { ...good, from: value }]) {
           const checked = raceBoard.validate(state, input, { actor: 'ada' });
           if (checked.ok && checked.value.type === 'move')
             expect(legalActions(state)).toContainEqual(checked.value);

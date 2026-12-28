@@ -1,246 +1,314 @@
 import { describe, expect, it } from 'vitest';
-import { cells, distance, edges, finish, safeCells, start } from './board';
-import {
-  act,
-  allHome,
-  cell,
-  move,
-  names,
-  position,
-  roll,
-  seen,
-} from './board.test-helper';
+import { corners, cornerOf, pointOf, track, trackIndex } from './board';
+import { act, move, names, position, roll } from './board.test-helper';
 import { legalActions, raceBoard } from './game';
 import type { RaceState } from './game';
 
-/** Legal moves as text, `from-to:die`. */
-const moves = (state: RaceState) =>
-  legalActions(state)
-    .map((action) => {
-      if (action.type !== 'move') throw new Error('Expected moves only');
-      const { from, to, die } = action;
-      return `${cells[from]!.name}-${cells[to]!.name}:${die}`;
-    })
-    .sort();
+/** Progress of the pawns that may move. */
+const movable = (state: RaceState) =>
+  legalActions(state).map((action) => {
+    if (action.type !== 'move') throw new Error('Expected moves only');
+    return action.from;
+  });
+const yard = [0, 0, 0, 0];
 
-// Expected values below are worked out by hand from the diagram and rules in
-// docs/rules/race-board.md. The numbers match the vectors listed there.
+// Expected values are worked out by hand from docs/rules/race-board.md; the numbers match the
+// vectors listed there.
 describe('board', () => {
-  it('is the documented map', () => {
-    expect(cells).toHaveLength(53);
-    expect(edges).toHaveLength(56);
-    expect(safeCells.map((id) => cells[id]!.name).sort()).toEqual(
-      'B3 E4 F G4 J1 J2 J3 J4 L3 S X'.split(' '),
-    );
-    expect([cells[start]!.name, cells[finish]!.name]).toEqual(['S', 'F']);
-    const forks = cells.filter(({ next }) => next.length === 2);
-    expect(forks.map(({ name }) => name)).toEqual(['S', 'J1', 'J2', 'X']);
+  it('has a closed track of 40 cells on the 11 by 11 cross', () => {
+    expect(track).toHaveLength(40);
+    track.forEach(([x, y], index) => {
+      const [nextX, nextY] = track[(index + 1) % 40]!;
+      expect(Math.abs(x - nextX) + Math.abs(y - nextY)).toBe(1);
+    });
+    const all = [
+      ...track,
+      ...corners.flatMap(({ yard, home }) => [...yard, ...home]),
+    ];
+    expect(new Set(all.map((at) => at.join())).size).toBe(72);
+    expect(all.flat().every((value) => value >= 0 && value <= 10)).toBe(true);
   });
 
-  it.each([
-    ['S', 19],
-    ['J1', 14],
-    ['J2', 13],
-    ['X', 10],
-    ['J3', 6],
-    ['J4', 5],
-    ['E7', 7],
-    ['F', 0],
-  ])('%s is %i steps from the finish', (name, steps) => {
-    expect(distance[cell(name)]).toBe(steps);
+  it('has the start cells, home rows and yards where the drawing shows them', () => {
+    expect(corners.map(({ start }) => track[start])).toEqual([
+      [0, 4],
+      [6, 0],
+      [10, 6],
+      [4, 10],
+    ]);
+    expect(corners.map(({ home }) => [home[0], home[3]])).toEqual([
+      [
+        [1, 5],
+        [4, 5],
+      ],
+      [
+        [5, 1],
+        [5, 4],
+      ],
+      [
+        [9, 5],
+        [6, 5],
+      ],
+      [
+        [5, 9],
+        [5, 6],
+      ],
+    ]);
+    expect(corners.map(({ yard }) => yard[0])).toEqual([
+      [0, 0],
+      [10, 0],
+      [10, 10],
+      [0, 10],
+    ]);
   });
 
-  it('can be drawn on its grid', () => {
-    expect(new Set(cells.map(({ at }) => at.join())).size).toBe(cells.length);
-    for (const [from, to] of edges) {
-      const [a, b] = [cells[from]!.at, cells[to]!.at];
-      expect(Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]))).toBe(1);
-    }
+  it('leads from the last track cell straight into the own home row', () => {
+    expect([0, 1, 2, 3].map((corner) => pointOf(corner, 40, 0))).toEqual([
+      [0, 5],
+      [5, 0],
+      [10, 5],
+      [5, 10],
+    ]);
+    expect(pointOf(1, 44, 0)).toEqual([5, 4]);
+    expect(pointOf(2, 0, 3)).toEqual([9, 9]);
+    expect([trackIndex(3, 10), trackIndex(3, 11)]).toEqual([39, 0]);
+    expect([trackIndex(0, 0), trackIndex(0, 41)]).toEqual([null, null]);
+  });
+
+  it('seats two players opposite each other', () => {
+    expect([0, 1].map((seat) => cornerOf(seat, 2))).toEqual([0, 2]);
+    expect([0, 1, 2].map((seat) => cornerOf(seat, 3))).toEqual([0, 1, 2]);
+  });
+});
+
+describe('leaving the yard', () => {
+  const opening = raceBoard.create({ players: names.slice(0, 2) }, null);
+
+  it('1: gives three rolls while no pawn is on the track', () => {
+    const twice = roll(opening, 5, 1);
+    expect([twice.turn, twice.misses, twice.rolled]).toEqual([0, 2, null]);
+    const passed = roll(twice, 3);
+    expect([passed.turn, passed.misses]).toEqual([1, 0]);
+  });
+
+  it('2: a 6 puts a pawn on the start cell and rolls again, without new tries', () => {
+    let state = roll(opening, 2, 4, 6);
+    expect(movable(state)).toEqual([0]);
+    state = move(state, 0);
+    expect(state.pawns[0]).toEqual([0, 0, 0, 1]);
+    expect([state.turn, state.rolled]).toEqual([0, null]);
+    state = move(roll(state, 3), 1);
+    expect(state.pawns[0]).toEqual([0, 0, 0, 4]);
+    expect(state.turn).toBe(1);
+  });
+
+  it('3: gives one roll with a pawn on the track', () => {
+    const state = roll(position([[0, 0, 0, 38], yard]), 5);
+    expect(state.turn).toBe(0);
+    const blocked = roll(position([[0, 0, 40, 41], yard]), 5);
+    expect(blocked.turn).toBe(1);
+  });
+
+  it('4: gives three rolls when the other pawns are at home', () => {
+    const state = position([[0, 0, 43, 44], yard]);
+    expect(roll(state, 5, 4).turn).toBe(0);
+    expect(roll(state, 5, 4, 1).turn).toBe(1);
+    // A pawn that can still move at home must do so, and that ends the turn.
+    const inside = roll(position([[0, 0, 0, 42], yard]), 5, 2);
+    expect(movable(inside)).toEqual([42]);
+    expect(move(inside, 42).turn).toBe(1);
+  });
+
+  it('5: a 6 may be played on the track instead', () => {
+    const state = roll(position([[0, 0, 5, 9], yard]), 6);
+    expect(movable(state)).toEqual([0, 5, 9]);
+    expect(move(state, 9).pawns[0]).toEqual([0, 0, 5, 15]);
+  });
+
+  it('6: a pawn on the start cell blocks the yard but need not leave', () => {
+    expect(movable(roll(position([[0, 0, 1, 9], yard]), 6))).toEqual([1, 9]);
+    expect(movable(roll(position([[0, 0, 1, 9], yard]), 2))).toEqual([1, 9]);
   });
 });
 
 describe('moving', () => {
-  it('1: opens with six choices from the start', () => {
-    const state = roll(raceBoard.create({ players: names }, null), 6);
-    expect(moves(state)).toEqual([
-      'S-A3:3',
-      'S-B3:3',
-      'S-C1:6',
-      'S-E1:6',
-      'S-J2:6',
+  it('7: a hit sends a rival back to its yard', () => {
+    // Opposite seats start 20 cells apart: progress 25 is the rival's 5.
+    const state = roll(
+      position([
+        [0, 0, 0, 22],
+        [0, 0, 5, 6],
+      ]),
+      3,
+    );
+    const next = move(state, 22);
+    expect(next.pawns).toEqual([
+      [0, 0, 0, 25],
+      [0, 0, 0, 6],
     ]);
+    expect(next.turn).toBe(1);
   });
 
-  it('2: chooses the die and the road at a fork', () => {
-    const state = roll(position(['J1 F F', 'S S S'], { table: 5 }), 2);
-    expect(moves(state)).toEqual(['J1-C2:2', 'J1-E2:2', 'J1-E5:5', 'J1-X:5']);
-    const own = move(state, 'J1', 'C2', 2);
-    expect([own.table, own.turn, own.rolled]).toEqual([5, 1, null]);
-    const shared = move(state, 'J1', 'X', 5);
-    expect([shared.table, shared.turn]).toEqual([2, 1]);
+  it('8: a start cell gives no protection, for owner or guest', () => {
+    const guest = roll(position([yard, [0, 0, 0, 21]]), 6);
+    expect(move(guest, 0).pawns).toEqual([[0, 0, 0, 1], yard]);
+    const owner = roll(
+      position(
+        [
+          [0, 0, 0, 1],
+          [0, 0, 0, 19],
+        ],
+        { turn: 1 },
+      ),
+      2,
+    );
+    expect(move(owner, 19).pawns).toEqual([yard, [0, 0, 0, 21]]);
   });
 
-  it('3: hits a pawn on an open cell back to where its street begins', () => {
-    const state = roll(position(['J1 S S', 'C3 X S'], { table: 6 }), 3);
-    const next = move(state, 'J1', 'C3', 3);
-    expect(seen(next, 0)).toBe('C3 S S');
-    expect(seen(next, 1)).toBe('J1 S X');
-    expect(next.hits).toEqual([1, 0]);
+  it('9: hitting is a choice', () => {
+    const state = roll(
+      position([
+        [0, 0, 10, 22],
+        [0, 0, 0, 5],
+      ]),
+      3,
+    );
+    expect(movable(state)).toEqual([10, 22]);
   });
 
-  it('4: a pocket holds one pawn and nobody can enter it', () => {
-    for (const pawns of [
-      ['S S S', 'B3 F F'],
-      ['S S B3', 'F F S'],
-    ])
-      expect(
-        moves(roll(position(pawns), 3)).filter((text) => text.startsWith('S')),
-      ).toEqual(['S-A3:3']);
+  it('10: an own pawn blocks its cell but may be passed on the track', () => {
+    const own = position([[0, 0, 7, 10], yard]);
+    expect(movable(roll(own, 3))).toEqual([10]);
+    expect(move(roll(own, 5), 7).pawns[0]).toEqual([0, 0, 10, 12]);
   });
 
-  it('5: junctions are shared without hits', () => {
-    const state = roll(position(['A3 J1 F', 'J1 J1 S']), 2);
-    const next = move(state, 'A3', 'J1', 2);
-    expect(seen(next, 0)).toBe('F J1 J1');
-    expect(seen(next, 1)).toBe('J1 J1 S');
-    expect(next.hits).toEqual([0, 0]);
+  it('11: rivals may be passed without a hit', () => {
+    const state = roll(
+      position([
+        [0, 0, 0, 22],
+        [0, 0, 4, 5],
+      ]),
+      4,
+    );
+    expect(move(state, 22).pawns[1]).toEqual([0, 0, 4, 5]);
   });
 
-  it('6: an open cell never holds two pawns of one seat', () => {
-    const state = roll(position(['S A1 F', 'S S S'], { table: 1 }), 1);
-    expect(moves(state)).toEqual(['A1-A2:1', 'S-B1:1']);
+  it('12: home needs an exact count and pawns there cannot be passed', () => {
+    const state = position([[0, 38, 40, 43], yard]);
+    expect(movable(roll(state, 1))).toEqual([38, 40, 43]);
+    expect(movable(roll(state, 2))).toEqual([40]);
+    expect(movable(roll(state, 3))).toEqual([38]);
+    // 38 passes 40 on the track, but 40 may not pass 43 at home.
+    expect(movable(roll(state, 4))).toEqual([38]);
+    expect(roll(state, 5).turn).toBe(1);
   });
 
-  it('7: passing over a pawn does nothing', () => {
-    const state = roll(position(['D1 F F', 'D2 D3 S']), 4);
-    const next = move(state, 'D1', 'K1', 4);
-    expect(seen(next, 1)).toBe('D2 D3 S');
+  it('13: home is private', () => {
+    // Opposite seats: a home pawn and a rival never share a cell.
+    const state = roll(
+      position(
+        [
+          [0, 0, 0, 41],
+          [0, 0, 0, 20],
+        ],
+        { turn: 1 },
+      ),
+      1,
+    );
+    expect(move(state, 20).pawns[0]).toEqual([0, 0, 0, 41]);
+  });
+});
+
+describe('sixes', () => {
+  it('14: the third 6 of a turn is not played and ends the turn', () => {
+    let state = roll(position([[0, 0, 0, 1], yard]), 6);
+    state = roll(move(state, 1), 6);
+    state = roll(move(state, 7), 6);
+    expect(state.pawns[0]).toEqual([0, 0, 0, 13]);
+    expect([state.turn, state.sixes, state.rolled]).toEqual([1, 0, null]);
   });
 
-  it('8: the finish needs an exact die', () => {
-    const state = roll(position(['M3 F F', 'S S S'], { table: 4 }), 1);
-    expect(moves(state)).toEqual(['M3-M4:1']);
-    const exact = roll(position(['M3 S F', 'S S S'], { table: 4 }), 2);
-    expect(seen(move(exact, 'M3', 'F', 2), 0)).toBe('F F S');
+  it('15: a 6 that cannot be played passes the turn', () => {
+    expect(roll(position([[39, 42, 43, 44], yard]), 6).turn).toBe(1);
   });
 
-  it('9: a seat without a move passes and its die goes to the table', () => {
-    const state = roll(position(['M3 F F', 'S S S'], { table: 5 }), 4);
-    expect([state.turn, state.table, state.rolled]).toEqual([1, 4, null]);
-    expect(seen(state, 0)).toBe('F F M3');
-    expect(legalActions(state)).toEqual([{ type: 'roll' }]);
+  it('16: after a 6 a roll without a move ends the turn', () => {
+    const stuck = position([[0, 0, 35, 42], yard], { rolled: 6 });
+    expect(roll(move(stuck, 35), 5)).toMatchObject({ turn: 1, misses: 0 });
   });
 });
 
 describe('endings', () => {
-  it('10: the round is completed after a seat finishes', () => {
-    let state = roll(position(['M4 F F', 'S S S', 'S S S']), 1);
-    state = move(state, 'M4', 'F', 1);
-    expect([state.end, state.turn]).toEqual([null, 1]);
-    state = move(roll(state, 1), 'S', 'A1', 1);
-    state = move(roll(state, 2), 'S', 'A2', 2);
+  it('17: the fourth pawn at home wins at once', () => {
+    const state = move(roll(position([[39, 42, 43, 44], yard, yard]), 2), 39);
     expect(state.end).toEqual({ reason: 'finished', winners: [0] });
     expect(raceBoard.result(state)).toEqual({ winners: ['ada'] });
   });
 
   it.each([
+    [[0, 0, 43, 44], [0, 39, 40, 44], [0]],
+    [[0, 0, 0, 44], [0, 0, 6, 42], [1]],
     [
-      [0, 0],
+      [0, 0, 0, 44],
+      [0, 0, 2, 42],
       [0, 1],
     ],
-    [
-      [1, 1],
-      [0, 1],
-    ],
-    [[0, 2], [1]],
-    [[3, 2], [0]],
-  ])('11: finishing together with hits %j is won by %j', (hits, winners) => {
-    const state = roll(position([allHome, 'M4 F F'], { turn: 1, hits }), 1);
-    expect(move(state, 'M4', 'F', 1).end).toEqual({
-      reason: 'finished',
-      winners,
-    });
-  });
-
-  it('12: the round limit compares pawns home, steps left, then hits', () => {
-    const last = { turn: 1, round: 60 };
-    const play = (first: string, rest: Partial<RaceState> = {}) =>
-      move(
-        roll(position([first, 'J3 S F'], { ...last, ...rest }), 1),
-        'J3',
-        'L1',
-        1,
-      ).end;
-    // Seat 1 ends with one pawn home and 5 + 19 = 24 steps left.
-    expect(play('F F S')).toEqual({ reason: 'round-limit', winners: [0] });
-    expect(play('J4 J4 J4')).toEqual({ reason: 'round-limit', winners: [1] });
-    expect(play('F X J1')).toEqual({ reason: 'round-limit', winners: [0, 1] });
-    expect(play('F X J1', { hits: [0, 1] })?.winners).toEqual([1]);
-    expect(play('F J1 E1')?.winners).toEqual([1]);
-    expect(play('F X X')?.winners).toEqual([0]);
-    expect(play('F F S', { round: 59 })).toBeNull();
+  ])('18: the round limit compares %j with %j', (first, second, winners) => {
+    // A third 6 ends the last turn of the round without moving a pawn.
+    const state = position([first, second], { turn: 1, round: 300, sixes: 2 });
+    expect(roll(state, 6).end).toEqual({ reason: 'round-limit', winners });
+    expect(roll({ ...state, round: 299 }, 6).end).toBeNull();
   });
 });
 
 describe('resigning and leaving', () => {
   const removal = { type: 'remove-seat', seat: 1 };
+  const three = position([yard, [0, 0, 5, 44], yard]);
 
-  it('13: resigning in a two-player match loses it', () => {
-    const state = act(position(['S S S', 'S S S']), 1, { type: 'resign' });
+  it('19: resigning in a two-player match loses it', () => {
+    const state = act(position([yard, yard]), 1, { type: 'resign' });
     expect(state.end).toEqual({ reason: 'last-player', winners: [0] });
   });
 
-  it('14: a resigned seat loses all pawns and its turns', () => {
-    let state = position(['S S S', 'B3 A1 F', 'S S S'], { turn: 1 });
-    state = roll(state, 5);
+  it('20: a resigned seat loses all pawns and its turns', () => {
+    let state = roll({ ...three, turn: 1 }, 5);
     state = act(state, 1, { type: 'resign' });
     expect(state.pawns[1]).toEqual([]);
-    expect([state.turn, state.table, state.rolled]).toEqual([2, 3, null]);
-    state = move(roll(state, 1), 'S', 'B3', 3);
+    expect([state.turn, state.rolled]).toEqual([2, null]);
+    state = roll(state, 1, 1, 1);
     expect([state.turn, state.round]).toEqual([0, 2]);
-    state = move(roll(state, 6), 'S', 'A1', 1);
-    expect(state.turn).toBe(2);
+    expect(roll(state, 1, 1, 1).turn).toBe(2);
   });
 
-  it('15: a removal out of turn leaves the running turn alone', () => {
-    const before = roll(position(['S S S', 'S S S', 'S S S']), 5);
+  it('21: a removal out of turn leaves the running turn alone', () => {
+    const before = roll(three, 2, 6);
     const after = act(before, 2, removal, { removed: 1 });
-    expect([after.turn, after.rolled, after.table]).toEqual([0, 5, 3]);
-    expect(after.status).toEqual(['playing', 'removed', 'playing']);
-    expect(after.pawns[1]).toEqual([]);
-  });
-
-  it('16: removing the last seat of a round completes the round', () => {
-    const pawns = [allHome, 'S S S', 'S S S', 'S S S'];
-    const state = position(pawns, { turn: 3 });
-    const leave = { type: 'remove-seat', seat: 3 };
-    expect(act(state, 0, leave, { removed: 3 }).end).toEqual({
-      reason: 'finished',
-      winners: [0],
+    expect(after).toEqual({
+      ...before,
+      status: ['playing', 'removed', 'playing'],
+      pawns: [yard, [], yard],
     });
   });
 
-  it('17: the last seat still playing wins', () => {
-    let state = position(['S S S', 'S S S', 'S S S']);
-    state = act(state, 2, { type: 'resign' });
-    expect(state.end).toBeNull();
+  it('22: the last seat still playing wins', () => {
+    const resigned = act(three, 2, { type: 'resign' });
+    expect(resigned.end).toBeNull();
     // The resigned seat is still a member and may submit the certified removal.
-    state = act(state, 2, removal, { removed: 1 });
+    const state = act(resigned, 2, removal, { removed: 1 });
     expect(state.end).toEqual({ reason: 'last-player', winners: [0] });
   });
 
   it('removes a resigned seat without touching the race', () => {
-    const start = position(['S S S', 'S S S', 'S S S', 'S S S']);
-    const resigned = act(start, 1, { type: 'resign' });
-    const removed = act(resigned, 0, removal, { removed: 1 });
-    expect(removed).toEqual({
+    const resigned = act(position([yard, yard, yard, yard]), 1, {
+      type: 'resign',
+    });
+    expect(act(resigned, 0, removal, { removed: 1 })).toEqual({
       ...resigned,
       status: ['playing', 'removed', 'playing', 'playing'],
     });
   });
 
   it('needs the certified removal and three members', () => {
-    const three = position(['S S S', 'S S S', 'S S S']);
     for (const facts of [null, 1, { removed: 2 }, { removed: 1, x: 1 }])
       expect(() => act(three, 0, removal, facts as null)).toThrow(
         'invalid-facts',
