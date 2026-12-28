@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Işıl kazandı · masa</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="css/masa.css">
+<style>
+  .son { min-height: 100dvh; display: grid; grid-template-columns: min(100dvh - 110px, 52vw) minmax(0, 430px); gap: 0 64px; justify-content: center; align-items: center; padding: 24px 40px; }
+  .bitis { rotate: -1.500deg; filter: drop-shadow(0 9px 9px rgb(18 50 43 / .32)); } .bitis svg { width: 100%; height: auto; overflow: visible; }
+  .kizma text { font: 800 62px Asap; font-stretch: 88%; } .cerceve { visibility: hidden; }
+  .bitis .piyon[data-s="1"] .ic { animation: zipla .5s ease-out 3; } .bitis .piyon[data-i="1"] .ic { animation-delay: .1s; } .bitis .piyon[data-i="2"] .ic { animation-delay: .2s; } .bitis .piyon[data-i="3"] .ic { animation-delay: .3s; }
+  @keyframes zipla { 40% { translate: 0 -34px; } }
+  h1 { font-size: 58px; }
+  .sirala { margin: 20px 0 26px; }
+  .sirala li { display: grid; grid-template-columns: 30px 1fr auto; gap: 12px; align-items: center; min-height: 46px; font-size: 21px; font-weight: 700; }
+  .sirala .p { width: 26px; overflow: visible; } .sirala .ev { width: 132px; }
+  .cetele { width: 312px; margin: 0 0 26px -6px; rotate: 1.500deg; filter: drop-shadow(0 4px 4px rgb(18 50 43 / .3)); }
+  .cetele text { font: 27px 'Patrick Hand'; fill: #1c3f94; }
+  .ne { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; } .ne .ana { min-width: 168px; min-height: 56px; font-size: 22px; } .ne .dugme:not(.ana) { min-height: 56px; }
+  @media (max-width: 760px) {
+    .son { grid-template-columns: 100%; padding: 14px 18px 18px; gap: 14px; align-content: space-between; }
+    .bitis { width: 300px; justify-self: center; order: 2; } .yanda { display: contents; }
+    h1 { order: 1; font-size: 46px; text-align: center; } .sirala { order: 3; margin: 6px 0 0; } .sirala li { min-height: 36px; font-size: 19px; }
+    .cetele { order: 4; margin: 0; justify-self: center; } .ne { order: 5; } .ne .ana { flex: 1; } .ne .dugme { padding: 0 14px; } .ne .yalin { width: 100%; justify-content: center; }
+  }
+</style>
+</head>
+<body>
+<main class="son">
+  <div class="bitis" id="tahta"></div>
+  <div class="yanda">
+    <h1>Işıl kazandı</h1>
+    <ol class="sirala" id="sirala"></ol>
+    <svg class="cetele" id="cetele" viewBox="0 0 320 172" role="img" aria-label="Bu akşam: Işıl 3, Umut 2, Nazlı 1, Çağrı 0"></svg>
+    <div class="ne"><a class="dugme ana" href="kizma-birader.html">Bir daha</a><a class="dugme" href="oda.html">Başka oyun</a><a class="yalin" href="index.html" style="display:inline-flex;align-items:center">Masadan kalk</a></div>
+  </div>
+</main>
+<script src="js/ortak.js"></script><script src="js/kizma.js"></script><script src="js/defter.js"></script>
+<script>
+const names = ['Umut', 'Işıl', 'Çağrı', 'Nazlı'];
+const pawns = [[43, 42, 17, 41], [40, 41, 42, 43], [-1, 22, 43, 9], [43, 42, -1, 30]];
+M.$('#tahta').innerHTML = M.kizma.svg('e', { pawns, names }, 'role="img" aria-label="Son durum"');
+/* Order: pawns at home. The slots are the home cells of the board itself. */
+M.$('#sirala').innerHTML = [1, 0, 3, 2].map((s) => {
+  const home = pawns[s].filter((p) => p >= 40).length; const c = M.kizma.seats[s];
+  return `<li><svg class="p" viewBox="-34 -90 68 106" aria-hidden="true">${M.kizma.pawn(s)}</svg><span>${names[s]}</span><svg class="ev" viewBox="0 0 132 34" role="img" aria-label="${home} piyon evde">${[0, 1, 2, 3].map((i) => `<circle cx="${17 + i * 32}" cy="17" r="12" fill="${i < home ? c.c : '#fff'}" stroke="#16211f" stroke-width="2.500"/>${i < home ? `<g transform="translate(${17 + i * 32} 17) scale(.5)" fill="${c.yazi}">${M.kizma.marks[s]}</g>` : ''}`).join('')}</svg></li>`;
+}).join('');
+/* Tally on a strip of squared paper: matches won at this table tonight. */
+(() => {
+  const D = M.defter; const r = M.rng(12); let g = '';
+  for (let i = 1; i < 16; i++) g += `M${i * 20} 0V172`; for (let i = 1; i < 9; i++) g += `M0 ${i * 20}H320`;
+  let s = `<path d="M0 0H320V166L300 172L276 167L250 171L221 166L190 172L160 167L131 171L98 166L70 172L40 167L18 171L0 167z" fill="#fdfdfb"/><path d="${g}" stroke="#bcd0e6" stroke-width="1"/>`;
+  [['Işıl', 3], ['Umut', 2], ['Nazlı', 1], ['Çağrı', 0]].forEach(([n, k], i) => { s += `<text x="22" y="${36 + i * 36}">${n}</text>`; for (let q = 0; q < k; q++) s += D.stroke(D.line(r, 122 + q * 15, 14 + i * 36, 119 + q * 15, 40 + i * 36, 1.6), D.pen.mavi, 3.2); });
+  M.$('#cetele').innerHTML = s + D.stroke(D.line(r, 104, 6, 102, 158, 1.5), D.pen.mavi, 2);
+})();
+</script>
+</body>
+</html>

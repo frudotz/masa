@@ -63,15 +63,15 @@ function fleetRow(x, y, k, stacked) {
 }
 function draw() {
   const W = innerWidth, H = innerHeight, phone = W < 760;
-  const c = phone ? W / 11.4 : Math.min(W / 23.4, H / 14.4); const w = (W / c) * U, h = (H / c) * U;
+  const c = phone ? W / 11.4 : Math.min(W / 24.3, H / 14.4); const w = (W / c) * U, h = (H / c) * U;
   const paper = (id, ox, oy, k = 1) => `<pattern id="${id}" width="${U * k}" height="${U * k}" patternUnits="userSpaceOnUse" x="${ox}" y="${oy}"><path d="M0 0H${U * k}M0 0V${U * k}" stroke="#b4cbe4" stroke-width="1.700"/></pattern>`;
-  let s; const say = turn ? 'Çağrı düşünüyor' : 'Sıra sende, bir kare seç';
+  let s; const say = turn ? 'Sıra onda' : 'Sıra sende';
   if (phone) {
-    const x = 44, y = 112, top = y + 400 + 78, k = 0.66, x2 = 34, y2 = top + 84;
+    const x = 44, y = 112, top = y + 400 + 62, k = 0.66, x2 = 34, y2 = top + 84;
     s = `<defs>${paper('ust', x, y)}${paper('alt', x2, y2, k)}<linearGradient id="kat" x2="0" y2="1"><stop stop-color="#33506b" stop-opacity="0"/><stop offset=".5" stop-color="#33506b" stop-opacity=".3"/><stop offset=".5" stop-color="#33506b" stop-opacity=".12"/><stop offset="1" stop-color="#33506b" stop-opacity="0"/></linearGradient></defs>
       <rect width="${w}" height="${top}" fill="url(#ust)"/><rect y="${top}" width="${w}" height="${h - top}" fill="url(#alt)"/><rect y="${top - 13}" width="${w}" height="26" fill="url(#kat)"/>
       <text class="baslik" x="76" y="50">Çağrı'nın denizi</text>
-      <text class="kalem" x="${x}" y="${y + 437}">${say}</text><text class="satir" x="${x}" y="${y + 466}">${note}</text>
+      <text class="kalem" x="${x + 400}" y="50" text-anchor="end">${say}</text><text class="satir" x="${x}" y="${y + 437}">${note}</text>
       <g transform="translate(${x} ${y})" id="hedefdeniz">${sea(myShots, 5, theirs, false)}</g>
       <text class="baslik" x="${x2}" y="${top + 42}">Benim denizim</text>
       <g transform="translate(${x2} ${y2}) scale(${k})">${sea(theirShots, 9, mine, true)}</g>

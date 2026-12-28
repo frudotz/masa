@@ -5,45 +5,45 @@
 <link rel="icon" href="data:,"><link rel="stylesheet" href="css/masa.css">
 <style>
   /* A dark tablecloth with a cross-stitched border; the cards are the only bright things on it. */
-  body { --yazi: #fff4ea; --odak: #fff; --odak-dis: #1d0a0f; background: #581d2a; overflow: hidden; --k: clamp(92px, 21dvh, 172px); }
+  body { --yazi: #fff4ea; --odak: #fff; --odak-dis: #1d0a0f; background: #581d2a; overflow: hidden; --k: clamp(92px, 19.500dvh, 172px); }
   .kenarsu { position: fixed; inset: 0; width: 100%; height: 100%; }
   .kart { width: 100%; overflow: visible; }
   .sayi { font-family: Asap, sans-serif; font-weight: 800; font-stretch: 88%; }
   .golgeli { filter: drop-shadow(0 3px 3px rgb(20 0 5 / .45)); }
-  .orta { position: absolute; left: 50%; top: 39.5%; transform: translate(-50%, -50%); display: flex; gap: calc(var(--k) * .42); align-items: center; }
+  .orta { position: absolute; left: 50%; top: 33.5%; transform: translate(-50%, -50%); display: flex; gap: calc(var(--k) * .34); align-items: center; }
   .deste, .atilan { position: relative; width: var(--k); aspect-ratio: 2 / 3; }
   .atilan { width: calc(var(--k) * 1.1); }
   .deste { border: 0; padding: 0; background: none; cursor: pointer; border-radius: 12px; }
   .deste .kart, .atilan .kart { position: absolute; inset: 0; }
   .atilan .gel { animation: gel .28s ease-out; }
   @keyframes gel { from { translate: var(--gx, 0) var(--gy, 220px); } }
-  .yon { position: absolute; left: 50%; top: 39.5%; width: calc(var(--k) * 4.7); translate: -50% -50%; overflow: visible; transition: scale .3s; }
+  .yon { position: absolute; left: 50%; top: 33.5%; width: calc(var(--k) * 4.5); translate: -50% -50%; overflow: visible; transition: scale .3s; }
   .yon.ters { scale: -1 1; }
   .rakip { position: absolute; text-align: center; }
   .rakip h2 { font-size: 25px; } .rakip p { font-size: 17px; }
   .rakip.sirada h2 { text-decoration: underline; text-decoration-thickness: 4px; text-underline-offset: 6px; }
   .yelpaze { position: relative; width: 210px; height: 118px; }
-  .yelpaze .kart { position: absolute; width: 78px; left: 66px; bottom: 0; transform-origin: 50% 190%; }
-  .r1 { left: 34px; top: 36%; translate: 0 -50%; } .r2 { left: 50%; top: 20px; translate: -50% 0; display: flex; align-items: center; } .r3 { right: 34px; top: 36%; translate: 0 -50%; }
-  .r2 .yelpaze { height: 96px; }
-  .durum { position: absolute; left: 0; right: 0; bottom: calc(var(--k) * 1.72 + 22px); text-align: center; }
+  .yelpaze .kart { position: absolute; width: 78px; left: 66px; bottom: 0; transform-origin: 50% 170%; }
+  .r1 { left: 34px; top: 33.5%; translate: 0 -50%; } .r2 { left: 50%; top: 14px; translate: -50% 0; display: flex; align-items: center; } .r3 { right: 34px; top: 33.5%; translate: 0 -50%; }
+  .r2 .yelpaze { height: 122px; }  .r2 .yelpaze { scale: .8; margin-right: -14px; }
+  .durum { position: absolute; left: 0; right: 0; bottom: calc(var(--k) * 1.62 + 16px); text-align: center; }
   .durum .not { margin-top: 2px; }
   .el { position: absolute; left: 50%; bottom: calc(var(--k) * -.17); width: 0; height: calc(var(--k) * 1.55); }
   .el button { position: absolute; bottom: 0; left: calc(var(--k) * -.5); width: var(--k); padding: 0; border: 0; background: none; transform-origin: 50% 420%; transform: rotate(var(--a)) translateY(var(--y, 0px)); transition: transform .14s; border-radius: 12px; cursor: default; }
   .el button.olur { --y: -20px; cursor: pointer; }
   .el button.olur:hover, .el button.olur:focus-visible { --y: -38px; }
   .el button.kalkik { --y: -62px; }
-  .renksec { position: absolute; left: 50%; top: 39.5%; translate: -50% -50%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px; background: #fffdf7; border-radius: 14px; box-shadow: 0 8px 20px rgb(20 0 5 / .5); z-index: 4; }
+  .renksec { position: absolute; left: 50%; top: 33.5%; translate: -50% -50%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px; background: #fffdf7; border-radius: 14px; box-shadow: 0 8px 20px rgb(20 0 5 / .5); z-index: 4; }
   .renksec button { width: 104px; height: 104px; border: 0; border-radius: 8px; cursor: pointer; padding: 18px; }
   .renksec[hidden] { display: none; }
   @media (max-width: 760px) {
-    body { --k: 104px; }
+    body { --k: 118px; }
     .rakip h2 { font-size: 20px; } .rakip p { font-size: 16px; }
-    .yelpaze { width: 116px; height: 66px; } .yelpaze .kart { width: 44px; left: 36px; } .r2 .yelpaze { height: 66px; }
+    .yelpaze { width: 116px; height: 66px; } .yelpaze .kart { width: 44px; left: 36px; } .r2 .yelpaze { height: 66px; scale: 1; margin: 0; }
     .r1 { left: 10px; top: 72px; translate: none; } .r2 { top: 72px; display: block; } .r3 { right: 10px; top: 72px; translate: none; }
-    .orta, .yon, .renksec { top: 42.500%; } .yon { width: 350px; }
-    .durum { bottom: 232px; padding: 0 20px; }
-    .el { bottom: 14px; }
+    .orta, .yon, .renksec { top: 40%; } .yon { width: 372px; }
+    .durum { bottom: 236px; padding: 0 20px; }
+    .el { bottom: 18px; --k: 96px; }
     .el button { transform-origin: 50% 330%; }
   }
 </style>
@@ -83,14 +83,14 @@ const fits = (c) => c[0] === '*' || c[0] === color || (pile.at(-1)[0] !== '*' &&
 const tilt = [-9, 7, -2, 5, -6, 3];
 const draw = (from) => {
   for (const s of [1, 2, 3]) {
-    const n = hands[s].length; const spread = Math.min(11, 60 / n);
+    const n = hands[s].length; const spread = Math.min(11, (innerWidth < 760 ? 44 : 60) / n);
     $(`.r${s}`).classList.toggle('sirada', turn === s);
     $(`.r${s}`).innerHTML = `<div class="yelpaze golgeli" aria-hidden="true">${hands[s].map((_, i) => C.svg(null).replace('<svg', `<svg style="rotate:${(i - (n - 1) / 2) * spread}deg"`)).join('')}</div><div><h2>${names[s]}</h2><p>${n === 1 ? 'son kart!' : n + ' kart'}</p></div>`;
   }
   $('#deste').innerHTML = [6, 3, 0].map((o) => C.svg(null).replace('<svg', `<svg style="translate:${-o / 1.500}px ${o}px"`)).join('');
   $('#atilan').innerHTML = pile.slice(-4).map((c, i, a) => C.svg(c, i === a.length - 1 && from ? 'gel' : '').replace('<svg', `<svg style="rotate:${tilt[(pile.length - a.length + i) % 6]}deg;translate:${[3, -5, 2, 0][i % 4]}px ${[-3, 2, 4, 0][i % 4]}px;--gx:${from?.[0] ?? 0}px;--gy:${from?.[1] ?? 0}px"`)).join('');
   $('#atilan').setAttribute('aria-label', `Ortada: ${C.name(pile.at(-1))}`); $('#yon').classList.toggle('ters', dir < 0);
-  const n = hand.length; const phone = innerWidth < 760; const step = Math.min(phone ? 6.6 : 6.4, (phone ? 47 : 60) / n);
+  const n = hand.length; const phone = innerWidth < 760; const step = phone ? Math.min(6, (innerWidth - 136) / (n - 1 || 1) / 8.3 * 1) : Math.min(6.4, 60 / n);
   $('#el').innerHTML = hand.map((c, i) => { const ok = turn === 0 && fits(c); return `<button data-i="${i}" class="golgeli ${ok ? 'olur' : ''} ${lifted === i ? 'kalkik' : ''}" style="--a:${((i - (n - 1) / 2) * step).toFixed(2)}deg" aria-label="${C.name(c)}${ok ? '' : ', atılmaz'}" ${ok ? '' : 'aria-disabled="true"'}>${C.svg(c)}</button>`; }).join('');
   const q = C.colors[color]; const v = pile.at(-1)[0] === '*' ? '' : pile.at(-1).slice(1); const word = /^\d$/.test(v) ? v : v === '+2' ? '+2' : v === 'gec' ? 'pas' : v === 'don' ? 'yön' : '';
   $('#sira').textContent = turn ? `Sıra ${M.ek(names[turn], 'de')}` : 'Sıra sende';

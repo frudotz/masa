@@ -25,7 +25,7 @@
   const miss = (r, x, y, cls = '') => {
     const cx = x * U + 20 + (r() - 0.5) * 3;
     const cy = y * U + 20 + (r() - 0.5) * 3;
-    return stroke(`M${n(cx - 2.6)} ${n(cy - 1)}C${n(cx - 1)} ${n(cy - 4)} ${n(cx + 4)} ${n(cy - 3)} ${n(cx + 3)} ${n(cy + 1)}S${n(cx - 3)} ${n(cy + 4)} ${n(cx - 2)} ${n(cy)}`, pen.mavi, 4.2, cls);
+    return stroke(`M${n(cx - 3)} ${n(cy - 1)}C${n(cx - 1)} ${n(cy - 5)} ${n(cx + 5)} ${n(cy - 3)} ${n(cx + 3)} ${n(cy + 2)}S${n(cx - 4)} ${n(cy + 4)} ${n(cx - 2)} ${n(cy)}`, pen.mavi, 6.2, cls);
   };
   /** Ship outline: hull with a pointed bow, hatched in pen. */
   const ship = (r, s, color = pen.mavi, hatch = true) => {
@@ -69,5 +69,18 @@
       d += line(r, a, b, c, f, 1.6);
     return stroke(d, pen.kirmizi, 2.6);
   };
-  M.defter = { U, pen, line, stroke, hit, miss, ship, frame, shots, sunk };
+  /** A small open notebook for the home table and the room. */
+  const book = () => {
+    const page = (x, body) => `<g transform="translate(${x} 0)">${body}</g>`;
+    const mine = [{ len: 5, x: 1, y: 2, dir: 'down' }, { len: 4, x: 4, y: 1, dir: 'across' }, { len: 3, x: 5, y: 8, dir: 'across' }, { len: 3, x: 8, y: 4, dir: 'down' }, { len: 2, x: 3, y: 5, dir: 'across' }];
+    const list = (t) => t.split(' ').map((c) => ({ q: 'ABCDEFGHIJ'.indexOf(c[0]) + 10 * (parseInt(c.slice(1)) - 1), hit: c.endsWith('x') }));
+    let lines = '';
+    for (let i = 1; i < 24; i++) lines += `M${i * U} 0V${13 * U}`;
+    for (let i = 1; i < 13; i++) lines += `M0 ${i * U}H${24 * U}`;
+    return `<svg class="defter" viewBox="-6 -6 972 540" aria-hidden="true"><path d="M8 8H952a8 8 0 0 1 8 8V520a8 8 0 0 1-8 8H8a8 8 0 0 1-8-8V16a8 8 0 0 1 8-8z" fill="#24496b"/><path d="M6 0H954a4 4 0 0 1 4 4V516a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4z" fill="#fdfdfb"/><path d="${lines}" stroke="#a9c3df" stroke-width="1.800"/>` +
+      `<path d="M462 0h18v520h-18z" fill="#33506b" opacity=".13"/><path d="M480 0h12v520h-12z" fill="#33506b" opacity=".07"/><path d="M480 0V520" stroke="#33506b" stroke-width="2" opacity=".5"/>` +
+      page(40, `<g transform="translate(0 80)">${frame(M.rng(3)) + mine.map((s, i) => ship(M.rng(i + 2), s)).join('') + shots(M.rng(6), list('E2x F2x G2x H2x C5 G4 E9 J8')) + sunk(M.rng(8), mine[1])}</g>`) +
+      page(520, `<g transform="translate(0 80)">${frame(M.rng(13)) + shots(M.rng(16), list('F7x F8x F9x C5x B2 J3 D7 G5 E5 H8')) + sunk(M.rng(18), { len: 3, x: 5, y: 6, dir: 'down' })}</g>`) + `</svg>`;
+  };
+  M.defter = { book, U, pen, line, stroke, hit, miss, ship, frame, shots, sunk };
 })();
