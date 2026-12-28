@@ -13,10 +13,7 @@
     "@masa/game-checkers": "workspace:*",
     "@masa/game-chess": "workspace:*",
     "@masa/game-color-cards": "workspace:*",
-<<<<<<< HEAD
-=======
     "@masa/game-engine": "workspace:*",
->>>>>>> origin/main
     "@masa/game-fleet": "workspace:*",
     "@masa/game-race-board": "workspace:*",
     "@masa/game-sdk": "workspace:*",
