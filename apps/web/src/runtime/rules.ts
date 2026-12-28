@@ -280,3 +280,11 @@ export async function fleetFacts(
     return opens(commitFleet(start), state, seat, action.layout, action.salt);
   return null;
 }
+
+export function initial(game: GameId, order: readonly number[], me: number) {
+  const rules: Engine['rules'] = modules[game];
+  return rules.project(
+    rules.create({ players: order.map(name) }, null),
+    player(me),
+  );
+}
