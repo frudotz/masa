@@ -333,6 +333,19 @@
     color: var(--ink);
     box-shadow: 0 6px 12px rgb(0 0 0 / 0.35);
   }
+  @media (orientation: landscape) {
+    /* Beside the board, not on it. */
+    .note {
+      right: 20px;
+      bottom: auto;
+      left: auto;
+      top: 50%;
+      width: 280px;
+      max-height: calc(100dvh - 20px);
+      overflow: auto;
+      translate: 0 -50%;
+    }
+  }
   .note :global(.ui-notice) {
     border: 0;
   }

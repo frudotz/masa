@@ -168,7 +168,7 @@
     <RoomTable
       gameId={game.gameId}
       maxPlayers={game.maxPlayers}
-      seats={atDoor ? [] : snapshot.seats}
+      seats={atDoor || $roomExtras.door !== 'none' ? [] : snapshot.seats}
     />
   </div>
 

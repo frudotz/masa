@@ -78,6 +78,36 @@ test.describe('Ways through the site', () => {
     await expect(page.getByTestId('turn')).toHaveText(first);
   });
 
+  test('a pawn that arrives becomes the piece the player names', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('./');
+    await page.getByTestId('home-game-chess').click();
+    await page.getByTestId('room-same-device').click();
+    const board = page.getByTestId('chess-board');
+    for (const [from, to] of [
+      [8, 24],
+      [49, 33],
+      [24, 33],
+      [48, 40],
+      [33, 40],
+      [55, 47],
+      [40, 48],
+      [47, 39],
+      [48, 57],
+    ]) {
+      await board
+        .locator(`.piece[role="button"][data-square="${from}"]`)
+        .click();
+      await board.locator(`[data-target="${to}"]`).click();
+    }
+    await expect(page.getByTestId('promotion-dialog')).toBeVisible();
+    await page.getByTestId('promote-n').click();
+    await expect(page.getByTestId('promotion-dialog')).toHaveCount(0);
+    await expect(page.getByText('axb8=A', { exact: true })).toBeVisible();
+  });
+
   test('dialogs keep the focus, close on Escape and give it back', async ({
     page,
     browserName,
