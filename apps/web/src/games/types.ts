@@ -44,6 +44,10 @@ export interface Outcome {
   /** One sentence about how it ended. `{player}` and `{other}` are winner and loser. */
   readonly reason: MessageKey | null;
   readonly values?: Readonly<Record<string, string | number>>;
+  /** Says more than "no result" or who won, for example that a match could not be checked. */
+  readonly title?: MessageKey;
+  /** The seat the sentence is about, as `{about}`. */
+  readonly about?: number;
 }
 
 /* The shell handles all games alike and never looks inside a view. Each table is typed fully. */

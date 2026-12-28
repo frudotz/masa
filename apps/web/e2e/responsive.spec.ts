@@ -15,6 +15,8 @@ const ON_SCREEN: Readonly<Record<string, readonly string[]>> = {
   'race-board': ['race-board', 'race-die', 'turn'],
   checkers: ['checkers-board', 'turn'],
   chess: ['chess-board', 'turn'],
+  fleet: ['fleet-turn', 'fleet-shuffle', 'fleet-ready'],
+  'color-cards': ['cards-deck', 'cards-top', 'turn', 'cards-line'],
 };
 
 test.describe('Layout from 320 to 1920 px', () => {
