@@ -192,3 +192,33 @@ test('no room is made before it is asked for, and bots work without the service'
   expect(alone.problems).toEqual([]);
   await alone.close();
 });
+
+test('an overfilled lobby shows every player and lets the host free a seat', async ({
+  browser,
+}) => {
+  const host = await player(browser);
+  const guest = await player(browser);
+  const extra = await player(browser);
+  try {
+    const link = await openRoom(host.page, product.site);
+    await guest.page.goto(link);
+    await enter(guest.page, 'Derya');
+    await expect(host.page.getByTestId('room-seats')).toContainText('Derya');
+    await extra.page.goto(link);
+    await enter(extra.page, 'Nazlı');
+
+    await expect(host.page.getByTestId('room-seats')).toHaveAccessibleName(
+      /Derya.*Nazlı/,
+    );
+    await expect(host.page.getByTestId('room-start')).toBeDisabled();
+    await expect(host.page.getByTestId('room-over-capacity')).toBeVisible();
+    await host.page
+      .getByTestId('room-remove-player')
+      .filter({ hasText: 'Nazlı' })
+      .click();
+    await expect(host.page.getByTestId('room-over-capacity')).toHaveCount(0);
+    await begin(host.page, guest.page, 'checkers-board');
+  } finally {
+    await Promise.all([extra.close(), guest.close(), host.close()]);
+  }
+});

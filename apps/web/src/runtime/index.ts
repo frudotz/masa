@@ -439,11 +439,10 @@ export class Runtime {
         room?.seats.find((s) => s.seat === id)?.name ??
         '',
     );
-    const result =
-      local?.result ??
-      (match?.result
-        ? { winners: match.result.winners.map((s) => order.indexOf(s)) }
-        : null);
+    const outcome = local?.result ?? match?.result;
+    const result = outcome
+      ? { winners: outcome.winners.map((s) => order.indexOf(s)) }
+      : null;
     const waiting: Snapshot['waiting'][number][] = [];
     if (local?.handoff) waiting.push('handoff');
     if (local?.bot) waiting.push('bot');

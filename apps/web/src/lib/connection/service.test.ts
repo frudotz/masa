@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { contentSecurityPolicy, roomService } from './service';
+import { describe, expect, it, vi } from 'vitest';
+import { contentSecurityPolicy, roomFetch, roomService } from './service';
 
 describe('the address of the room service', () => {
   it('accepts an https origin and a loopback one for tests', () => {
@@ -32,4 +32,35 @@ describe('the address of the room service', () => {
     );
     expect(contentSecurityPolicy(null)).toContain("connect-src 'self';");
   });
+});
+
+it('bounds a room request without sending another request', async () => {
+  const deadline = new AbortController();
+  const timeout = vi
+    .spyOn(AbortSignal, 'timeout')
+    .mockReturnValue(deadline.signal);
+  const fetch = vi.fn<typeof globalThis.fetch>(
+    (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () =>
+          reject(init.signal!.reason),
+        );
+      }),
+  );
+  vi.stubGlobal('fetch', fetch);
+  try {
+    const response = roomFetch('https://rooms.example/v1/create', {
+      method: 'POST',
+    });
+    const rejected = expect(response).rejects.toMatchObject({
+      name: 'TimeoutError',
+    });
+    deadline.abort(new DOMException('Deadline reached', 'TimeoutError'));
+    await rejected;
+    expect(timeout).toHaveBeenCalledWith(15_000);
+    expect(fetch).toHaveBeenCalledOnce();
+  } finally {
+    timeout.mockRestore();
+    vi.unstubAllGlobals();
+  }
 });

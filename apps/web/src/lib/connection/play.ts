@@ -19,6 +19,16 @@ const t = (key: Parameters<typeof tLocale>[1], number?: number) =>
   );
 const nickname = () => get(preferences).nickname;
 let matches = 0;
+let roomWork = Promise.resolve();
+
+function inRoomOrder<T>(work: () => Promise<T>): Promise<T> {
+  const next = roomWork.then(work);
+  roomWork = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
+}
 
 /** The game of an address, or checkers for one that does not exist. */
 export const playable = (gameId: string): GameId =>
@@ -111,25 +121,34 @@ async function freeFor(room: string | null): Promise<Runtime> {
   return runtime;
 }
 
-/** A runtime that failed to enter a room must not keep the half-made session. */
-async function entering(
-  runtime: Runtime,
-  work: () => Promise<unknown>,
-): Promise<void> {
-  try {
-    await work();
-  } catch (error) {
-    await runtime.leave().catch(() => undefined);
-    throw error;
-  }
+function entering(
+  room: string | null,
+  work: (runtime: Runtime) => Promise<unknown>,
+) {
+  const origin = get(router).current;
+  const stillHere = () => get(router).current === origin;
+  return inRoomOrder(async () => {
+    if (!stillHere()) return;
+    const runtime = await freeFor(room);
+    if (!stillHere()) return;
+    try {
+      await work(runtime);
+    } catch (error) {
+      await runtime.leave().catch(() => undefined);
+      throw error;
+    }
+    if (!stillHere()) {
+      await runtime.leave();
+      return;
+    }
+    router.navigate(`/room/${runtime.getSnapshot().room!.room}`);
+  });
 }
 
 export async function createRoom(gameId: string): Promise<void> {
-  const runtime = await freeFor(null);
-  await entering(runtime, () =>
+  await entering(null, (runtime) =>
     runtime.createRoom(gameId as GameId, nickname()),
   );
-  router.navigate(`/room/${runtime.getSnapshot().room!.room}`);
 }
 
 export async function joinRoom(
@@ -138,19 +157,22 @@ export async function joinRoom(
     | { readonly code: string }
   ),
 ): Promise<void> {
-  const runtime = await freeFor('roomId' in input ? input.roomId : null);
-  await entering(runtime, () =>
+  await entering('roomId' in input ? input.roomId : null, (runtime) =>
     'code' in input ? runtime.joinByCode(input) : runtime.joinByInvite(input),
   );
-  router.navigate(`/room/${runtime.getSnapshot().room!.room}`);
 }
 
 /** After a reload: the same seat again. False if this browser has none in that room. */
 export async function resumeRoom(room: string): Promise<boolean> {
-  const runtime = await onlineRuntime();
-  if (runtime.getSnapshot().room?.room === room) return true;
-  if (get(session)?.room) closeSession();
-  return runtime.resume(room);
+  const origin = get(router).current;
+  return inRoomOrder(async () => {
+    if (get(router).current !== origin) return false;
+    const runtime = await onlineRuntime();
+    if (get(router).current !== origin) return false;
+    if (runtime.getSnapshot().room?.room === room) return true;
+    if (get(session)?.room) closeSession();
+    return runtime.resume(room);
+  });
 }
 
 /** Puts the running match of the room on the table. */
@@ -161,10 +183,19 @@ export async function seatOnline(snapshot: Snapshot): Promise<void> {
   if (get(session)?.key === start) return;
   const runtime = await onlineRuntime();
   if (get(session)?.key === start) return;
+  const { current } = get(router);
+  const latest = runtime.getSnapshot();
+  if (
+    current.screen !== 'table' ||
+    current.room !== room ||
+    current.gameId !== snapshot.game ||
+    latest.room?.match?.start !== start
+  )
+    return;
   openSession({
     key: start,
     gameId: snapshot.game,
-    names: snapshot.names,
+    names: latest.names,
     shared: false,
     room,
     feed: runtimeFeed(runtime, { shared: false, match: start }),
@@ -174,7 +205,7 @@ export async function seatOnline(snapshot: Snapshot): Promise<void> {
 export async function leaveRoom(): Promise<void> {
   if (get(session)?.room) closeSession();
   router.navigate('/');
-  await (await onlineRuntime()).leave();
+  await inRoomOrder(async () => (await onlineRuntime()).leave());
 }
 
 /** Where "my room" leads, or null without one. */
@@ -209,7 +240,11 @@ export async function noticeAction(action: NoticeAction): Promise<void> {
     const room = runtime.getSnapshot().room;
     if (action === 'retry') runtime.retryConnection();
     else if (action === 'continue') runtime.continueWithoutSeat();
-    else if (action === 'take-back') return runtime.resume(room!.room!);
+    else if (action === 'take-back')
+      return inRoomOrder(async () => {
+        if (runtime.getSnapshot().room === room && room?.room)
+          await runtime.resume(room.room);
+      });
     else {
       const seat =
         action === 'remove'

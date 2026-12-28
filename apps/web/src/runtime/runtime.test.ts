@@ -113,6 +113,19 @@ test('hotseat cards close between hands and after reload', async () => {
   expect(await restored.restoreLocal()).toBe(false);
 });
 
+test('local results and tallies follow the seats shown after a rematch', async () => {
+  const client = new Runtime({ storage: new Storage(new IDBFactory()) });
+  clients.add(client);
+  await client.startLocal('checkers', [{ name: 'A' }, { name: 'B' }]);
+  expect(await client.act({ type: 'resign' })).toBe('accepted');
+  expect(await client.rematch()).toBeNull();
+  expect(await client.act({ type: 'resign' })).toBe('accepted');
+  const { names, result, wins } = client.getSnapshot();
+  expect(names).toEqual(['B', 'A']);
+  expect(result?.winners).toEqual([1]);
+  expect(wins).toEqual([1, 1]);
+});
+
 class Browser {
   readonly net = network(lab);
   readonly clock = new TestClock();

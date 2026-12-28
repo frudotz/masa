@@ -1,7 +1,12 @@
-/* The address of the room service comes from the build and nowhere else. This file also runs in
-   `vite.config.ts`, so it uses nothing but `URL`. */
+/* The address of the room service comes from the build. `vite.config.ts` uses the same origin
+   validation and content security policy as the client. */
 
 const loopback = ['localhost', '127.0.0.1', '[::1]'];
+const roomRequestMs = 15_000;
+
+/** A stalled response must release the entry flow, including while its body is read. */
+export const roomFetch: typeof fetch = (input, init) =>
+  fetch(input, { ...init, signal: AbortSignal.timeout(roomRequestMs) });
 
 /** An https origin, or a loopback one for the local lab. Null for anything else. */
 export function roomService(raw: string | undefined): string | null {
