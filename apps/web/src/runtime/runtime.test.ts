@@ -218,7 +218,7 @@ function meter(players: Browser[]) {
               ? 'kind' in value
                 ? value.kind
                 : value.body.kind
-              : 'compact',
+              : 'PROPOSAL',
           );
         }
       const key = phase + ' ' + [...kinds].sort().join('+');

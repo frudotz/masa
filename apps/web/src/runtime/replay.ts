@@ -31,6 +31,7 @@ type Detail = { c?: string; s?: string };
 type Draft = { die: number | null; public: Detail; future: string | null };
 type Step = {
   entry: Entry | null;
+  forced: Entry | null;
   round: DiceRound | null;
   requested: boolean;
   draft: Draft;
@@ -139,9 +140,18 @@ export class Replay extends Port {
       throw new Error('Invalid committed entry');
     if (step.entry) {
       await engine.apply(step.entry);
+      if (step.forced) await engine.apply(step.forced);
       this.view = engine.project(this.table.me);
       this.events = [
         engine.rules.projectEvent(step.entry.event, player(this.table.me)),
+        ...(step.forced
+          ? [
+              engine.rules.projectEvent(
+                step.forced.event,
+                player(this.table.me),
+              ),
+            ]
+          : []),
       ];
     } else this.events = [];
     if (step.draft.public.s) this.rolls++;
@@ -230,7 +240,11 @@ export class Replay extends Port {
       ? await engine.prepare(actor, input, at.at, epoch, facts)
       : null;
     if (input && !entry) return null;
-    const next = entry ? engine.next(entry) : state;
+    const forced = entry ? await engine.forced(entry, actor) : null;
+    const after = entry ? engine.next(entry) : state;
+    const next = forced
+      ? engine.rules.reduce(after, forced.event, at.at)
+      : after;
     let future: string | null = null;
     if ('pawns' in next && !next.end && next.rolled === null) {
       const roller = order[next.turn]!;
@@ -269,11 +283,12 @@ export class Replay extends Port {
       sha,
       'open',
       at,
-      [common, detail, requested],
+      [common, forced?.event ?? null, detail, requested],
       null,
     );
     return {
       entry,
+      forced,
       round,
       requested,
       draft: {

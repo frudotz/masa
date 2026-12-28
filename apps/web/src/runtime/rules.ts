@@ -249,6 +249,27 @@ export class Engine {
   next(entry: Entry) {
     return this.rules.reduce(this.state, entry.event, entry.head.at);
   }
+  /** A roll authorizes its sole mandatory move. A choice always needs a fresh player action. */
+  async forced(roll: Entry, actor: number) {
+    if (!('rolled' in roll.event) || roll.event.rolled === null) return null;
+    const next = this.next(roll);
+    if (!('pawns' in next) || next.rolled === null) return null;
+    const options = steps(next);
+    if (options.length !== 1) return null;
+    const fork = await Authority.resume(this.rules, sha, await this.save(), [
+      roll,
+    ]);
+    const candidate = new Engine(this.rules, fork, next);
+    const entry = await candidate.prepare(
+      actor,
+      options[0]!,
+      roll.head.at,
+      roll.head.epoch,
+      null,
+    );
+    if (!entry) throw new Error('Invalid forced move');
+    return entry;
+  }
   async apply(entry: Entry) {
     await this.engine.applyCertified(entry);
     this.state = this.next(entry);
