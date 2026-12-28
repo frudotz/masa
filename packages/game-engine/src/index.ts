@@ -7,3 +7,6 @@ export function replay<State, Event>(
 ): State {
   return events.reduce(reduce, initialState);
 }
+
+export * from './canonical';
+export * from './authority';

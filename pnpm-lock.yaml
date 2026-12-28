@@ -101,9 +101,26 @@ importers:
         specifier: workspace:*
         version: link:../protocol
 
-  packages/protocol: {}
+  packages/protocol:
+    dependencies:
+      '@masa/game-engine':
+        specifier: workspace:*
+        version: link:../game-engine
+      '@masa/game-sdk':
+        specifier: workspace:*
+        version: link:../game-sdk
 
-  packages/test-fixtures: {}
+  packages/test-fixtures:
+    dependencies:
+      '@masa/game-engine':
+        specifier: workspace:*
+        version: link:../game-engine
+      '@masa/game-sdk':
+        specifier: workspace:*
+        version: link:../game-sdk
+      '@masa/protocol':
+        specifier: workspace:*
+        version: link:../protocol
 
   packages/ui: {}
 
