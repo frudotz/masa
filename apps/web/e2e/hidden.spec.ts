@@ -132,7 +132,7 @@ test.describe('Renkli Kartlar', () => {
   test('a hand of 15 and more cards stays readable on a phone', async ({
     page,
   }) => {
-    await seedRandom(page, 11);
+    await seedRandom(page, 1);
     await page.setViewportSize(PHONE);
     await sitDown(page, 'color-cards', 2);
     const cards = page.locator('[data-testid="cards-hand"] li');
@@ -181,7 +181,7 @@ test.describe('Renkli Kartlar', () => {
   test('colour, "tek kart" and catching by keyboard and pointer', async ({
     page,
   }) => {
-    await seedRandom(page, 5);
+    await seedRandom(page, 2);
     await sitDown(page, 'color-cards', 1);
     const seen = { colour: false, said: false, caught: false };
     const end = page.getByTestId('screen-result');

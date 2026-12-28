@@ -717,6 +717,30 @@ test('a person calls a missed card while a bot is on turn', async () => {
   expect(await client.act({ type: 'catch' })).toBe('accepted');
 });
 
+test('a paced bot waits for the table, also in the next match', async () => {
+  const clock = new TestClock();
+  const client = new Runtime({
+    storage: new Storage(new IDBFactory()),
+    clock,
+    thinkMs: 0,
+    paced: true,
+  });
+  clients.add(client);
+  await client.startLocal('checkers', [
+    { name: 'A', bot: true },
+    { name: 'B', bot: true },
+  ]);
+  const quiet = () => new Promise((resolve) => setTimeout(resolve, 100));
+  await quiet();
+  expect(client.getSnapshot().revision).toBe(0);
+  client.shown(0);
+  await until(client, (s) => s.revision === 1, 'bot moves');
+  client.shown(40);
+  await client.changeGame('checkers');
+  await quiet();
+  expect(client.getSnapshot().revision).toBe(0);
+});
+
 test('an illegal layout or one failed write does not stop a local match', async () => {
   const storage = new Storage(new IDBFactory());
   const client = new Runtime({ storage, thinkMs: 0 });

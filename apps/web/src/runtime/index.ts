@@ -231,6 +231,8 @@ export class Runtime {
     if (this.local) {
       this.cancel();
       this.local = await this.local.rematch(game);
+      // Revisions start again, so what was shown of the last match says nothing.
+      this.seen = -1;
       this.publish();
       return null;
     }
