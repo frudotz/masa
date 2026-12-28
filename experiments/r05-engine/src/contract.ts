@@ -1,0 +1,33 @@
+import type { Json } from "./canonical.ts";
+
+export type Viewer = { readonly kind: "player"; readonly playerId: string } | { readonly kind: "spectator" };
+export type Context = { readonly actor: string };
+export type GameError = "invalid-action" | "not-your-turn" | "illegal-action" | "match-ended" | "invalid-facts";
+export type Rejected<Code extends string> = { readonly ok: false; readonly code: Code };
+export type Outcome<T, Code extends string = GameError> = { readonly ok: true; readonly value: T } | Rejected<Code>;
+
+export type FullState = { readonly kind: "full" };
+export type ViewState = { readonly kind: "view" };
+export type GameResult = { readonly winner: string };
+export type Manifest = { readonly id: string; readonly version: number; readonly information: "open" | "hidden" };
+
+export interface GameModule<
+  State extends FullState & Json,
+  Action extends Json,
+  Event extends Json,
+  View extends ViewState & Json,
+  ProjectedEvent extends Json,
+  Config extends Json,
+  InitFacts extends Json,
+> {
+  readonly manifest: Manifest;
+  create(config: Config, facts: InitFacts): State;
+  hasPlayer(state: State, playerId: string): boolean;
+  validate(state: State, input: unknown, context: Context): Outcome<Action>;
+  decide(state: State, action: Action, context: Context, facts: unknown): Outcome<Event>;
+  reduce(state: State, event: Event, at: number): State;
+  project(state: State, viewer: Viewer): View;
+  projectEvent(event: Event, viewer: Viewer): ProjectedEvent;
+  reduceView(view: View, event: ProjectedEvent, at: number): View;
+  result(state: State): GameResult | null;
+}

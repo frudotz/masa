@@ -1,0 +1,26 @@
+{
+  "name": "@masa/r05-engine",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "24.x" },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:mutation": "node scripts/mutation.mjs",
+    "browser:install": "PLAYWRIGHT_BROWSERS_PATH=0 playwright install chromium firefox webkit",
+    "test:browsers": "PLAYWRIGHT_BROWSERS_PATH=0 node scripts/browser.mjs",
+    "bench": "node scripts/bench.ts"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.5.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "esbuild": "0.28.2",
+    "fast-check": "5.0.1",
+    "playwright": "1.66.1",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}
