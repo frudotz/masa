@@ -271,3 +271,29 @@ export async function verifyFleetOpening(
       ))
   );
 }
+
+/**
+ * The same opening for a nonce carried by a signed ACTION. The coordinator supplies
+ * the committed round, verifies the ACTION's signature and position, and binds
+ * nonce, result and opening to the ENTRY. No standalone DICE_* messages here.
+ */
+export async function openCommittedRoll(
+  sha256: Sha256,
+  round: DiceRound,
+  seat: number,
+  nonce: string,
+  secret: string,
+): Promise<number | null> {
+  if (
+    round.opened !== null ||
+    round.nonce !== null ||
+    seat !== round.contributor ||
+    !saltPattern.test(nonce) ||
+    !saltPattern.test(secret) ||
+    round.retired.some((item) => item.nonce === nonce) ||
+    (await diceCommitment(sha256, round.start, round.roll, secret)) !==
+      round.commitment
+  )
+    return null;
+  return deriveRoll(sha256, { ...round, nonce }, secret, 6);
+}
