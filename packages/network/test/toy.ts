@@ -125,6 +125,7 @@ export class ToyGame implements Game {
     action: Body<'ACTION'> | null,
     _opening?: Json,
   ): Promise<Decision | null> {
+    void _opening;
     const die = action ? this.roll() : null;
     const entry = await this.entry(position, action, die);
     return (
