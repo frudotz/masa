@@ -84,6 +84,7 @@
   }
 
   async function invite(): Promise<void> {
+    if (creating) return;
     creating = true;
     error = null;
     try {

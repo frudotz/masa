@@ -160,6 +160,7 @@
 
   async function knock(event: SubmitEvent): Promise<void> {
     event.preventDefault();
+    if (joining) return;
     const playerName = name.trim() || $preferences.nickname;
     preferences.setNickname(playerName);
     if (secret?.room !== roomCode) {
