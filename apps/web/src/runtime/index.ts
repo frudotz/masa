@@ -15,7 +15,7 @@ import { Replay } from './replay';
 import { Port, tableOf } from './port';
 import { Local, localKey } from './local';
 import type { Person } from './local';
-import { commitFleet, legal, supports, terms, turns } from './rules';
+import { canPlace, commitFleet, legal, supports, terms, turns } from './rules';
 import type { GameId, Action, View, Projection, Result } from './rules';
 
 export type { GameId, Action, View, Person };
@@ -191,8 +191,11 @@ export class Runtime {
   continueWithoutSeat() {
     return this.session?.continueWithoutSeat() ?? false;
   }
+  /** Also after a storage error: a bot's or an automatic move is tried again. */
   retryConnection() {
+    this.storageFailed = false;
     this.session?.retryConnection();
+    this.publish();
   }
   startMatch(): StartError | null {
     const room = this.session?.getSnapshot();
@@ -269,6 +272,12 @@ export class Runtime {
       )
     )
       return 'illegal-action';
+    if (
+      action.type === 'place' &&
+      action.layout !== undefined &&
+      !canPlace(action.layout)
+    )
+      return 'illegal-action';
     return this.send(action);
   }
 
@@ -276,8 +285,11 @@ export class Runtime {
     this.submitting = true;
     this.publish();
     try {
-      if (this.local)
-        return (await this.local.move(action)) ? 'accepted' : 'illegal-action';
+      if (this.local) {
+        if (!(await this.local.move(action))) return 'illegal-action';
+        this.storageFailed = false;
+        return 'accepted';
+      }
       const match = this.session?.match;
       const port = this.port;
       if (!port || !match || !action) return 'not-playing';
@@ -288,13 +300,14 @@ export class Runtime {
         action,
       );
       if (!move) return 'illegal-action';
-      return (await match.act(move.payload, {
+      const done = await match.act(move.payload, {
         epoch,
         revision,
         ...(move.opening !== undefined ? { opening: move.opening } : {}),
-      }))
-        ? 'accepted'
-        : 'busy';
+      });
+      if (!done) return 'busy';
+      this.storageFailed = false;
+      return 'accepted';
     } catch {
       this.storageFailed = true;
       return 'storage';

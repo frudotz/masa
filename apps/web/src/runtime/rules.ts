@@ -19,6 +19,7 @@ import {
   placeFleet,
   chooseAction as shoot,
   opens,
+  isLayout,
   isLegalLayout,
 } from '@masa/game-fleet';
 import type { Layout, Secret, FleetState } from '@masa/game-fleet';
@@ -88,9 +89,11 @@ export function shuffle() {
   }
   return order;
 }
+export const canPlace = (input: unknown) =>
+  isLayout(input) && isLegalLayout(input);
 export function layout(input?: Layout): Secret {
   const ships = input ?? placeFleet(random);
-  if (!isLegalLayout(ships)) throw new Error('Invalid layout');
+  if (!canPlace(ships)) throw new Error('Invalid layout');
   return { layout: ships, salt: salt() };
 }
 export const commitFleet =

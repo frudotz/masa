@@ -10,6 +10,7 @@ import { Locks, TestClock } from '../../../../packages/lobby/test/clock';
 import { Runtime } from './index';
 import type { GameId, Snapshot, Action } from './index';
 import { readPair, unpack } from '../../../../packages/network/src/packet';
+import { vessels } from '@masa/game-fleet';
 import { parseWire, sealAction } from '@masa/protocol';
 import { expandProposal } from '../../../../packages/network/src/proposal';
 import { choose, sha } from './rules';
@@ -635,4 +636,44 @@ test('a rival who vanishes before any opening is not held against the other seat
     expect(verdict).toMatchObject({ status: 'not-verified', faults: [] });
     await host.reload();
   }
+});
+
+test('an illegal layout or one failed write does not stop a local match', async () => {
+  const storage = new Storage(new IDBFactory());
+  const client = new Runtime({ storage, thinkMs: 0 });
+  clients.add(client);
+  await client.startLocal('fleet', [{ name: 'A' }, { name: 'B', bot: true }]);
+  const ship = { at: 0, direction: 'across' } as const;
+  const layout = vessels.map(() => ship);
+  expect(await client.act({ type: 'place', layout })).toBe('illegal-action');
+  expect(client.getSnapshot().waiting).not.toContain('storage');
+  const update = storage.update.bind(storage);
+  let writes = 0;
+  storage.update = (key, change) =>
+    change && ++writes === 2
+      ? Promise.reject(new Error('Disk'))
+      : update(key, change);
+  expect(await client.act({ type: 'place' })).toBe('accepted');
+  await until(client, (s) => s.waiting.includes('storage'), 'bot write fails');
+  client.retryConnection();
+  const after = await until(client, (s) => s.revision === 2, 'bot goes on');
+  expect(after.waiting).not.toContain('storage');
+});
+
+test('storage opens again after a failure and after the browser closed it', async () => {
+  const factory = new IDBFactory();
+  const open = factory.open.bind(factory);
+  let fails = 1;
+  factory.open = (name, version) => {
+    if (fails-- > 0) throw new Error('No disk');
+    return open(name, version);
+  };
+  const storage = new Storage(factory);
+  await expect(storage.update('key', () => 1)).rejects.toThrow();
+  expect(await storage.update('key', () => 2)).toBe(2);
+  // Closes every open connection, as another version of the page would.
+  await new Promise((resolve) => {
+    factory.deleteDatabase('masa-runtime').onsuccess = resolve;
+  });
+  expect(await storage.update('key', () => 3)).toBe(3);
 });
