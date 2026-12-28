@@ -582,3 +582,29 @@ test('a guest refuses a swapped move, directly and by SYNC after a reload', asyn
     expect(p.now.result).toBeNull();
   }
 });
+
+test('a member who leaves after the first turn moved on does not block the table', async () => {
+  const players = await table('color-cards', 3);
+  const [host, guest, other] = players as [Browser, Browser, Browser];
+  for (const again of [true, false]) {
+    await move(players, { type: 'resign' });
+    await move(players, { type: 'resign' });
+    expect(await host.client.rematch()).toBeNull();
+    if (again) await begin(players, 'color-cards');
+  }
+  await guest.until(
+    (s) => JSON.stringify(s.room?.settings) === '{"first":2}',
+    'third game',
+  );
+  await other.client.leave();
+  await host.until((s) => s.room?.seats.length === 2, 'two seats');
+  guest.client.setReady();
+  await host.until((s) => s.room!.seats.every((seat) => seat.ready), 'ready');
+  expect(host.client.startMatch()).toBe('not-ready');
+  await guest.until(
+    (s) => JSON.stringify(s.room?.settings) === '{"first":0}',
+    'new terms',
+  );
+  await begin([host, guest], 'color-cards');
+  expect(host.now.turn).toBe(0);
+});

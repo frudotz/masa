@@ -196,6 +196,13 @@ export class Runtime {
     const room = this.session?.getSnapshot();
     if (!room?.gameId || !supports(room.gameId, room.seats.length))
       return 'not-ready';
+    const { first } = (room.settings ?? {}) as { first?: unknown };
+    if (typeof first !== 'number') return 'not-ready';
+    if (first >= room.seats.length) {
+      // Somebody left after the turn moved on. Everybody has to agree to the new first seat.
+      const next = terms(room.gameId, first % room.seats.length);
+      return this.session!.nextGame(next) ?? 'not-ready';
+    }
     return this.session!.startMatch();
   }
   async changeGame(game: GameId): Promise<StartError | null> {
