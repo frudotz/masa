@@ -82,6 +82,25 @@ describe('a table over the relay, on local workerd', () => {
     await play([host, guest], 2);
   });
 
+  test('a refused knock stops and clears the deadline on local workerd', async () => {
+    const host = new Player(lab, 'Host');
+    const { code } = await host.session.createRoom({
+      playerName: 'Host',
+      ...toy,
+    });
+    const guest = new Player(lab, 'Guest');
+    await guest.session.joinByCode({ code: code!, playerName: 'Guest' });
+    await guest.until('the knock', ({ knockUntil }) => knockUntil !== null);
+    const { knocks } = await host.until(
+      'the knock',
+      ({ knocks }) => knocks.length === 1,
+    );
+    host.session.admit(knocks[0]!.id, false);
+    await guest.until('refused', ({ service }) => service?.state === 'stopped');
+    expect(guest.now.knockUntil).toBeNull();
+    expect(guest.net.state.errors.splice(0)).toEqual(['refused']);
+  });
+
   test('errors say what happened', async () => {
     const guest = new Player(lab, 'Guest');
     const secret = 'A'.repeat(22);

@@ -55,6 +55,25 @@ describe('direct links', () => {
     expect(batches()).toEqual([2, 2, 10, 1]);
   });
 
+  test('answers the newest throttled offer when a slot opens', async () => {
+    const star = await Star.of(2);
+    const hub = star.seats[0]!.transport;
+    const offer = star.signals.find(
+      ({ from, signal }) => from === 1 && signal.type === 'description',
+    )!.signal;
+    // One offer has already been answered during setup.
+    for (let i = 0; i < 9; i++) hub.signal(1, offer);
+    const before = hub['peers'].get(1)!.offers.length;
+    expect(before).toBe(10);
+    hub.signal(1, offer);
+    hub.signal(1, offer);
+    expect(hub['peers'].get(1)!.offers).toHaveLength(10);
+    star.clock.advance(59_999);
+    expect(hub['peers'].get(1)!.offers).toHaveLength(10);
+    star.clock.advance(1);
+    expect(hub['peers'].get(1)!.offers).toHaveLength(1);
+  });
+
   test('go on without the room', async () => {
     const star = await Star.of(2);
     for (const { room, transport } of star.seats) {
