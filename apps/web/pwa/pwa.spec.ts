@@ -15,6 +15,9 @@ test('cached game opens offline after a visit', async ({ page, context }) => {
   await page.getByTestId('room-start').click();
   await expect(page.getByTestId('race-board')).toBeVisible();
   await page.evaluate(() => navigator.serviceWorker.ready);
+  await expect
+    .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller))
+    .toBe(true);
   await page.reload();
   await expect(page.getByTestId('race-board')).toBeVisible();
   await context.setOffline(true);
