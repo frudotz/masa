@@ -17,3 +17,4 @@
 | Cloudflare account | the owner states it is on Workers Free | none | owner, 2026-12-28 | project owner |
 | G1 test link | a temporary free `cloudflared` link is approved for the real network test | none | owner, 2026-12-28 | project owner |
 | Card dealer | host deals; the DO dealer option is closed for the MVP because it would spend scarce free rows | DO dealer | R-06 | project owner to confirm the trust text |
+| Familiar games | Games keep the classic boards and rules people know: Kızma Birader, Amiral Battı, the common colour-card game. This replaces the "original geometry" and "original card game" wording in master plan 6.1 to 6.3. Product names of others, logos, artwork, card faces and rule text stay out; ours are our own | the invented race with a branching map and the card proposal "Kemer", both rejected | owner, 2026-12-28 | project owner |
