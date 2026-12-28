@@ -129,6 +129,7 @@ G1, P-02 ile aynı anda da yürüyebilir. G1 beklenen relay oranını verir; rel
     - race-board `remove-seat` girdisinin kanıtı yalnızca doğrulanmış GRANT'tan gelir ve her koltuk bunu denetler; sahte kanıtla koltuk çıkarma reddedilir
     - fleet: her cihaz kendi kopyasını yürütür; yerleşim ve tuz taahhüt imzalanmadan önce yalnızca kendi cihazına yazılır, girdi ve motor özetleri karşıya gitmez, ortak karşılaştırma izleyici görünümüyle yapılır
     - fleet: açılışın taahhüde uyduğu bilgisi her cihazda `opens` ile hesaplanır, kurucunun sözü alınmaz; 120 sn sınırını oda doğrular; `FLEET_*` mesajları ile imzalı `ACTION` arasından tek yol seçilir
+    - fleet görünümü önce `matchOf` ile açılır; uzun görünümler relay'de tek alıcıya ayrı çerçeveyle gider; ekranda ve `packages/i18n` içinde ad "Amiral Battı", yarış oyununda "Kızma Birader" olur
     - Ekran, sonucu `verdict` alanından gösterir; "sonuç yok" ile "doğrulanamadı" ayrı yazılır
     - İki bağlamda oda, tam maç, rövanş, oyun değiştirme; yenileme sonrası aynı koltuk
   suggested_agent: Codex veya Antigravity
