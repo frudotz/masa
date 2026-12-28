@@ -1,12 +1,12 @@
 # Status
 
-Phase 0 running.
+Phase 0 complete: **CONDITIONAL GO**, see `docs/PHASE-0-REPORT.md`. Waiting for the owner's decisions listed there. Next: P-01 and G1 from `docs/backlog/phase-1.md`.
 
-| Package | State | Evidence |
-|---|---|---|
-| R-01 | merged | key quota facts re-read independently |
-| R-02 | merged | `npm ci && npm test` re-run by the orchestrator: 6/6. Matrix 19/32 PASS as reported. Stock-setting direct P2P not proven, see addendum |
-| R-04 | merged, ADRs 0002-0004 Proposed, independent review running | epoch model re-run with a new seed: 200,000 runs, 0 violations; 4/4 broken variants caught |
-| R-06 | done | `experiments/r06-cost/model.mjs` |
-| R-05 | merged | 22 tests, typecheck, mutation check and cross-engine hashes re-run by the orchestrator |
-| R-03 | in progress | - |
+| Package | Orchestrator verification |
+|---|---|
+| R-01 | key quota facts re-read independently |
+| R-02 | tests re-run 6/6; stock-browser probe added; benchmark not repeated |
+| R-03 | 15/15 on three engines, Firefox included; LCP not repeated |
+| R-04 | two independent reviews, ADRs at revision 3, model 400,000 runs without violation |
+| R-05 | 22 tests, mutation check, cross-engine hashes re-run |
+| R-06 | `experiments/r06-cost/model.mjs` |

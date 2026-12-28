@@ -1,6 +1,6 @@
 # ADR-0004: Room credentials and signaling authentication
 
-Status: Proposed, revision 2. Date: 2026-12-28. Revision 1 is in git history (`6404dd3`). Finding ids from `docs/research/R-04-review.md` in brackets.
+Status: Proposed, revision 3. Date: 2026-12-28. Revision 1 is in git history (`6404dd3`). Finding ids from `docs/research/R-04-review.md` in brackets.
 
 ## Decision
 
@@ -14,7 +14,7 @@ Status: Proposed, revision 2. Date: 2026-12-28. Revision 1 is in git history (`6
 | Resume token | 256 random bits chosen by the client | rotates on use | the same seat |
 | WebSocket ticket | 128 random bits | 30 s, once | one socket for one seat and generation |
 
-The server stores SHA-256 hashes only. An authenticated socket is the session. HTTP is `create`, `join`, `resume`, `health`; everything else travels on the socket.
+The server stores SHA-256 hashes only. An authenticated socket is the connection; the room session, and the seat key bound to it, outlive reconnects [N8]. HTTP is `create`, `join`, `resume`, `health`; everything else travels on the socket.
 
 ### Join
 - Link `/j#<roomId>.<secret>`. The first script reads it and clears the address bar. Values go in POST bodies, never in paths.

@@ -1,6 +1,6 @@
 # ADR-0002: Authority and trust model
 
-Status: Proposed, revision 2. Date: 2026-12-28. Revision 1 is in git history (`6404dd3`). Changed after `docs/research/R-04-review.md`; finding ids in brackets.
+Status: Proposed, revision 3. Date: 2026-12-28. Revision 1 is in git history (`6404dd3`). Changed after `docs/research/R-04-review.md`; finding ids in brackets.
 
 ## Assumptions
 Private rooms of friends, no ranking or money. At most one seat runs a modified client. The room's Durable Object (DO) and the static host are honest: the project operates them. A host is also a player.
@@ -8,7 +8,7 @@ Private rooms of friends, no ranking or money. At most one seat runs a modified 
 ## Decision
 
 ### 1. Keys and signatures [A1, K1]
-- Each seat creates one non-extractable P-256 key **per room session**, not per match, and registers it over its authenticated socket.
+- Each seat creates one non-extractable P-256 key **per room session**, not per match, and registers it over its authenticated socket. The key survives reconnects; only the socket generation changes. A seat that lost its key cannot sign on in a running match [N8].
 - The DO signs the roster: seat, session generation, key. Every seat signs the same START hash, which binds match id, roster, game, rules version and settings.
 - Signed input is canonical and typed: kind, room, START hash, epoch, seat, revision, action id, hash of the previous entry, payload. A vote covers the full entry hash, never only an action id.
 - The host can stall. It cannot invent another player's move.
@@ -22,13 +22,13 @@ Private rooms of friends, no ranking or money. At most one seat runs a modified 
 | color-cards | host deals (`TrustedDealer`) | other guests, **not the host** | host peeking or stacking the deck |
 
 ### 3. Dice [A2, A3]
-One commitment per roll. The entry before a roll carries the authority's `H(domain, START, k, secret_k)`. The roller sends a signed nonce; if the authority rolls, the next seat in fixed order does. The authority opens `secret_k`, and the result is derived by rejection sampling. A second nonce for the same `k` is refused.
-If the authority leaves before opening, the match pauses. On return it must open the same secret. If it does not return, it is out of this match for good and the new authority starts roll `k` again, visibly marked. A leaver can therefore void one roll, at the price of leaving. The R-05 variant with all seats contributing is not used: more round trips, same abort limit.
+One commitment per roll. The entry before a roll carries the authority's `H(domain, START, k, secret_k)`. The roller sends a signed nonce; if the authority rolls, the next seat in fixed order does. The authority opens `secret_k`, and the result is derived by rejection sampling. A second nonce for the same `k` and attempt is refused.
+If the authority leaves before opening, the match pauses. On return it must open the same secret. If it does not return, it is out of this match for good. A result already opened in the chosen base stands. Only an unopened roll gets a new attempt, marked with the new epoch: the new authority's commitment is committed first, then one fresh nonce comes from the next seat in fixed order that is not the authority. Old nonces are never reused [N6]. A leaver can therefore void one roll, at the price of leaving. The R-05 variant with all seats contributing is not used: more round trips, same abort limit.
 
 ### 4. Fleet [A4, A5]
 - Before play both players sign one salted commitment to their whole layout, ships included.
 - Answers "miss", "hit" and "sunk" are signed claims. At the end **both** open layout and salt to each other, and both clients replay every shot.
-- The end is a win claim, a resignation or no targets left. Two valid layouts: the result counts. One invalid: the valid side wins if the game was otherwise decided, otherwise no result. Refusal or timeout (120 s): "not verified".
+- The end is a win claim, a resignation or no targets left. The result counts only if both layouts are valid **and** the replay confirms every signed answer and turn. At the first wrong answer the replay continues with the true answer only as far as the signed shots prove an end; otherwise there is no result, and the false answer is shown [N7]. One invalid layout: the valid side wins if its win is proven, otherwise no result. Refusal or timeout (120 s): "not verified".
 - Revision 1 caught a false answer at once through one commitment per cell. That is dropped as disproportionate among friends; it can return without changing the rules module.
 
 ### 5. Color-cards [A6, A7]
