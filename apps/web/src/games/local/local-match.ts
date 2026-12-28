@@ -21,10 +21,14 @@ export interface LocalGame<
     Init
   >;
   readonly init: () => Init;
+  /** Turns what a table or a bot wants into an action of the rules, if the two differ. */
+  readonly translate?: (intent: unknown, seat: number) => Promise<unknown>;
   /** Randomness and other facts for one checked action. */
-  readonly facts: (state: State, action: Action) => unknown;
-  /** Null when this player has nothing to do. */
-  readonly bot: (view: View, player: string) => Action | null;
+  readonly facts: (state: State, action: Action, seat: number) => unknown;
+  /** An intent, or null when this player has nothing to do. */
+  readonly bot: (view: View, player: string) => unknown;
+  /** Milliseconds before a bot acts now, if not the usual pace. */
+  readonly pause?: (state: State) => number | null;
   /** Seats that can act now; with several people on this device the first one is played. */
   readonly due: (state: State) => readonly number[];
 }
@@ -83,7 +87,16 @@ export function playLocally<
     for (const listener of listeners) listener(now);
   };
 
-  function submit(seat: number, input: unknown): ActResult {
+  /** One after the other: hashing takes a moment, and the next intent has to see the result. */
+  let last: Promise<unknown> = Promise.resolve();
+  function submit(seat: number, intent: unknown): Promise<ActResult> {
+    const answer = last.then(() => enter(seat, intent));
+    last = answer.catch(() => undefined);
+    return answer;
+  }
+
+  async function enter(seat: number, intent: unknown): Promise<ActResult> {
+    const input = game.translate ? await game.translate(intent, seat) : intent;
     const context = { actor: players[seat]! };
     const checked = module.validate(state, input, context);
     if (!checked.ok) return checked;
@@ -91,9 +104,10 @@ export function playLocally<
       state,
       checked.value,
       context,
-      game.facts(state, checked.value),
+      await game.facts(state, checked.value, seat),
     );
     if (!decided.ok) return decided;
+    if (stopped) return { ok: false, code: 'match-ended' };
     // Projected before the change, like the engine does it for every viewer.
     const event = module.projectEvent(decided.value, viewer(seatHere()));
     state = module.reduce(state, decided.value, 0);
@@ -108,16 +122,22 @@ export function playLocally<
   function plan(): void {
     clearTimeout(timer);
     if (stopped || own === 'shared' || shown < revision) return;
-    timer = setTimeout(() => {
-      for (let seat = 0; seat < count; seat++) {
-        if (seat === own) continue;
-        const action = game.bot(
-          module.project(state, viewer(seat)),
-          players[seat]!,
-        );
-        if (action !== null && submit(seat, action).ok) return;
-      }
-    }, pace);
+    timer = setTimeout(
+      () => {
+        for (let seat = 0; seat < count; seat++) {
+          if (seat === own) continue;
+          const action = game.bot(
+            module.project(state, viewer(seat)),
+            players[seat]!,
+          );
+          if (action !== null) {
+            void submit(seat, action);
+            return;
+          }
+        }
+      },
+      game.pause?.(state) ?? pace,
+    );
   }
 
   plan();
@@ -139,13 +159,4 @@ export function playLocally<
       listeners.clear();
     },
   };
-}
-
-/** A fair number from 0 to `sides - 1`, from the browser's cryptographic source. */
-export function randomBelow(sides: number): number {
-  const limit = Math.floor(2 ** 32 / sides) * sides;
-  const buffer = new Uint32Array(1);
-  do crypto.getRandomValues(buffer);
-  while (buffer[0]! >= limit);
-  return buffer[0]! % sides;
 }

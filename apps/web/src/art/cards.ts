@@ -66,12 +66,13 @@ const quarters = [
 const number = (text: string, y: number, size: number, fill: string, x = 0) =>
   `<text font-family="Asap" font-weight="800" x="${x}" y="${y}" font-size="${size}" text-anchor="middle" fill="${fill}">${text}</text>`;
 
-function wildArt(four: boolean): string {
+function wildArt(four: boolean, chosen: CardColour | null): string {
   const fields = colourOrder
     .map((colour, i) => {
       const x = i % 2 ? 45 : -45;
       const y = i > 1 ? 86 : -86;
-      return `<path d="${quarters[i]!(9)}" fill="${cardColours[colour].fill}"/><path d="${cardShapes[colour]}" transform="translate(${x} ${y}) scale(.52)" fill="${paper}"/>`;
+      const dim = chosen !== null && chosen !== colour;
+      return `<path d="${quarters[i]!(9)}" fill="${dim ? '#756a66' : cardColours[colour].fill}"/><path d="${cardShapes[colour]}" transform="translate(${x} ${y}) scale(${chosen === null ? 0.52 : dim ? 0.3 : 0.62})" fill="${dim ? '#9d9490' : paper}"/>`;
     })
     .join('');
   const [w, h] = four ? [94, 68] : [50, 50];
@@ -83,9 +84,12 @@ function wildArt(four: boolean): string {
   );
 }
 
-/** The printed side of a card. */
-export function cardArt({ colour, rank }: CardFace): string {
-  if (colour === null) return wildArt(rank === 'draw-four');
+/** The printed side of a card. Once a colour is `chosen`, a joker shows that one alone. */
+export function cardArt(
+  { colour, rank }: CardFace,
+  chosen: CardColour | null = null,
+): string {
+  if (colour === null) return wildArt(rank === 'draw-four', chosen);
   const { fill, print } = cardColours[colour];
   const dy = { red: 9, blue: 13, green: -1, yellow: 0 }[colour];
   const sign = rank === 'skip' || rank === 'reverse' ? signs[rank] : null;

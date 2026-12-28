@@ -44,7 +44,7 @@ export async function startSharedMatch(
 
 /** A match against bots without a room. */
 export async function startBotMatch(gameId: string): Promise<void> {
-  const known = getGameById(gameId)?.loadUi ? gameId : 'checkers';
+  const known = getGameById(gameId) ? gameId : 'checkers';
   connection.adapter.startLocalMatch({
     gameId: known,
     playerName: nickname(),

@@ -20,8 +20,8 @@ export interface GameManifest {
   readonly hiddenInformation: HiddenInfoModel;
   /** Whether the rules know `offer-draw`. Every game knows `resign`. */
   readonly drawOffers: boolean;
-  /** Board, rules and texts of one game, in a chunk of their own. Null: its table is not built yet. */
-  readonly loadUi: (() => Promise<GameUi>) | null;
+  /** Board, rules and texts of one game, in a chunk of their own. */
+  readonly loadUi: () => Promise<GameUi>;
 }
 
 const open = {
@@ -53,7 +53,7 @@ export const GAME_CATALOG: readonly GameManifest[] = [
     minPlayers: 2,
     maxPlayers: 2,
     hiddenInformation: 'per-player-commit',
-    loadUi: null,
+    loadUi: async () => (await import('../games/fleet/ui')).ui,
   },
   {
     ...open,
@@ -71,7 +71,7 @@ export const GAME_CATALOG: readonly GameManifest[] = [
     minPlayers: 2,
     maxPlayers: 6,
     hiddenInformation: 'trusted-dealer',
-    loadUi: null,
+    loadUi: async () => (await import('../games/color-cards/ui')).ui,
   },
   {
     ...open,

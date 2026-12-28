@@ -14,7 +14,9 @@ export const round = (value: number): number => Math.round(value * 100) / 100;
 
 /** A name that has to fit on a printed board. */
 export const shortName = (name: string, limit = 12): string =>
-  name.length > limit ? `${name.slice(0, limit - 1).trimEnd()}…` : name;
+  name.length > limit
+    ? `${name.slice(0, limit - 1).replace(/[\s(.,-]+\S?$/, '')}…`
+    : name;
 
 /** Children of a drawing on paper that have no colour of their own. */
 export const ink = '#16211f';

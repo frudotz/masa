@@ -6,7 +6,8 @@ import {
   type ChessView,
 } from '@masa/game-chess';
 import type { MatchFeed } from '../feed';
-import { playLocally, randomBelow, type LocalOptions } from './local-match';
+import { randomBelow } from '../random';
+import { playLocally, type LocalOptions } from './local-match';
 import { bestMove } from './search';
 
 const value: Readonly<Record<string, number>> = {

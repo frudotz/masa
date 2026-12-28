@@ -17,6 +17,7 @@
     "@masa/game-race-board": "workspace:*",
     "@masa/game-sdk": "workspace:*",
     "@masa/i18n": "workspace:*",
+    "@masa/protocol": "workspace:*",
     "@masa/ui": "workspace:*",
     "svelte": "5.63.0"
   },
