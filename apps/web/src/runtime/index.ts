@@ -404,7 +404,12 @@ export class Runtime {
       room = this.session?.getSnapshot() ?? null,
       port = this.port;
     const { match, service } = room ?? {};
-    const view = local?.view ?? port?.view ?? null;
+    // A removed relay guest may still have only its pre-removal log on disk.
+    const projected = local?.view ?? port?.view ?? null;
+    const watchingCards = match?.watching && projected && 'hand' in projected;
+    const view = watchingCards
+      ? { ...projected, seat: null, hand: [] }
+      : projected;
     const order =
       local?.record.order ??
       port?.table.order ??
@@ -479,7 +484,7 @@ export class Runtime {
       busy,
       waiting,
       revision: local?.record.save.head.revision ?? match?.revision ?? 0,
-      events: local?.events ?? port?.events ?? [],
+      events: watchingCards ? [] : (local?.events ?? port?.events ?? []),
       handoff: !!local?.handoff,
       verdict: view && 'shots' in view ? (view.verdict ?? this.timedOut) : null,
       legal: view && seat !== null && !busy ? legal(view, seat) : [],

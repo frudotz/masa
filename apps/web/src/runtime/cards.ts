@@ -3,6 +3,7 @@ import type { Json } from '@masa/game-sdk';
 import { cards, colorCards, needsShuffle } from '@masa/game-color-cards';
 import type {
   CardAction,
+  CardFacts,
   CardState,
   CardView,
   CardViewEvent,
@@ -34,7 +35,11 @@ const deck = cards.map(({ id }) => id);
  * The part of the rules that a guest can check: what everybody sees has to follow from the move.
  * Hidden cards are replaced by cards that allow it, so the dealer is trusted for those only.
  */
-function follows(view: CardView, event: CardViewEvent): boolean {
+function follows(
+  view: CardView,
+  event: CardViewEvent,
+  removed: number | null,
+): boolean {
   const { table, seat } = view;
   const { action, actor, recipient } = event;
   const player = table.players[actor];
@@ -61,7 +66,7 @@ function follows(view: CardView, event: CardViewEvent): boolean {
     stock: Array<number>(drawn).fill(other),
     discard: [table.top],
   };
-  let facts: readonly number[] | null = null;
+  let facts: CardFacts = removed === null ? null : { removed };
   if (needsShuffle(state, action)) {
     // The stock ran out during this move. The old top card is in the new one.
     if (drawn === 0) return false;
@@ -91,6 +96,22 @@ function follows(view: CardView, event: CardViewEvent): boolean {
 export class Cards extends Port {
   private dealer: Engine | null = null;
   declare view: CardView | null;
+
+  /** Only Match's verified, opened epochs can supply this fact. Drain them in grant order. */
+  private departure(at: Position): number | null {
+    if (!this.view || at.epoch === 1) return null;
+    const { order, start } = this.table;
+    for (const epoch of at.epochs) {
+      if (!epoch.grant || epoch.authority !== start.authority) continue;
+      const removed = order.findIndex(
+        (seat, i) =>
+          !epoch.members.includes(seat) &&
+          this.view!.table.status[i] !== 'removed',
+      );
+      if (removed > 0 && !at.members.includes(order[removed]!)) return removed;
+    }
+    return null;
+  }
 
   override async submit(at: Position, action: Action) {
     if (action.type === 'remove-seat') return null;
@@ -124,6 +145,7 @@ export class Cards extends Port {
     let entry: Entry | null = null;
     let deal: number[] | null = null;
     let engine = this.dealer;
+    const removed = this.departure(at);
     if (!engine) {
       if (action || at.revision !== 1) return null;
       deal = shuffle();
@@ -134,6 +156,16 @@ export class Cards extends Port {
         first,
         deal,
       );
+    } else if (removed !== null) {
+      if (action || opening !== undefined) return null;
+      entry = await engine.prepare(
+        start.authority,
+        { type: 'remove-seat', seat: removed },
+        at.at,
+        at.epoch,
+        { removed },
+      );
+      if (!entry) return null;
     } else {
       if (!action || !opening || !('table' in engine.state)) return null;
       const data = opening as { action: CardAction; salt: string };
@@ -255,16 +287,27 @@ export class Cards extends Port {
               colour: table.colour,
             })
         );
-      if (
+      if (!event || event.kind !== 'view') return false;
+      const removed = this.departure(at);
+      if (removed !== null) {
+        if (
+          action ||
+          event.actor !== 0 ||
+          event.action.type !== 'remove-seat' ||
+          event.action.seat !== removed
+        )
+          return false;
+      } else if (
         !action ||
-        !event ||
-        event.kind !== 'view' ||
         order[event.actor] !== action.seat ||
-        event.action.type === 'remove-seat' ||
+        event.action.type === 'remove-seat'
+      )
+        return false;
+      if (
         (event.recipient !== this.seat && event.drawn.length !== 0) ||
         canonical(colorCards.reduceView(this.view, event, at.at)) !==
           canonical(view) ||
-        !follows(this.view, event) ||
+        !follows(this.view, event, removed) ||
         !(await this.isOwnMove(at, action, event))
       )
         return false;
