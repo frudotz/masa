@@ -5,9 +5,17 @@
   "private": true,
   "exports": "./src/index.ts",
   "scripts": {
-    "check:types": "tsc -p tsconfig.json"
+    "check:types": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
   },
   "dependencies": {
+    "@masa/game-engine": "workspace:*",
+    "@masa/game-sdk": "workspace:*",
+    "@masa/lobby": "workspace:*",
     "@masa/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@masa/test-fixtures": "workspace:*",
+    "esbuild": "0.28.2",
+    "fake-indexeddb": "6.2.9"
   }
 }
