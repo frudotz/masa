@@ -6,7 +6,8 @@
   "engines": { "node": "24.x" },
   "scripts": {
     "motor": "node tools/motor.mjs",
-    "shots": "node tools/shots.mjs"
+    "shots": "node tools/shots.mjs",
+    "play": "node tools/oyna.mjs"
   },
   "devDependencies": { "playwright-core": "1.66.1" }
 }

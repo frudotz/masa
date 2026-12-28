@@ -20,7 +20,7 @@
   .yon { position: absolute; left: 50%; top: 33.5%; width: calc(var(--k) * 4.5); translate: -50% -50%; overflow: visible; transition: scale .3s; }
   .yon.ters { scale: -1 1; }
   .rakip { position: absolute; text-align: center; }
-  .rakip h2 { font-size: 25px; } .rakip p { font-size: 17px; }
+  .rakip h2 { font-size: 25px; margin-top: 14px; } .rakip p { font-size: 17px; }
   .rakip.sirada h2 { text-decoration: underline; text-decoration-thickness: 4px; text-underline-offset: 6px; }
   .yelpaze { position: relative; width: 210px; height: 118px; }
   .yelpaze .kart { position: absolute; width: 78px; left: 66px; bottom: 0; transform-origin: 50% 170%; }
@@ -37,13 +37,13 @@
   .renksec button { width: 104px; height: 104px; border: 0; border-radius: 8px; cursor: pointer; padding: 18px; }
   .renksec[hidden] { display: none; }
   @media (max-width: 760px) {
-    body { --k: 118px; }
-    .rakip h2 { font-size: 20px; } .rakip p { font-size: 16px; }
+    body { --k: 100px; }
+    .rakip h2 { font-size: 20px; margin-top: 10px; } .rakip p { font-size: 16px; }
     .yelpaze { width: 116px; height: 66px; } .yelpaze .kart { width: 44px; left: 36px; } .r2 .yelpaze { height: 66px; scale: 1; margin: 0; }
     .r1 { left: 10px; top: 72px; translate: none; } .r2 { top: 72px; display: block; } .r3 { right: 10px; top: 72px; translate: none; }
-    .orta, .yon, .renksec { top: 40%; } .yon { width: 372px; }
-    .durum { bottom: 236px; padding: 0 20px; }
-    .el { bottom: 18px; --k: 96px; }
+    .orta, .yon, .renksec { top: 40%; } .yon { width: 362px; height: 252px; }
+    .durum { bottom: 262px; padding: 0 20px; }
+    .el { bottom: 26px; --k: 108px; }
     .el button { transform-origin: 50% 330%; }
   }
 </style>
@@ -52,7 +52,7 @@
 <svg class="kenarsu" aria-hidden="true" id="kenarsu"></svg>
 <main>
   <h1 class="gizli">Renkli Kartlar</h1>
-  <svg class="yon" id="yon" viewBox="-100 -56 200 112" aria-hidden="true"><g fill="none" stroke="#a65c68" stroke-width="2.200" stroke-linecap="round" stroke-dasharray="5 4.500"><path d="M-62-44C-108-22-108 22-62 44"/><path d="M62 44C108 22 108-22 62-44"/></g><g fill="none" stroke="#a65c68" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"><path d="M-72-47L-60-45L-66-34"/><path d="M72 47L60 45L66 34"/></g></svg>
+  <svg class="yon" id="yon" preserveAspectRatio="none" viewBox="-100 -56 200 112" aria-hidden="true"><g fill="none" stroke="#a65c68" stroke-width="2.200" stroke-linecap="round" stroke-dasharray="5 4.500"><path d="M-62-44C-108-22-108 22-62 44"/><path d="M62 44C108 22 108-22 62-44"/></g><g fill="none" stroke="#a65c68" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"><path d="M-72-47L-60-45L-66-34"/><path d="M72 47L60 45L66 34"/></g></svg>
   <section class="rakip r1" data-s="1"></section><section class="rakip r2" data-s="2"></section><section class="rakip r3" data-s="3"></section>
   <div class="orta"><button class="deste golgeli" id="deste" aria-label="Desteden kart çek"></button><div class="atilan golgeli" id="atilan" role="img"></div></div>
   <div class="renksec" id="renksec" role="group" aria-label="Renk seç" hidden></div>
@@ -90,7 +90,7 @@ const draw = (from) => {
   $('#deste').innerHTML = [6, 3, 0].map((o) => C.svg(null).replace('<svg', `<svg style="translate:${-o / 1.500}px ${o}px"`)).join('');
   $('#atilan').innerHTML = pile.slice(-4).map((c, i, a) => C.svg(c, i === a.length - 1 && from ? 'gel' : '').replace('<svg', `<svg style="rotate:${tilt[(pile.length - a.length + i) % 6]}deg;translate:${[3, -5, 2, 0][i % 4]}px ${[-3, 2, 4, 0][i % 4]}px;--gx:${from?.[0] ?? 0}px;--gy:${from?.[1] ?? 0}px"`)).join('');
   $('#atilan').setAttribute('aria-label', `Ortada: ${C.name(pile.at(-1))}`); $('#yon').classList.toggle('ters', dir < 0);
-  const n = hand.length; const phone = innerWidth < 760; const step = phone ? Math.min(6, (innerWidth - 136) / (n - 1 || 1) / 8.3 * 1) : Math.min(6.4, 60 / n);
+  const n = hand.length; const phone = innerWidth < 760; const step = phone ? Math.min(6, (innerWidth - 150) / (n - 1 || 1) / 8.6) : Math.min(6.4, 60 / n);
   $('#el').innerHTML = hand.map((c, i) => { const ok = turn === 0 && fits(c); return `<button data-i="${i}" class="golgeli ${ok ? 'olur' : ''} ${lifted === i ? 'kalkik' : ''}" style="--a:${((i - (n - 1) / 2) * step).toFixed(2)}deg" aria-label="${C.name(c)}${ok ? '' : ', atılmaz'}" ${ok ? '' : 'aria-disabled="true"'}>${C.svg(c)}</button>`; }).join('');
   const q = C.colors[color]; const v = pile.at(-1)[0] === '*' ? '' : pile.at(-1).slice(1); const word = /^\d$/.test(v) ? v : v === '+2' ? '+2' : v === 'gec' ? 'pas' : v === 'don' ? 'yön' : '';
   $('#sira').textContent = turn ? `Sıra ${M.ek(names[turn], 'de')}` : 'Sıra sende';

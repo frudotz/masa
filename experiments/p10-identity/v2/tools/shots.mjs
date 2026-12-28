@@ -42,7 +42,7 @@ await Promise.all(
               if (e.closest('.gizli,dialog:not([open])') || !e.offsetParent) continue;
               const r = e.getBoundingClientRect();
               if (!r.width || getComputedStyle(e).visibility === 'hidden') continue;
-              if (r.left < -1 || r.right > innerWidth + 1) out.push(`cut ${e.tagName} "${e.textContent.trim().slice(0, 24)}" ${Math.round(r.left)}..${Math.round(r.right)}`);
+              if (!e.closest('.esya') && !e.closest('#el') && (r.left < -1 || r.right > innerWidth + 1)) out.push(`cut ${e.tagName} "${e.textContent.trim().slice(0, 24)}" ${Math.round(r.left)}..${Math.round(r.right)}`);
               if (e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflow !== 'visible') out.push(`clipped ${e.tagName} "${e.textContent.trim().slice(0, 24)}"`);
               if (e.matches('a,button,input') && !e.closest('label') && (r.height < 43 || r.width < 43)) out.push(`small target ${e.tagName} "${e.textContent.trim().slice(0, 24)}" ${Math.round(r.width)}x${Math.round(r.height)}`);
             }

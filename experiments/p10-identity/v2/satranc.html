@@ -7,14 +7,14 @@
   /* Club table: a quiet mid green, dark enough for the mat, light enough for the taken black pieces. */
   body { --en: min(100dvh - 40px, 100vw - 330px); --yazi: #eef0e6; --odak: #eef0e6; --odak-dis: #111; background: #51665c; }
   .satranc { filter: drop-shadow(0 6px 5px rgb(0 0 0 / .4)); }
-  .kenar { font: 700 21px Asap, sans-serif; }
+  .kenar { font: 700 21px Asap, sans-serif; } @media (max-width: 760px) { .kenar { font-size: 24px; } }
   .tas { transition: transform .22s ease-in-out; }
   .tas.alindi { opacity: 0; transition: opacity .15s .12s; }
   .kisi h2 { font-size: 26px; }
-  .kisi.alt { margin-top: auto; }
+  
   .ele { display: flex; min-height: 34px; margin: 4px 0 0 -6px; }
   .ele svg { width: 34px; height: 34px; margin-right: -13px; }
-  .orta { margin: 24px 0; }
+  .orta { margin: auto 0; }
   .hamleler { display: grid; grid-template-columns: 30px 72px 72px; row-gap: 4px; margin-top: 18px; font-size: 18px; }
   .hamleler span { color: #dde4df; } .hamleler b { font-weight: 600; } .hamleler b.sonh { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 5px; text-decoration-color: #e2b93b; }
   @media (max-width: 760px) {
@@ -66,7 +66,7 @@ const worth = { p: 100, n: 310, b: 325, r: 500, q: 900, k: 0 };
 const value = (b) => [...b].reduce((s, p, i) => p === '.' ? s : s + (p === p.toUpperCase() ? 1 : -1) * (worth[p.toLowerCase()] + 6 * (3.5 - Math.abs(3.5 - (i % 8))) + 6 * (3.5 - Math.abs(3.5 - (i >> 3)))), 0);
 const search = (p, d, a, b) => { const mv = R.legalMoves(p); if (!mv.length) return R.inCheck(p) ? (p.turn ? 1e5 : -1e5) : 0; if (!d) return value(p.board); let v = p.turn ? 1e9 : -1e9; for (const m of mv.sort((x, y) => (p.board[y.to] !== '.') - (p.board[x.to] !== '.'))) { const s = search(R.play(p, m), d - 1, a, b); if (p.turn) { v = Math.min(v, s); b = Math.min(b, v); } else { v = Math.max(v, s); a = Math.max(a, v); } if (a >= b) break; } return v; };
 function draw() {
-  $('#tahta').innerHTML = S.svg('s', { board: pos.board, last }, 'role="group" aria-label="Satranç tahtası"');
+  $('#tahta').innerHTML = S.svg('s', { board: pos.board, last, dar: innerWidth < 760 }, 'role="group" aria-label="Satranç tahtası"');
   for (const s of [0, 1]) $('#e' + s).innerHTML = taken[s].sort((a, b) => worth[a.toLowerCase()] - worth[b.toLowerCase()]).map((p) => `<svg viewBox="0 0 100 100" role="img" aria-label="alınan ${ad[p.toLowerCase()]}"><use href="#s${s ? 'w' : 'b'}${p.toLowerCase()}"/></svg>`).join('');
   let rows = ''; const start = Math.max(0, Math.floor((list.length - 1) / 2) - 3);
   for (let i = start; i * 2 < list.length; i++) rows += `<span>${i + 1}.</span><b class="${i * 2 === list.length - 1 ? 'sonh' : ''}">${list[i * 2]}</b><b class="${i * 2 + 1 === list.length - 1 ? 'sonh' : ''}">${list[i * 2 + 1] ?? ''}</b>`;
@@ -101,6 +101,7 @@ async function play(m) {
   if (pos.turn && R.legalMoves(pos).length) { await M.wait(600); const r = R.legalMoves(pos).map((c) => [search(R.play(pos, c), 1, -1e9, 1e9), c]).sort((a, b) => a[0] - b[0]); play(r[0][1]); } else busy = false;
 }
 draw();
+matchMedia('(max-width: 760px)').addEventListener('change', () => busy || draw());
 </script>
 </body>
 </html>

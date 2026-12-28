@@ -17,10 +17,10 @@
   .cetele text { font: 27px 'Patrick Hand'; fill: #1c3f94; }
   .ne { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; } .ne .ana { min-width: 168px; min-height: 56px; font-size: 22px; } .ne .dugme:not(.ana) { min-height: 56px; }
   @media (max-width: 760px) {
-    .son { grid-template-columns: 100%; padding: 14px 18px 18px; gap: 14px; align-content: space-between; }
-    .bitis { width: 300px; justify-self: center; order: 2; } .yanda { display: contents; }
+    .son { grid-template-columns: 100%; padding: 12px 18px 8px; gap: 10px; align-content: space-between; }
+    .bitis { width: 262px; justify-self: center; order: 2; } .yanda { display: contents; }
     h1 { order: 1; font-size: 46px; text-align: center; } .sirala { order: 3; margin: 6px 0 0; } .sirala li { min-height: 36px; font-size: 19px; }
-    .cetele { order: 4; margin: 0; justify-self: center; } .ne { order: 5; } .ne .ana { flex: 1; } .ne .dugme { padding: 0 14px; } .ne .yalin { width: 100%; justify-content: center; }
+    .cetele { order: 4; margin: 0; justify-self: center; width: 232px; } .ne { order: 5; } .ne .ana { flex: 1; } .ne .dugme { padding: 0 14px; } .ne .yalin { width: 100%; justify-content: center; margin-top: -4px; }
   }
 </style>
 </head>
@@ -30,7 +30,7 @@
   <div class="yanda">
     <h1>Işıl kazandı</h1>
     <ol class="sirala" id="sirala"></ol>
-    <svg class="cetele" id="cetele" viewBox="0 0 320 172" role="img" aria-label="Bu akşam: Işıl 3, Umut 2, Nazlı 1, Çağrı 0"></svg>
+    <svg class="cetele" id="cetele" viewBox="0 0 320 206" role="img" aria-label="Bu akşam: Işıl 3, Umut 2, Nazlı 1, Çağrı 0"></svg>
     <div class="ne"><a class="dugme ana" href="kizma-birader.html">Bir daha</a><a class="dugme" href="oda.html">Başka oyun</a><a class="yalin" href="index.html" style="display:inline-flex;align-items:center">Masadan kalk</a></div>
   </div>
 </main>
@@ -47,10 +47,11 @@ M.$('#sirala').innerHTML = [1, 0, 3, 2].map((s) => {
 /* Tally on a strip of squared paper: matches won at this table tonight. */
 (() => {
   const D = M.defter; const r = M.rng(12); let g = '';
-  for (let i = 1; i < 16; i++) g += `M${i * 20} 0V172`; for (let i = 1; i < 9; i++) g += `M0 ${i * 20}H320`;
-  let s = `<path d="M0 0H320V166L300 172L276 167L250 171L221 166L190 172L160 167L131 171L98 166L70 172L40 167L18 171L0 167z" fill="#fdfdfb"/><path d="${g}" stroke="#bcd0e6" stroke-width="1"/>`;
-  [['Işıl', 3], ['Umut', 2], ['Nazlı', 1], ['Çağrı', 0]].forEach(([n, k], i) => { s += `<text x="22" y="${36 + i * 36}">${n}</text>`; for (let q = 0; q < k; q++) s += D.stroke(D.line(r, 122 + q * 15, 14 + i * 36, 119 + q * 15, 40 + i * 36, 1.6), D.pen.mavi, 3.2); });
-  M.$('#cetele').innerHTML = s + D.stroke(D.line(r, 104, 6, 102, 158, 1.5), D.pen.mavi, 2);
+  for (let i = 1; i < 16; i++) g += `M${i * 20} 0V203`; for (let i = 1; i < 11; i++) g += `M0 ${i * 20}H320`;
+  let s = `<path d="M0 0H320V200L300 206L276 201L250 205L221 200L190 206L160 201L131 205L98 200L70 206L40 201L18 205L0 201z" fill="#fdfdfb"/><path d="${g}" stroke="#bcd0e6" stroke-width="1"/>`;
+  s += '<text x="22" y="33">Bu akşam</text>';
+  [['Işıl', 3], ['Umut', 2], ['Nazlı', 1], ['Çağrı', 0]].forEach(([n, k], i) => { s += `<text x="22" y="${72 + i * 34}">${n}</text>`; if (!k) s += D.stroke(D.line(r, 120, 64 + i * 34, 134, 63 + i * 34, 1), D.pen.mavi, 3); for (let q = 0; q < k; q++) s += D.stroke(D.line(r, 122 + q * 15, 51 + i * 34, 119 + q * 15, 76 + i * 34, 1.6), D.pen.mavi, 3.2); });
+  M.$('#cetele').innerHTML = s + D.stroke(D.line(r, 104, 46, 102, 190, 1.5) + D.line(r, 16, 43, 230, 42, 1.5), D.pen.mavi, 2);
 })();
 </script>
 </body>

@@ -85,7 +85,7 @@ function draw() {
       <text class="kalem" x="${rx + 400}" y="${y - 45}" text-anchor="end">${say}</text>
       <text class="satir" x="${lx}" y="${y + 440}">${note}</text>
       <g transform="translate(${lx} ${y})">${sea(theirShots, 9, mine, true)}</g><g transform="translate(${rx} ${y})" id="hedefdeniz">${sea(myShots, 5, theirs, false)}</g>
-      ${fleetRow(rx, y + 418, 0.485, false)}`;
+      ${fleetRow(rx, y + 412, 0.485, false)}<text class="satir" x="${rx}" y="${y + 462}">Onda kalan gemiler</text>`;
   }
   const svg = $('#defter'); const focus = document.activeElement?.dataset?.q; svg.setAttribute('viewBox', `0 0 ${w} ${h}`); svg.innerHTML = s; svg.classList.toggle('bekle', turn === 1);
   const g = $('#hedefdeniz'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', 'Çağrı\'nın denizi');

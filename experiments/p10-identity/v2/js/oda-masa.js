@@ -13,12 +13,11 @@ M.odaMasa = (seats, centre) => {
   const label = (i) => {
     const s = seats[i];
     const [x, y] = [[310, 486], [72, 254], [310, 40], [548, 254]][i];
-    const pawn = s ? `<g transform="translate(${x} ${y + (i % 2 ? 72 : -999)}) scale(.62)">${M.kizma.pawn(i)}</g>` : '';
-    return `<text x="${x}" y="${y}" text-anchor="middle" class="kim">${s ? s.ad : 'boş'}</text>${s?.sen ? '' : ''}${i % 2 ? pawn : ''}`;
+    return `<text x="${x}" y="${y}" text-anchor="middle" class="kim">${s ? s.ad : 'boş'}${s?.sen ? ' (sen)' : ''}</text>`;
   };
   return `<svg class="odamasa" viewBox="-140 -140 900 800" role="img" aria-label="${seats.map((s, i) => (s ? `${s.ad} ${colors[i].ad} sandalyede` : `${colors[i].ad} sandalye boş`)).join(', ')}">
     ${[0, 1, 2, 3].map(chair).join('')}
     <rect x="8" y="16" width="620" height="520" rx="34" fill="#1b2a27" opacity=".22"/>
     <rect width="620" height="520" rx="34" fill="#46524f"/><rect x="3" y="3" width="614" height="514" rx="31" fill="none" stroke="#a7b4b0" stroke-width="2.500"/><rect x="9" y="9" width="602" height="502" rx="26" fill="#a9cdc4"/>
-    <g transform="translate(140 78) scale(.309)">${centre}</g>${[0, 1, 2, 3].map(label).join('')}</svg>`;
+    <g transform="translate(136 72) scale(.316)">${centre}</g>${[0, 1, 2, 3].map(label).join('')}</svg>`;
 };

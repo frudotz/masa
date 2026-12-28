@@ -30,7 +30,7 @@
   const xy = (sq) => [(sq % 8) * 100 + 50, (7 - Math.floor(sq / 8)) * 100 + 50];
   const svg = (id, state, extra = '') => {
     const w = woods();
-    const B = 44;
+    const B = state.dar ? 20 : 44;
     let s = `<defs><clipPath id="${id}k"><rect x="${-B}" y="${-B}" width="${800 + 2 * B}" height="${800 + 2 * B}" rx="10"/></clipPath></defs>`;
     s += `<rect x="${-B}" y="${-B + 14}" width="${800 + 2 * B}" height="${800 + 2 * B}" rx="10" fill="#3a1f10"/>`;
     s += `<g clip-path="url(#${id}k)">`;
@@ -43,7 +43,7 @@
     let lines = '';
     for (let i = 1; i < 8; i++) lines += `M${i * 100} 0V800M0 ${i * 100}H800`;
     s += `<path d="${lines}" stroke="#5a3215" stroke-width="3.200"/><path d="${lines}" transform="translate(2.400 2.400)" stroke="#f6d9a6" stroke-width="1.400" opacity=".7"/><path d="M0 0H800V800H0z" fill="none" stroke="#2e170b" stroke-width="4"/>`;
-    s += `<g fill="#f0d3a4" class="kenar">${[...'abcdefgh'].map((c, i) => `<text x="${i * 100 + 50}" y="832" text-anchor="middle">${c}</text><text x="-22" y="${i * 100 + 58}" text-anchor="middle">${8 - i}</text>`).join('')}</g>`;
+    s += `<g fill="#f0d3a4" class="kenar">${(state.dar ? [] : [...'abcdefgh']).map((c, i) => `<text x="${i * 100 + 50}" y="832" text-anchor="middle">${c}</text><text x="-22" y="${i * 100 + 58}" text-anchor="middle">${8 - i}</text>`).join('')}</g>`;
     s += `<g class="son">${(state.last ?? []).map((q, i) => { const [x, y] = xy(q); return i === 0 ? `<rect x="${x - 47}" y="${y - 47}" width="94" height="94" fill="#5a3215" opacity=".26"/>` : `<rect x="${x - 47}" y="${y - 47}" width="94" height="94" fill="#5a3215" opacity=".26"/>`; }).join('')}</g>`;
     s += `<g class="hedefler"></g><g class="taslar">`;
     for (let rank = 7; rank >= 0; rank--)

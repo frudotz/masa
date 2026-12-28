@@ -63,7 +63,7 @@ const taken = () => {
 const cells = (path) => { const list = []; for (let i = 1; i < path.length; i++) list.push([path[i - 1], path[i]]); return list; };
 const between = (b, [f, t]) => { const step = (f >> 3 === t >> 3 ? 1 : 8) * Math.sign(t - f); for (let q = f + step; q !== t; q += step) if (b[q] !== '.') return q; return -1; };
 function draw() {
-  $('#tahta').innerHTML = D.svg('d', { board, last }, 'role="group" aria-label="Dama tahtası"'); taken();
+  $('#tahta').innerHTML = D.svg('d', { board, last, dar: innerWidth < 760 }, 'role="group" aria-label="Dama tahtası"'); taken();
   if (turn) { $('#sira').textContent = `Sıra ${M.ek(names[1], 'de')}`; $('#not').textContent = ''; return; }
   const paths = R.legalPaths(board, 0);
   if (!paths.length) { location.href = 'mac-sonu.html'; return; }
@@ -110,6 +110,7 @@ async function play(path) {
   } else busy = false;
 }
 draw();
+matchMedia('(max-width: 760px)').addEventListener('change', () => busy || draw());
 </script>
 </body>
 </html>

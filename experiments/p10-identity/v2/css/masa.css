@@ -26,7 +26,7 @@ svg { display: block; }
 :focus { outline: none; }
 :focus-visible { outline: 3px solid var(--odak); outline-offset: 2px; box-shadow: 0 0 0 7px var(--odak-dis); border-radius: 8px; }
 
-.logo { font-weight: 800; font-stretch: 100%; font-size: 40px; line-height: 1; letter-spacing: -.03em; text-decoration: none; }
+.logo { display: inline-flex; align-items: center; min-height: 44px; font-weight: 800; font-stretch: 100%; font-size: 40px; line-height: 1; letter-spacing: -.03em; text-decoration: none; }
 .dugme { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 20px; border: 2px solid var(--murekkep); border-radius: 8px; background: var(--kagit); color: var(--murekkep); font: inherit; font-weight: 700; font-stretch: 92%; font-size: 18px; text-decoration: none; cursor: pointer; }
 .dugme:hover { background: #dfeae6; }
 .dugme:active { transform: translateY(2px); }
