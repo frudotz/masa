@@ -36,7 +36,7 @@ Differences from `apps/web`'s `ConnectionAdapter`:
 | `waitingForSeatName`, `removeSeat(seatId)` | seat numbers; a seat also has `id` |
 | `errorCode`, `quota` | rejected promises, `service` (state of the room connection) and `obstacle {reason, resetAt, ways}` |
 | `lastResult`, `finishMatch` | `match.result` comes from the signed log. Nobody can declare a result |
-| nothing | `knocks`, `knockUntil`, `match.removal {seat, from, asked, chosen}`, `match.deadline`, `match.watching`, `match.problem` |
+| nothing | `knocks`, `knockUntil`, `match.removal {seat, from, possible, asked, chosen}`, `match.deadline`, `match.watching`, `match.problem` |
 | `addBot`, `startLocalMatch`, manual codes, `simulateMode` | not here: P-06, P-09 and the fake adapter |
 
 `mode` never is `manual` or `local`. All times in the snapshot are local clock times.
@@ -130,6 +130,12 @@ Size, minified and gzipped with esbuild: lobby 4.6 KiB, network 13.6 KiB, togeth
 - Safari and iOS: direct links, background tabs, storage eviction.
 - Real power loss between two writes. The tests abort transactions and end pages; `durability: strict` is only a wish to the browser.
 - Error 1027 as the platform sends it. The client ASSUMES a bare 429 means the daily limit until midnight UTC.
+
+## Slow machines
+
+The first CI runs on a small machine failed in places that were never seen here. One was a gap in the product: no snapshot followed when the 30 s of a lost seat ended, so a page would not have offered the choice. `removal.possible` now changes by itself. The others were tests that took a fixed wait for the end of all work.
+
+MEASURED on the final code: both packages 30 of 30 runs clean with 10 at once plus 6 busy loops, 5 of 5 on the slow cores only (`taskpolicy -b`, 65 s instead of 11 s per run). Session, cost, transport and lobby tests alone: 99 of 99. The two-tab check alone: 20 of 20 on the slow cores. Browser: 121 Chromium tests with `THROTTLE=12` (each page 1 to 12 times slower, 77 of them next to 8 busy loops), and 22 in Chromium and Firefox on the slow cores.
 
 ## Running the browser tests on macOS
 
