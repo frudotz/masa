@@ -9,6 +9,7 @@
   import RoomLayout from '../components/RoomLayout.svelte';
   import type { TableSeat } from '../components/RoomTable.svelte';
   import { finishedMatch } from '../games/session';
+  import RulesLink from '../components/RulesLink.svelte';
   import {
     createRoom,
     inRoom,
@@ -255,6 +256,7 @@
         {t('roomChangeGame')}
       </Button>
     {/if}
+    <RulesLink {game} />
   {/snippet}
 
   {#if !ROOM_SERVICE && !atDoor}

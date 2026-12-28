@@ -42,6 +42,14 @@ reason names as `{about}`.
 `Playback` plays events one after the other however fast they come. A gap in the revisions, or more
 than eight events at once, jumps straight to `view`. A reconnect therefore needs no special case.
 
+## Sounds and rules
+
+- `playSound(name, after?)` from `lib/sound.ts`, called where the piece lands and never for a state that
+  was already there. Every sound is computed in the browser; there are no audio files. It does nothing
+  while the preference is off or before the first gesture, so a table need not ask.
+- The rules texts are `docs/rules/short/<game>.{tr,en}.md`. `rules-text.ts` reads them at build time and
+  stops the build when one is missing or has another shape. Correct a rule there, not in a component.
+
 ## Where matches come from
 
 `session.ts` is the seam. `openSession` takes a `MatchFeed` (`feed.ts`: `subscribe`, `act`, `shown`,

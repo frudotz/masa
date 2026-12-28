@@ -19,6 +19,9 @@ export const tr = {
   homeLanguage: 'English',
   footerOwner: 'Masa, frudotz',
   navRules: 'Nasıl oynanır?',
+  rulesTitle: '{game} nasıl oynanır?',
+  rulesOthers: 'Öteki oyunlar',
+  rulesMissing: 'Bu oyunun kuralları henüz burada değil.',
   navSettings: 'Ayarlar',
   navAbout: 'Lisans',
   navOwnTable: 'Kendi masanı kur',
@@ -164,7 +167,7 @@ export const tr = {
   settingsLanguageEn: 'English',
   settingsReducedMotionHint:
     'Taşlar ve zar kaymadan yerine geçer. Başta cihazının ayarı geçerlidir.',
-  settingsSoundHint: 'Zar, taş ve kart sesleri. Başta kapalıdır.',
+  settingsSoundHint: 'Zar, taş, kart ve kalem sesleri. Başta kapalıdır.',
   settingsRelay: 'Doğrudan bağlanamazsam aktarma kullan',
   settingsRelayHint:
     'Doğrudan bağlantıda oyuncuların cihazları birbirinin ağ adresini görür. Aktarma günlük kotayla sınırlıdır.',
@@ -382,6 +385,8 @@ export const tr = {
 
   // Amiral Battı
   fleetMine: 'Benim denizim',
+  fleetTheirs: 'Rakibin denizi',
+  fleetTurnTheirs: 'Sıra rakipte',
   fleetSea: '{player|in} denizi',
   fleetPlace: 'Gemilerini yerleştir',
   fleetPlaceHelp:

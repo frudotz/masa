@@ -11,6 +11,7 @@
   import HomeScreen from './screens/HomeScreen.svelte';
   import ResultScreen from './screens/ResultScreen.svelte';
   import RoomScreen from './screens/RoomScreen.svelte';
+  import RulesScreen from './screens/RulesScreen.svelte';
   import SettingsScreen from './screens/SettingsScreen.svelte';
   import SetupScreen from './screens/SetupScreen.svelte';
   import TableScreen from './screens/TableScreen.svelte';
@@ -31,7 +32,8 @@
   // Start reading at the top of a new screen, but leave the first page load alone.
   let previous: string | undefined;
   $effect(() => {
-    const screen = route.screen;
+    const screen =
+      route.screen === 'rules' ? `rules/${route.gameId}` : route.screen;
     if (previous !== undefined && previous !== screen) {
       window.scrollTo(0, 0);
       focusElementById('main');
@@ -69,6 +71,8 @@
     <SettingsScreen />
   {:else if route.screen === 'about'}
     <AboutScreen />
+  {:else if route.screen === 'rules'}
+    <RulesScreen gameId={route.gameId} />
   {:else}
     <ErrorScreen kind={route.kind} />
   {/if}

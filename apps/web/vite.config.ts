@@ -2,6 +2,7 @@ import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vite';
+import { rulesText } from './rules-text';
 import {
   contentSecurityPolicy,
   roomService,
@@ -19,6 +20,7 @@ export default defineConfig({
   base: process.env.VITE_BASE ?? '/',
   plugins: [
     svelte(),
+    rulesText(resolve(workspace, 'docs/rules/short')),
     {
       // The built page may talk to itself and to this one room service.
       name: 'masa:content-security-policy',

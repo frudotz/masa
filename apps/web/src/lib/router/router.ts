@@ -29,6 +29,7 @@ export type AppRoute =
   | { readonly screen: 'result' }
   | { readonly screen: 'settings' }
   | { readonly screen: 'about' }
+  | { readonly screen: 'rules'; readonly gameId: string | null }
   | { readonly screen: 'error'; readonly kind: ErrorScreenKind };
 
 export interface RouterState {
@@ -104,6 +105,11 @@ function parseAppPath(path: string, search: string): AppRoute {
       gameId: tableMatch[1],
       room: room && /^[A-Z0-9]{4,24}$/.test(room) ? room : null,
     };
+  }
+
+  const rulesMatch = /^\/rules(?:\/([a-z0-9-]+))?$/.exec(clean);
+  if (rulesMatch) {
+    return { screen: 'rules', gameId: rulesMatch[1] ?? null };
   }
 
   const errorMatch = /^\/error\/([a-z-]+)$/.exec(clean);

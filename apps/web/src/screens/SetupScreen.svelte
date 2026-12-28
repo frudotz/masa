@@ -5,6 +5,7 @@
   import GameChooser from '../components/GameChooser.svelte';
   import NetworkChoice from '../components/NetworkChoice.svelte';
   import RoomLayout from '../components/RoomLayout.svelte';
+  import RulesLink from '../components/RulesLink.svelte';
   import type { TableSeat } from '../components/RoomTable.svelte';
   import {
     createRoom,
@@ -111,6 +112,7 @@
     >
       {t('roomChangeGame')}
     </Button>
+    <RulesLink {game} />
   {/snippet}
 
   {#if !ROOM_SERVICE}
