@@ -117,6 +117,22 @@ importers:
         specifier: workspace:*
         version: link:../../packages/test-fixtures
 
+  games/fleet:
+    dependencies:
+      '@masa/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+    devDependencies:
+      '@masa/game-engine':
+        specifier: workspace:*
+        version: link:../../packages/game-engine
+      '@masa/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      '@masa/test-fixtures':
+        specifier: workspace:*
+        version: link:../../packages/test-fixtures
+
   games/race-board:
     dependencies:
       '@masa/game-sdk':
