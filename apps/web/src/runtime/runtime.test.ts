@@ -608,3 +608,31 @@ test('a member who leaves after the first turn moved on does not block the table
   await begin([host, guest], 'color-cards');
   expect(host.now.turn).toBe(0);
 });
+
+test('a rival who vanishes before any opening is not held against the other seat', async () => {
+  const players = await table('fleet');
+  const [host, guest] = players as [Browser, Browser];
+  await move(players);
+  await move(players);
+  expect(await guest.client.act({ type: 'resign' })).toBe('accepted');
+  for (const p of players)
+    await p.until(
+      (s) => stable(s) && s.view !== null && 'shots' in s.view && !!s.view.end,
+      'resigned',
+    );
+  guest.client.close();
+  await host.until((s) => s.room?.matchStatus === 'paused', 'paused');
+  host.clock.skip(4000);
+  await vi.waitFor(() =>
+    expect(host.client['session']?.['view']?.match.away.length).toBe(1),
+  );
+  await lab.advance(121000);
+  host.clock.skip(121000);
+  await host.until((s) => !!s.room?.match?.ended, 'ended');
+  // Once with the score of this match already stored, and once more.
+  for (let page = 0; page < 3; page++) {
+    const { verdict } = await host.until((s) => !!s.verdict, 'verdict ' + page);
+    expect(verdict).toMatchObject({ status: 'not-verified', faults: [] });
+    await host.reload();
+  }
+});

@@ -99,6 +99,7 @@ export class Runtime {
   private cancel = () => {};
   private timedOut: Verdict | null = null;
   private lastMatch: string | null = null;
+  private judged: string | null = null;
   private relayUsed = false;
   constructor(private readonly options: Options = {}) {
     this.store = options.storage ?? new Storage();
@@ -119,6 +120,7 @@ export class Runtime {
     this.session = null;
     this.local = null;
     this.lastMatch = null;
+    this.judged = null;
     this.relayUsed = false;
     this.scoreRoom = null;
     this.score = empty();
@@ -307,6 +309,7 @@ export class Runtime {
     const key = room.room;
     if (this.lastMatch !== (match?.start ?? null)) {
       this.lastMatch = match?.start ?? null;
+      this.judged = null;
       this.timedOut = null;
     }
     this.relayUsed ||= room.mode === 'relay';
@@ -349,21 +352,32 @@ export class Runtime {
           }
         })
         .catch(() => this.failed());
-      const view = this.port?.view;
-      if (match.ended && view && 'shots' in view && view.end && !view.verdict) {
-        void verifyMatch(
-          commitFleet(match.start),
-          matchOf(view),
-          view.openings.indexOf(null),
-        ).then((verdict) => {
-          if (this.lastMatch === match.start) {
-            this.timedOut = verdict;
-            this.publish();
-          }
-        });
-      }
     }
+    if (match?.ended) this.judge(match.start);
     this.publish();
+  }
+  /** The verdict of a fleet match that ended before both layouts were open. */
+  private judge(start: string) {
+    const view = this.port?.view;
+    if (
+      this.judged === start ||
+      !view ||
+      !('shots' in view) ||
+      !view.end ||
+      view.verdict
+    )
+      return;
+    this.judged = start;
+    const missing = view.openings.flatMap((item, i) => (item ? [] : [i]));
+    // With none open nobody can tell who held back: one seat alone cannot commit its opening.
+    const withheld = missing.length === 1 ? missing[0]! : null;
+    void verifyMatch(commitFleet(start), matchOf(view), withheld).then(
+      (verdict) => {
+        if (this.lastMatch !== start) return;
+        this.timedOut = verdict;
+        this.publish();
+      },
+    );
   }
   private failed() {
     this.storageFailed = true;
