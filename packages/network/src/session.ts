@@ -556,6 +556,9 @@ export class Session {
       if (this.matchId !== null && this.matchId !== view.match.id) {
         const { starting } = this;
         this.dropMatch();
+        // The table for a new match may have a different first player. Don't let a guest
+        // press Ready against the previous terms while the new ones are in flight.
+        if (!this.isOwner) this.table = null;
         this.ready.clear();
         if (starting) this.begin();
         else this.tell();
