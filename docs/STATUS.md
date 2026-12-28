@@ -11,8 +11,8 @@ Phase 1, wave 2; started 2026-12-28 under the binding zero-cost constraint (mast
 | P-04 transport and recovery | PR #7; all 14 findings of the independent review fixed, 600 tests pass; second look at the fixes running. Loopback only, real networks wait for G1 |
 | G-02, G-03 draughts and chess rules | merged (rules only, no UI, bot or clock); perft and an independent capture search agree |
 | G-01 Kızma Birader | classic rules and bot replace the invented race; PR open, 71 tests |
-| G-04 hidden fleet | secrecy and check reviewed, no code defect found; grid and ships change to classic Amiral Battı before the merge (PR #10) |
-| G-05 colour cards | proposal "Kemer" dropped; classic colour-card rules in progress |
+| G-04 Amiral Battı | classic grid, 93 tests, two independent reviews of secrecy and verdict; PR #10 |
+| G-05 colour cards | classic rules and bot done, 26 tests; read in full by the orchestrator, PR open |
 | P-05 UI shell and design system | merged; the connection behind it is still a fake adapter. CI browser jobs now use the pinned Playwright image |
 | P-10 visual identity | second round running: a theme for the general pages and a design per game that follows its classic board; the first three directions are reference only |
 | R-07 WebSocket Relay and budget guard | merged; 12/12 tests re-run by the orchestrator, constants corrected in ADR-0007 |
