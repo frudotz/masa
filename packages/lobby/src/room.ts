@@ -3,7 +3,7 @@ import { authenticate, generateRoomKey, webCryptoP256 } from '@masa/protocol';
 import type { Body, Signed } from '@masa/protocol';
 import type { Clock } from './clock';
 import type { SeatRecord, SeatStore } from './seats';
-import { call, RoomError } from './service';
+import { call, isUsedUp, RoomError } from './service';
 import type {
   Command,
   Failure,
@@ -21,6 +21,8 @@ export type RoomDeps = {
   readonly locks: Pick<LockManager, 'request'>;
   readonly fetch: typeof fetch;
   readonly WebSocket: typeof WebSocket;
+  /** False puts the next try off until `wake`. Each one counts against the seat's share. */
+  readonly mayConnect?: () => boolean;
 };
 
 /** Why the client stopped. It does not reconnect by itself from any of these. */
@@ -31,7 +33,7 @@ export type StopReason =
   | 'removed'
   | 'expired'
   | 'quota'
-  /** This room may not use more, a new one may. */
+  /** This room or seat may not use more, a new room may. */
   | 'used-up'
   /** Too many failed attempts in a row. */
   | 'unreachable';
@@ -59,12 +61,14 @@ export type RoomEvent =
   | { readonly type: 'failure'; readonly failure: Failure };
 
 const PROTOCOL = 'masa.v1';
-/** The service allows 60 messages in 10 s on one socket and hangs up above that. */
-const PACE = { limit: 50, ms: 10_000 };
+/** The service allows a seat 150 messages in a minute, also over reconnects, and then hangs up. */
+const PACE = { limit: 120, ms: 60_000 };
 /** The service allows 10 resumes in 10 minutes, so ten tries take a little longer than six. */
 const BACKOFF = { first: 500, last: 120_000, tries: 10, rate: 60_000 };
-/** A connection that lasted this long resets the backoff. */
-const STEADY_MS = 30_000;
+/** A connection that lasted this long resets the backoff. A guest has about 48 in one room. */
+const STEADY_MS = 5 * 60_000;
+/** These work without any quota. */
+const FREE: ReadonlySet<string> = new Set<Command['type']>(['leave', 'kick']);
 const STOPS: Readonly<Record<number, StopReason>> = {
   1000: 'left',
   4001: 'replaced',
@@ -126,6 +130,8 @@ export class RoomClient {
   private backlog: (string | Uint8Array<ArrayBuffer>)[] = [];
   private cancelDrain = () => {};
   private cancelRetry = () => {};
+  /** A try is due, but this is no time for it. */
+  private parked = false;
   private cancelSteady = () => {};
   /** Clock of the room minus the own clock. */
   private offset = 0;
@@ -254,7 +260,12 @@ export class RoomClient {
    */
   send(message: Command | string | Uint8Array<ArrayBuffer>): boolean {
     const lane = message instanceof Uint8Array ? 'relay' : 'room';
-    if (!this.registered || this.deps.clock.now() < this.quiet[lane].until)
+    const isFree = typeof message === 'object' && 'type' in message;
+    if (
+      !this.registered ||
+      (this.deps.clock.now() < this.quiet[lane].until &&
+        !(isFree && FREE.has(message.type)))
+    )
       return false;
     this.push(
       typeof message === 'string' || message instanceof Uint8Array
@@ -287,6 +298,14 @@ export class RoomClient {
     void this.connect();
   }
 
+  /** The page is visible or online again. At most one try for each call. */
+  wake(): void {
+    const { status, parked } = this;
+    const gaveUp =
+      status.state === 'stopped' && status.reason === 'unreachable';
+    if ((parked || gaveUp) && this.mayConnect()) void this.connect();
+  }
+
   /** Gives the seat up and forgets it. */
   async leave(): Promise<void> {
     this.send({ type: 'leave' });
@@ -297,6 +316,7 @@ export class RoomClient {
   /** Ends the connection only. The seat can be resumed. */
   close(): void {
     this.turn++;
+    this.parked = false;
     this.hangUp();
     this.cancelRetry();
     this.quiet.room.cancel();
@@ -305,6 +325,7 @@ export class RoomClient {
 
   private async connect(first?: string): Promise<void> {
     const turn = ++this.turn;
+    this.parked = false;
     this.setStatus({ state: 'connecting' });
     try {
       const ticket = first ?? (await this.resume());
@@ -397,8 +418,15 @@ export class RoomClient {
     this.setStatus({ state: 'waiting' });
     this.cancelRetry = this.deps.clock.after(
       Math.max(least, delay * (0.75 + Math.random() / 2)),
-      () => void this.connect(),
+      () => {
+        if (this.mayConnect()) void this.connect();
+        else this.parked = true;
+      },
     );
+  }
+
+  private mayConnect(): boolean {
+    return this.deps.mayConnect?.() ?? true;
   }
 
   private stop(reason: StopReason, resetAt: number | null = null): void {
@@ -492,7 +520,7 @@ export class RoomClient {
     if (lane === 'room')
       this.setStatus({
         state: 'quiet',
-        reason: reason === 'room' ? 'used-up' : 'quota',
+        reason: isUsedUp(reason) ? 'used-up' : 'quota',
         resetAt,
       });
     this.listener({ type: 'failure', failure: { ...failure, resetAt } });

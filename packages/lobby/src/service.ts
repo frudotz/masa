@@ -61,6 +61,8 @@ export type Failure = {
   readonly code:
     | 'format'
     | 'refused'
+    /** Too many changes. The same may work some minutes later. */
+    | 'rate'
     | 'offline'
     | 'key-locked'
     | 'removed'
@@ -69,8 +71,8 @@ export type Failure = {
     | 'unavailable'
     | 'quota';
   readonly lane?: 'room' | 'relay';
-  /** `room`: this room used all it may ever use, and only a new one helps. */
-  readonly reason?: 'daily' | 'unknown' | 'room';
+  /** `room`, `seat`: this room or seat used all it may ever use, and only a new room helps. */
+  readonly reason?: 'daily' | 'unknown' | 'room' | 'seat';
   readonly resetAt?: number;
 };
 export type ServerMessage =
@@ -96,7 +98,7 @@ export type RoomErrorCode =
   | 'refused'
   /** Free daily quota is used up, or its state is unknown. See `resetAt`. */
   | 'quota'
-  /** This room has used all it may ever use. A new room works. */
+  /** This room, or this seat in it, has used all it may ever use. A new room works. */
   | 'used-up'
   | 'rate'
   | 'format'
@@ -117,6 +119,8 @@ export class RoomError extends Error {
 }
 
 const DAY = 86_400_000;
+export const isUsedUp = (reason: unknown): boolean =>
+  reason === 'room' || reason === 'seat';
 
 /** One HTTP call. The body travels as text/plain, so the browser sends no preflight. */
 export async function call<T>(
@@ -142,7 +146,7 @@ export async function call<T>(
   const code = answer?.['error'];
   if (code === 'quota')
     throw new RoomError(
-      answer?.['reason'] === 'room' ? 'used-up' : 'quota',
+      isUsedUp(answer?.['reason']) ? 'used-up' : 'quota',
       Number(answer?.['resetAt']),
     );
   // The Worker always answers in JSON. A bare 429 is the platform's own daily limit (error 1027).

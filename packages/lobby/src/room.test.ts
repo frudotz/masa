@@ -39,6 +39,7 @@ describe('entering', () => {
   test.each([
     [503, { error: 'quota', reason: 'daily', resetAt: 9 }, 'quota', 9],
     [503, { error: 'quota', reason: 'room', resetAt: 9 }, 'used-up', 9],
+    [503, { error: 'quota', reason: 'seat', resetAt: 9 }, 'used-up', 9],
     [503, { error: 'unavailable' }, 'unavailable', null],
     // The platform's own limit has no JSON and lasts until midnight UTC.
     [429, null, 'quota', 86_400_000],
@@ -147,13 +148,36 @@ describe('the connection', () => {
     await until(() => room.calls.length === 2);
   });
 
+  test('a page that needs no room waits until it is woken', async () => {
+    const room = await FakeRoom.open();
+    let mayConnect = true;
+    const deps = { ...room.deps, mayConnect: () => mayConnect };
+    const invite = { room: ROOM, secret: 'SECRET' };
+    const client = await RoomClient.join(deps, invite, 'Ada', room.listen);
+    await room.welcome(client);
+    mayConnect = false;
+    room.socket.end(1006);
+    await until(() => client.status.state === 'waiting');
+    room.clock.advance(3_600_000);
+    client.wake();
+    await settle();
+    expect(room.calls).toHaveLength(1);
+    mayConnect = true;
+    client.wake();
+    client.wake();
+    await room.welcome(client);
+    client.wake();
+    await settle();
+    expect(room.calls).toHaveLength(2);
+  });
+
   test('messages are paced below the limit of the service', async () => {
     const room = await FakeRoom.open();
     const client = await room.joined();
-    for (let count = 0; count < 70; count++) client.send({ type: 'return' });
-    expect(room.socket.sent).toHaveLength(50);
-    room.clock.advance(10_000);
-    expect(room.socket.sent).toHaveLength(71);
+    for (let count = 0; count < 140; count++) client.send({ type: 'return' });
+    expect(room.socket.sent).toHaveLength(120);
+    room.clock.advance(60_000);
+    expect(room.socket.sent).toHaveLength(141);
   });
 });
 
@@ -163,7 +187,7 @@ describe('quota', () => {
     const client = await room.joined();
     const resetAt = room.clock.now() + FakeRoom.AHEAD + 60_000;
     // Frames that still wait for their turn must not follow either.
-    for (let count = 0; count < 60; count++)
+    for (let count = 0; count < 130; count++)
       client.send(new Uint8Array([count]));
     room.socket.receive(
       error({ code: 'quota', lane: 'relay', reason: 'daily', resetAt }),
@@ -193,13 +217,15 @@ describe('quota', () => {
       resetAt: resetAt - FakeRoom.AHEAD,
     });
     expect(client.send({ type: 'return' })).toBe(false);
+    // The room takes these two without a budget.
+    expect(client.send({ type: 'kick', seat: 2 })).toBe(true);
     client.retry();
     await settle();
     expect(room.calls).toHaveLength(1);
-    expect(room.socket.types).toEqual(['register']);
+    expect(room.socket.types).toEqual(['register', 'kick']);
     room.clock.advance(60_000);
     expect(client.status).toEqual({ state: 'open' });
-    expect(room.socket.types).toEqual(['register', 'register']);
+    expect(room.socket.types).toEqual(['register', 'kick', 'register']);
   });
 
   test('of a resume stops the client until then, also for the player', async () => {
