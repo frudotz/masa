@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { expect, test } from 'vitest';
 import { canonicalBytes } from '@masa/game-engine';
-import { cardIds, toyDraw } from './index';
+import { cardIds, gameSecrecy, toyDraw } from './index';
 import type { DrawState, DrawEvent } from './index';
 import {
   newDraw,
@@ -127,4 +127,38 @@ test('R-05.8 recycled draws redact card and order, and a planted leak fails', as
     return canonicalBytes(a).toString() === canonicalBytes(b).toString();
   });
   await expect(fc.assert(leaked, settings)).rejects.toThrow('Property failed');
+});
+
+test('the shared secrecy check accepts the redacted game and catches a planted leak', () => {
+  const players = roster(3);
+  const deck = [...cardIds];
+  const swapped = [deck[3]!, deck[1]!, deck[2]!, deck[0]!, ...deck.slice(4)];
+  const trace = (initializationFacts: readonly number[]) => ({
+    config: { players },
+    initializationFacts,
+    players,
+    steps: players.map((actor, index) => ({
+      actor,
+      action: { type: 'draw' },
+      facts: null,
+      at: index + 1,
+    })),
+  });
+  const unaware = [spectator, player(players[1]!), player(players[2]!)];
+  const check = (game: typeof toyDraw, viewers = unaware) =>
+    gameSecrecy(game, trace(deck), trace(swapped), viewers);
+  check(toyDraw);
+  expect(() => check(toyDraw, [player(players[0]!)])).toThrow('tell hidden');
+  // The full pile count is public, its next card is not.
+  const leaky: typeof toyDraw = {
+    ...toyDraw,
+    project: (state, viewer) => ({
+      ...toyDraw.project(state, viewer),
+      pileCount: state.pile[0] ?? 0,
+    }),
+  };
+  expect(() => check(leaky)).toThrow('tell hidden');
+  expect(() => gameSecrecy(toyDraw, trace(deck), trace(deck), unaware)).toThrow(
+    'hide nothing',
+  );
 });

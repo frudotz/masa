@@ -308,5 +308,6 @@ export const toyDraw: GameModule<
   },
 
   reduceView,
-  result: (state) => (state.winner === null ? null : { winner: state.winner }),
+  result: (state) =>
+    state.winner === null ? null : { winners: [state.winner] },
 };

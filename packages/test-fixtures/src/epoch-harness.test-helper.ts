@@ -4,9 +4,9 @@ import {
   authenticate,
   bodyHash,
   consentsHash,
-  decodeHex,
   encodeWire,
   prepareAuthorityEntry,
+  restoreEpoch,
   signBody,
   signingIntents,
   startEpoch,
@@ -15,6 +15,7 @@ import {
 } from '@masa/protocol';
 import type {
   Body,
+  CommittedEntry,
   EpochEvent,
   EpochState,
   Message,
@@ -90,11 +91,11 @@ export async function match(
   const verified = await authenticate(
     encodeWire({ kind: 'START_CERTIFICATE', start: body, roster, signatures }),
     roomPort,
-    { room, roomKey },
+    { room, roomKey, match: 'match' },
   );
   const start = verified && asVerifiedStart(verified);
   if (!start) throw new Error('Fixture START must verify');
-  return { trust: { room, roomKey, start }, start };
+  return { trust: { room, roomKey, match: 'match', start }, start };
 }
 
 /** Harness faults that break a rule the reducer relies on. The invariants must notice each. */
@@ -118,7 +119,9 @@ export class Model {
   readonly openings: Opening[] = [];
   readonly committed = new Map<string, readonly string[]>();
   readonly signed = new Map<string, string>();
-  readonly frozen = new Set<string>();
+  /** Epochs a seat left, with the tip its consent named. */
+  readonly frozen = new Map<string, string>();
+  readonly logs: CommittedEntry[][];
   private counter = 0;
 
   constructor(
@@ -130,6 +133,7 @@ export class Model {
     /** Off only to show that J3 and J4 notice a broken rule without help from J2. */
     readonly checkSlots = true,
   ) {
+    this.logs = Array.from({ length: size }, () => []);
     this.states = Array.from({ length: size }, (_, seat) =>
       startEpoch(start, seat),
     );
@@ -153,9 +157,13 @@ export class Model {
     const effect = transitionEpoch(before, event);
     if (effect.kind === 'store') {
       if (crash === 'before-store') return;
-      this.states[seat] = JSON.parse(
-        JSON.stringify(effect.state),
-      ) as EpochState;
+      // Reload after every step, from nothing but the stored record and log.
+      const log = this.logs[seat]!;
+      log.push(...(JSON.parse(JSON.stringify(effect.append)) as typeof log));
+      this.states[seat] = restoreEpoch(
+        JSON.parse(JSON.stringify(effect.record)) as typeof effect.record,
+        log,
+      );
       this.check();
     }
     if (crash === 'before-sign') return;
@@ -168,27 +176,27 @@ export class Model {
         ...state,
         consent: null,
         phase: 'playing',
-        absent: null,
+        absent: [],
       };
     if (this.fault === 'forget-base' && state.localBase)
       this.states[seat] = {
         ...state,
         localBase: null,
-        history: [],
-        head: { revision: 0, hash: state.start },
+        head: state.history.at(-2)?.tip ?? { revision: 0, hash: state.start },
+        history: state.history.slice(0, -1),
       };
   }
 
   /** Releases what the last durable state allows, also after a restart. */
   async flush(seat: number): Promise<void> {
     for (const body of signingIntents(this.states[seat]!)) {
-      this.record(seat, body);
+      await this.record(seat, body);
       await this.publish(seat, body, true);
     }
   }
 
   /** J2: an honest seat signs one value per slot, and nothing in an epoch it left. */
-  private record(seat: number, body: Body): void {
+  private async record(seat: number, body: Body): Promise<void> {
     if (!this.checkSlots || !('epoch' in body)) return;
     const revision =
       body.kind === 'ENTRY'
@@ -203,10 +211,13 @@ export class Model {
       throw new Error('J2 two signatures: ' + slot);
     this.signed.set(slot, content);
     const epoch = seat + '/' + body.epoch;
-    if (body.kind === 'CONSENT') this.frozen.add(epoch);
+    if (body.kind === 'CONSENT') this.frozen.set(epoch, body.tip.hash);
+    const left = this.frozen.get(epoch);
+    // One exception: the stored draft that the consent itself names as its tip.
     if (
-      (body.kind === 'VOTE' || body.kind === 'ENTRY') &&
-      this.frozen.has(epoch)
+      left !== undefined &&
+      (body.kind === 'VOTE' ||
+        (body.kind === 'ENTRY' && (await bodyHash(sha256, body)) !== left))
     )
       throw new Error('J2 signed after consent');
   }
@@ -219,25 +230,19 @@ export class Model {
       case 'ENTRY': {
         const id = await bodyHash(sha256, body);
         if (this.entries.has(id)) return;
-        const prior = this.proofOf({
-          revision: body.revision - 1,
-          hash: body.previous,
-        });
         this.entries.set(id, {
           tip: { revision: body.revision, hash: id },
           previous: body.previous,
           message: { body, sig: signed.sig },
         });
-        if (prior)
-          this.proposals.push({
-            message: {
-              kind: 'PROPOSAL',
-              entry: { body, sig: signed.sig },
-              action: null,
-              prior,
-            },
-            honest,
-          });
+        this.proposals.push({
+          message: {
+            kind: 'PROPOSAL',
+            entry: { body, sig: signed.sig },
+            action: null,
+          },
+          honest,
+        });
         return;
       }
       case 'VOTE': {
@@ -285,9 +290,10 @@ export class Model {
 
   private commits(epoch: number, tip: Tip, seats: Map<number, string>): void {
     // The deviating seat could sign at any time, so its missing vote is assumed.
-    const complete = this.members(epoch).every(
-      (seat) => seat === this.bad || seats.has(seat),
-    );
+    const members = this.members(epoch);
+    const complete =
+      members.length > 0 &&
+      members.every((seat) => seat === this.bad || seats.has(seat));
     if (complete) this.final(this.chain(tip.hash), epoch);
   }
 
@@ -364,17 +370,13 @@ export class Model {
     });
   }
 
-  proofOf(tip: Tip): Message<'PROPOSAL'>['prior'] | null {
-    if (tip.revision === 0 && this.openings.length === 0)
-      return {
-        kind: 'START_PROOF',
-        start: this.start.id,
-        signatures: this.start.message.signatures,
-      };
-    const matches = (item: { tip: Tip }) => item.tip.hash === tip.hash;
-    const opening = this.openings.at(-1);
-    if (opening && matches(opening)) return opening;
-    return this.voteCertificates().filter(matches).at(-1) ?? null;
+  proven(tip: Tip): boolean {
+    return (
+      tip.revision === 0 ||
+      [...this.openings, ...this.voteCertificates()].some(
+        (item) => item.tip.hash === tip.hash,
+      )
+    );
   }
 
   /** The room service issues at most one GRANT per epoch, and only on a proven previous epoch. */
@@ -443,9 +445,10 @@ export class Model {
       previous: tip.hash,
       seat,
       at: ++this.counter,
+      actor: null,
       input: null,
       event: this.start.id,
-      result: winner === null ? null : { winner },
+      result: winner === null ? null : { winners: [winner] },
     };
   }
 
@@ -491,6 +494,9 @@ export class Model {
       if (log.slice(0, length).join() !== longest.slice(0, length).join())
         throw new Error('J3 honest logs diverge');
       if (log.length > longest.length) longest = log;
+      const proof = state.headProof?.tip ?? { hash: state.start };
+      if (proof.hash !== state.head.hash)
+        throw new Error('H4 head without its proof');
       if (state.head.revision !== log.length)
         throw new Error('J3 head does not match the log');
       state.epochs.forEach((epoch, index) => {
@@ -520,4 +526,14 @@ export class Model {
   }
 }
 
-export const hexToBytes = decodeHex;
+/** Signs as one seat and passes the real authentication step. */
+export async function verifiedFrom(
+  trust: RoomTrust,
+  seat: number,
+  body: Body,
+): Promise<Verified> {
+  const signed = await signBody(seatPort(seat), body);
+  const packet = await authenticate(encodeWire(signed), roomPort, trust);
+  if (!packet) throw new Error('Fixture body must authenticate');
+  return packet;
+}

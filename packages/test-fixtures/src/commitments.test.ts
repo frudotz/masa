@@ -9,15 +9,14 @@ import {
   verifyFleetOpening,
 } from '@masa/protocol';
 import type { Body, DiceRound, Verified } from '@masa/protocol';
+import { match, verifiedFrom } from './epoch-harness.test-helper';
 import { settings, sha256 } from './test-support.test-helper';
 
-const start = 'masa-json-i1-sha256-v1:' + '1'.repeat(64);
+const { trust, start: opened } = await match(4);
+const start = opened.id;
 const secretArb = fc
   .uint8Array({ minLength: 32, maxLength: 32 })
   .map((bytes) => Buffer.from(bytes).toString('hex'));
-// Authentication has its own tests. Here only the dice rules matter.
-const trusted = (body: Body) =>
-  ({ message: { body, sig: '' }, id: '' }) as unknown as Verified;
 type Values = {
   commitment: string;
   nonce?: string;
@@ -29,9 +28,9 @@ function message(
   round: DiceRound,
   kind: 'DICE_COMMIT' | 'DICE_NONCE' | 'DICE_REVEAL',
   values: Values,
-): Verified {
+): Promise<Verified> {
   const { room, epoch, roll, attempt } = round;
-  return trusted({
+  return verifiedFrom(trust, values.seat, {
     kind,
     room,
     start: round.start,
@@ -44,7 +43,7 @@ function message(
 
 const open = (authority: number, roller: number, members: number[]) =>
   diceRound({
-    room: 'r',
+    room: 'room',
     start,
     epoch: 1,
     roll: 1,
@@ -67,8 +66,14 @@ test('one commitment, one nonce and one matching secret give one roll', async ()
         const contributor = roller === 0 ? 1 : roller;
         expect(round.contributor).toBe(contributor);
         const commitment = await diceCommitment(sha256, start, 1, secret);
-        const step = async (packet: Verified, committed = true) => {
-          const next = await applyDice(sha256, round, packet, committed, sides);
+        const step = async (packet: Promise<Verified>, committed = true) => {
+          const next = await applyDice(
+            sha256,
+            round,
+            await packet,
+            committed,
+            sides,
+          );
           if (next) round = next;
           return next !== null;
         };
@@ -120,7 +125,7 @@ test('a retry after a leaver refuses the old commitment and nonce', async () => 
     const result = await applyDice(
       sha256,
       round,
-      message(round, kind, values),
+      await message(round, kind, values),
       true,
       6,
     );

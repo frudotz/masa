@@ -94,5 +94,6 @@ export const toyRace: GameModule<
   project: (state) => ({ ...state, kind: 'view' }),
   projectEvent: (event) => event,
   reduceView: move,
-  result: (state) => (state.winner === null ? null : { winner: state.winner }),
+  result: (state) =>
+    state.winner === null ? null : { winners: [state.winner] },
 };

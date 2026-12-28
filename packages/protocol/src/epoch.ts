@@ -1,7 +1,7 @@
 import { copyJson } from '@masa/game-engine';
 import type { Sha256 } from '@masa/game-engine';
 import type { Body, Message, Signed, Tip } from './schema';
-import { bodyHash } from './signatures';
+import { bodyHash, isVerified } from './signatures';
 import type { Verified, VerifiedStart } from './signatures';
 
 type Epoch = {
@@ -15,13 +15,19 @@ type Epoch = {
 type Entry = {
   readonly tip: Tip;
   readonly signed: Signed<Body<'ENTRY'>>;
+  /** Kept so that a proposal can be sent again after a reload. */
+  readonly action: Signed<Body<'ACTION'>> | null;
   readonly checked: boolean;
 };
+export type CommittedEntry = Entry;
+type HeadProof = Message<'VOTE_CERTIFICATE'> | Message<'BASE_CERTIFICATE'>;
 type Vote = Signed<Body<'VOTE'>>;
 type Grant = { readonly id: string; readonly message: Message<'EPOCH_GRANT'> };
 type LocalVote = {
   readonly tip: Tip;
   readonly body: Body<'ENTRY'>;
+  /** With `body`, all an authority needs to send its PROPOSAL again after a reload. */
+  readonly action: Signed<Body<'ACTION'>> | null;
   readonly authorityDraft: boolean;
 };
 type EndReason =
@@ -35,11 +41,14 @@ export type EpochState = {
   readonly information: 'open' | 'hidden';
   readonly epochs: readonly Epoch[];
   readonly phase: Phase;
-  readonly absent: number | null;
+  /** Seats away in a pause. During a recovery, the one seat that is being removed. */
+  readonly absent: readonly number[];
   readonly removalAllowed: boolean;
   /** The applied committed history, including entries committed by a signed recovery base. */
   readonly history: readonly Entry[];
   readonly head: Tip;
+  /** Proof of `head`, stored with the commit. Send it to a seat that lags. Null at START. */
+  readonly headProof: HeadProof | null;
   readonly seen: readonly Entry[];
   readonly votes: readonly Vote[];
   readonly localVote: LocalVote | null;
@@ -48,6 +57,7 @@ export type EpochState = {
   readonly localBase: Body<'BASE'> | null;
   readonly result: Body<'ENTRY'>['result'];
   readonly endReason: EndReason | null;
+  /** Evidence. The match goes on if its signer is no longer a member. */
   readonly clash:
     readonly [Signed<Body<'ENTRY'>>, Signed<Body<'ENTRY'>>] | null;
 };
@@ -56,22 +66,34 @@ const draftBrand: unique symbol = Symbol('epoch-authority-draft');
 type AuthorityDraft = {
   readonly [draftBrand]: true;
   readonly body: Body<'ENTRY'>;
+  readonly action: Signed<Body<'ACTION'>> | null;
   readonly tip: Tip;
 };
 
 /**
  * Build a draft from a locally validated game entry before requesting its durable write.
+ * Store the private engine entry, its salt and its facts in the same transaction as the draft.
  * After signing, the authority must also `receive` its own PROPOSAL with `gameChecked`,
  * because a certificate commits only entries this seat has seen and checked.
  */
 export async function prepareAuthorityEntry(
   sha256: Sha256,
   input: Body<'ENTRY'>,
+  action: Signed<Body<'ACTION'>> | null = null,
 ): Promise<AuthorityDraft> {
   const body = copyJson(input);
+  const signed = action && copyJson(action);
+  if (
+    signed
+      ? body.actor !== signed.body.seat ||
+        body.input !== (await bodyHash(sha256, signed.body))
+      : body.actor !== null || body.input !== null
+  )
+    throw new TypeError('An entry names exactly the action it carries');
   return Object.freeze({
     [draftBrand]: true,
     body,
+    action: signed,
     tip: Object.freeze({
       revision: body.revision,
       hash: await bodyHash(sha256, body),
@@ -83,6 +105,7 @@ export function startEpoch(
   start: VerifiedStart,
   seat: number | null,
 ): EpochState {
+  if (!isVerified(start)) throw new TypeError('Expected a verified START');
   const { message, id } = start;
   const members = message.roster.body.members.map(({ seat }) => seat);
   if (seat !== null && !members.includes(seat))
@@ -104,10 +127,11 @@ export function startEpoch(
       },
     ],
     phase: 'playing',
-    absent: null,
+    absent: [],
     removalAllowed: false,
     history: [],
     head: base,
+    headProof: null,
     seen: [],
     votes: [],
     localVote: null,
@@ -145,7 +169,31 @@ export type EpochEffect =
       readonly kind: 'store';
       readonly previous: EpochState;
       readonly state: EpochState;
+      /** Fixed-size part, replaced by compare-and-swap. */
+      readonly record: EpochRecord;
+      /** New rows of the append-only log, written in the same transaction. */
+      readonly append: readonly Entry[];
     };
+
+export type EpochRecord = Omit<EpochState, 'history'>;
+
+/** Rebuilds the state after a reload from the last record and the complete log. */
+export function restoreEpoch(
+  record: EpochRecord,
+  log: readonly Entry[],
+): EpochState {
+  if (
+    log.length !== record.head.revision ||
+    log.some(
+      ({ tip, signed }, index) =>
+        tip.revision !== index + 1 ||
+        signed.body.previous !== (log[index - 1]?.tip.hash ?? record.start),
+    ) ||
+    (log.at(-1)?.tip.hash ?? record.start) !== record.head.hash
+  )
+    throw new TypeError('Epoch log does not match its record');
+  return copyJson({ ...record, history: log });
+}
 
 function current(state: EpochState): Epoch {
   const epoch = state.epochs.at(-1);
@@ -214,10 +262,24 @@ function stage(state: EpochState, entry: LocalVote): EpochState {
   return { ...state, localVote: entry };
 }
 
+type Evidence = NonNullable<EpochState['clash']>;
+
+/** Two entries for one slot. A signer that is already out of the match cannot end it any more. */
+function accuse(state: EpochState, clash: Evidence): EpochState {
+  const epoch = current(state);
+  const { epoch: number, seat } = clash[0].body;
+  if (number !== epoch.number && !epoch.members.includes(seat))
+    return state.clash ? state : { ...state, clash };
+  return state.endReason === 'clash'
+    ? state
+    : { ...stop(state, 'clash'), clash };
+}
+
 function observe(
   state: EpochState,
   signed: Signed<Body<'ENTRY'>>,
   id: string,
+  action: Signed<Body<'ACTION'>> | null,
   checked: boolean,
 ): EpochState {
   const body = signed.body;
@@ -228,61 +290,32 @@ function observe(
     body.revision <= epoch.base.revision
   )
     return state;
-  const old = state.seen.find(
-    (entry) =>
-      entry.signed.body.epoch === body.epoch &&
-      entry.signed.body.revision === body.revision,
-  );
-  if (old && old.tip.hash !== id) {
-    if (state.clash) return state;
-    return { ...stop(state, 'clash'), clash: [old.signed, signed] };
-  }
+  const committed = state.history[body.revision - 1];
+  const old =
+    committed?.signed.body.epoch === body.epoch
+      ? committed
+      : state.seen.find(
+          (entry) =>
+            entry.signed.body.epoch === body.epoch &&
+            entry.signed.body.revision === body.revision,
+        );
+  if (old && old.tip.hash !== id) return accuse(state, [old.signed, signed]);
   // A proposal can only advance by one. Out-of-order future proposals are redelivered after sync.
-  if (body.revision > state.head.revision + 1) return state;
+  if (committed || body.revision !== state.head.revision + 1) return state;
   if (old && (old.checked || !checked)) return state;
   const observed = {
     tip: { revision: body.revision, hash: id },
     signed,
+    action,
     checked,
   };
   return {
     ...state,
-    seen: old
-      ? state.seen.map((entry) => (entry === old ? observed : entry))
-      : [...state.seen, observed],
+    seen: [...state.seen.filter((entry) => entry !== old), observed],
   };
 }
 
-function correctPrior(
-  state: EpochState,
-  message: Message<'PROPOSAL'>,
-): boolean {
-  const epoch = current(state);
-  const prior = message.prior;
-  if (
-    !sameSeats(
-      epoch.members,
-      prior.signatures.map(({ seat }) => seat),
-    )
-  )
-    return false;
-  if (prior.kind === 'START_PROOF')
-    return (
-      epoch.number === 1 &&
-      state.head.revision === 0 &&
-      prior.start === state.start
-    );
-  if (
-    !scope(state, prior) ||
-    prior.epoch !== epoch.number ||
-    !same(prior.tip, state.head)
-  )
-    return false;
-  return prior.kind === 'BASE_CERTIFICATE'
-    ? epoch.grant === prior.grant && same(epoch.base, state.head)
-    : state.head.revision > epoch.base.revision;
-}
-
+/** `previous` must be this seat's own proven head, so the proposal needs no copy of that proof. */
 function proposal(
   state: EpochState,
   message: Message<'PROPOSAL'>,
@@ -294,17 +327,16 @@ function proposal(
   const valid =
     checked &&
     body.epoch === epoch.number &&
-    correctPrior(state, message) &&
     body.revision === state.head.revision + 1 &&
     body.previous === state.head.hash &&
-    (message.action === null
-      ? body.input === null || state.information === 'hidden'
-      : epoch.members.includes(message.action.body.seat));
-  const next = observe(state, message.entry, id, valid);
+    (message.action === null ||
+      epoch.members.includes(message.action.body.seat));
+  const next = observe(state, message.entry, id, message.action, valid);
   return valid
     ? stage(next, {
         tip: { revision: body.revision, hash: id },
         body,
+        action: message.action,
         authorityDraft: false,
       })
     : next;
@@ -330,7 +362,11 @@ function voted(state: EpochState, signed: Vote): EpochState {
   return { ...state, votes: [...state.votes, signed] };
 }
 
-function follow(state: EpochState, entry: Entry): EpochState {
+function follow(
+  state: EpochState,
+  entry: Entry,
+  headProof: HeadProof,
+): EpochState {
   const body = entry.signed.body;
   if (
     entry.tip.revision !== state.head.revision + 1 ||
@@ -342,6 +378,8 @@ function follow(state: EpochState, entry: Entry): EpochState {
     ...state,
     history: [...state.history, entry],
     head: entry.tip,
+    headProof,
+    seen: [],
     result: body.result,
     localVote: null,
     votes: [],
@@ -363,21 +401,18 @@ function commit(
     )
   )
     return state;
+  const committed = state.history[certificate.tip.revision - 1];
+  if (committed)
+    return same(committed.tip, certificate.tip) ? state : stop(state, 'clash');
+  // A certificate of a closed epoch beyond the later base needs two cheating seats.
+  if (epoch !== current(state)) return stop(state, 'clash');
   const entry = state.seen.find(
     (item) =>
       item.checked &&
       item.signed.body.epoch === epoch.number &&
       same(item.tip, certificate.tip),
   );
-  if (!entry) return state;
-  // An old certificate may arrive late. Entries already inside a later base are retained in history.
-  if (epoch !== current(state)) {
-    const committed = state.history[certificate.tip.revision - 1];
-    return committed && same(committed.tip, certificate.tip)
-      ? state
-      : stop(state, 'clash');
-  }
-  return follow(state, entry);
+  return entry ? follow(state, entry, certificate) : state;
 }
 
 function grant(
@@ -386,10 +421,12 @@ function grant(
   id: string,
 ): EpochState {
   const body = message.grant.body;
+  if (!scope(state, body) || state.information === 'hidden') return state;
+  // An ended seat only records what the remaining seats prove. It signs nothing.
   if (
-    !scope(state, body) ||
-    state.information === 'hidden' ||
-    state.phase === 'ended'
+    state.phase === 'ended' &&
+    state.seat !== null &&
+    body.members.includes(state.seat)
   )
     return state;
   const previous = current(state);
@@ -440,9 +477,9 @@ function grant(
   }
   return {
     ...state,
-    phase: 'recovering',
+    phase: state.phase === 'ended' ? 'ended' : 'recovering',
     recovery: { id, message },
-    absent: body.removed,
+    absent: [body.removed],
     removalAllowed: false,
   };
 }
@@ -534,7 +571,7 @@ function open(
   if (!same(next.head, certificate.tip)) {
     const entry = pending(next, certificate.tip);
     if (!entry) return state;
-    next = follow(next, entry);
+    next = follow(next, entry, certificate);
     if (!same(next.head, certificate.tip)) return state;
   }
   // Still record a proven base/result after a local timeout or clash. The ended phase is sticky.
@@ -557,7 +594,9 @@ function open(
         : remained || next.seat === null
           ? 'playing'
           : 'removed',
-    absent: null,
+    headProof: certificate,
+    seen: [],
+    absent: [],
     removalAllowed: false,
     localVote: null,
     consent: null,
@@ -575,8 +614,14 @@ function receive(
   if ('body' in message) {
     if (message.body.kind === 'ENTRY') {
       const signed = { body: message.body, sig: message.sig };
-      // Checked entries are also accepted for sequential certified recovery/reconnect, without voting.
-      return observe(state, signed, id, checked);
+      // Clash evidence, or an entry without a player. A player's move needs its PROPOSAL.
+      return observe(
+        state,
+        signed,
+        id,
+        null,
+        checked && message.body.actor === null,
+      );
     }
     if (message.body.kind === 'VOTE')
       return voted(state, { body: message.body, sig: message.sig });
@@ -600,11 +645,15 @@ function change(state: EpochState, event: EpochEvent): EpochState {
   const epoch = current(state);
   switch (event.kind) {
     case 'receive':
-      return receive(state, event.packet, event.gameChecked === true);
+      return isVerified(event.packet)
+        ? receive(state, event.packet, event.gameChecked === true)
+        : state;
     case 'clash-evidence': {
       const first = event.first.message;
       const second = event.second.message;
       if (
+        !isVerified(event.first) ||
+        !isVerified(event.second) ||
         !('body' in first) ||
         first.body.kind !== 'ENTRY' ||
         !('body' in second) ||
@@ -615,7 +664,6 @@ function change(state: EpochState, event: EpochEvent): EpochState {
       const right = second.body;
       const known = state.epochs.find((item) => item.number === left.epoch);
       if (
-        state.clash ||
         !scope(state, left) ||
         !scope(state, right) ||
         !known ||
@@ -627,55 +675,71 @@ function change(state: EpochState, event: EpochEvent): EpochState {
         event.first.id === event.second.id
       )
         return state;
-      return {
-        ...stop(state, 'clash'),
-        clash: [
-          { body: left, sig: first.sig },
-          { body: right, sig: second.sig },
-        ],
-      };
+      return accuse(state, [
+        { body: left, sig: first.sig },
+        { body: right, sig: second.sig },
+      ]);
     }
     case 'offer':
       return state.seat === epoch.authority
         ? stage(state, {
             body: event.draft.body,
             tip: event.draft.tip,
+            action: event.draft.action,
             authorityDraft: true,
           })
         : state;
     case 'pause':
-      if (!epoch.members.includes(event.absent)) return state;
       if (
-        state.phase === 'recovering' ||
-        (state.phase === 'paused' && state.absent !== event.absent)
+        !epoch.members.includes(event.absent) ||
+        state.absent.includes(event.absent)
       )
+        return state;
+      // Only a loss after this seat promised to leave the epoch is final.
+      if (state.phase === 'recovering' || state.consent)
         return stop(state, 'second-loss');
-      return state.phase === 'playing'
-        ? { ...state, phase: 'paused', absent: event.absent }
+      return state.phase === 'playing' || state.phase === 'paused'
+        ? {
+            ...state,
+            phase: 'paused',
+            absent: [...state.absent, event.absent],
+            removalAllowed: false,
+          }
         : state;
     case 'removal-window':
       return state.phase === 'paused' &&
         state.information === 'open' &&
         epoch.members.length >= 3 &&
+        state.absent.length === 1 &&
         !state.removalAllowed &&
         !state.result
         ? { ...state, removalAllowed: true }
         : state;
-    case 'reconnect':
-      return state.phase === 'paused' &&
-        state.absent === event.seat &&
-        !state.consent
-        ? { ...state, phase: 'playing', absent: null, removalAllowed: false }
-        : state;
+    case 'reconnect': {
+      if (
+        state.phase !== 'paused' ||
+        state.consent ||
+        !state.absent.includes(event.seat)
+      )
+        return state;
+      const absent = state.absent.filter((seat) => seat !== event.seat);
+      return {
+        ...state,
+        phase: absent.length > 0 ? 'paused' : 'playing',
+        absent,
+        removalAllowed: false,
+      };
+    }
     case 'consent': {
+      const [removed] = state.absent;
       if (
         state.phase !== 'paused' ||
         !state.removalAllowed ||
         state.result ||
         state.consent ||
         state.seat === null ||
-        state.absent === null ||
-        state.seat === state.absent ||
+        removed === undefined ||
+        state.seat === removed ||
         !epoch.members.includes(state.seat)
       )
         return state;
@@ -687,7 +751,7 @@ function change(state: EpochState, event: EpochEvent): EpochState {
           start: state.start,
           epoch: epoch.number,
           seat: state.seat,
-          removed: state.absent,
+          removed,
           tip: state.localVote?.tip ?? state.head,
         },
       };
@@ -699,6 +763,12 @@ function change(state: EpochState, event: EpochEvent): EpochState {
   }
 }
 
+function recordOf(state: EpochState): EpochRecord {
+  const { history, ...record } = state;
+  void history;
+  return record;
+}
+
 /** Pure. A store effect is a compare-and-swap from the previous durable state. */
 export function transitionEpoch(
   state: EpochState,
@@ -707,7 +777,13 @@ export function transitionEpoch(
   const next = change(state, event);
   return next === state
     ? { kind: 'none' }
-    : { kind: 'store', previous: state, state: next };
+    : {
+        kind: 'store',
+        previous: state,
+        state: next,
+        record: recordOf(next),
+        append: next.history.slice(state.history.length),
+      };
 }
 
 /**
@@ -724,9 +800,11 @@ export function signingIntents(
     state.phase === 'removed'
   )
     return [];
-  if (state.localBase) return [state.localBase];
-  if (state.consent) return [state.consent];
   const vote = state.localVote;
+  // CONSENT names this stored draft as its tip, so the others need the same ENTRY to recover.
+  const draft = vote?.authorityDraft ? [vote.body] : [];
+  if (state.localBase) return [...draft, state.localBase];
+  if (state.consent) return [...draft, state.consent];
   if (!vote || !canVote(state, epoch)) return [];
   const body: Body<'VOTE'> = {
     kind: 'VOTE',

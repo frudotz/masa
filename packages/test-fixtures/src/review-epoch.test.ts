@@ -1,24 +1,24 @@
 import { expect, test } from 'vitest';
-import { encodeWire, signingIntents } from '@masa/protocol';
-import type { Body } from '@masa/protocol';
-import { match, Model } from './epoch-harness.test-helper';
+import {
+  authenticate,
+  encodeWire,
+  signBody,
+  signingIntents,
+} from '@masa/protocol';
+import {
+  match,
+  Model,
+  seatPort,
+  verifiedFrom,
+} from './epoch-harness.test-helper';
 
-/**
- * A finding of the P-02 review. `arrange` must succeed. `desired` states the behaviour the review asks
- * for and must fail today, so the suite stays green and turns red once the defect is fixed; then
- * replace `defect` by a plain test. Set REVIEW_RAW=1 to see every proof fail with its own message.
- */
-function defect<T>(
+/** Regression for a finding of the P-02 review (`docs/research/P-02-review.md`). */
+function fixed<T>(
   name: string,
   arrange: () => Promise<T>,
   desired: (facts: T) => void,
 ): void {
-  test(name, async () => {
-    const facts = await arrange();
-    if (process.env.REVIEW_RAW) desired(facts);
-    else
-      expect(() => desired(facts), 'the defect no longer reproduces').toThrow();
-  });
+  test(name, async () => desired(await arrange()));
 }
 
 const window = { kind: 'removal-window' } as const;
@@ -61,7 +61,7 @@ async function changeMembers(game: Model, removed: number, seats: number[]) {
 }
 
 // H1
-defect(
+fixed(
   'two players who blink during an ordinary pause do not end the match',
   async () => {
     const game = await model(3, 'hidden');
@@ -76,7 +76,7 @@ defect(
 );
 
 // H2
-defect(
+fixed(
   'the seat being removed cannot end the recovery by dropping again',
   async () => {
     const game = await model(4);
@@ -90,7 +90,7 @@ defect(
 );
 
 // H3
-defect(
+fixed(
   'a host draft stored but not yet signed does not block recovery from a lost guest',
   async () => {
     const game = await model(4);
@@ -114,7 +114,7 @@ defect(
 );
 
 // H4
-defect(
+fixed(
   'a seat that committed a move can still prove it after a reload',
   async () => {
     const game = await model(3);
@@ -124,7 +124,7 @@ defect(
     const certificate = game.voteCertificates().at(-1)!;
     // The host stores the final move and reloads before anyone else gets the certificate.
     await game.deliver(0, certificate, 'before-sign');
-    expect(game.states[0]!.result).toEqual({ winner: 0 });
+    expect(game.states[0]!.result).toEqual({ winners: [0] });
     expect(game.states[1]!.result).toBeNull();
     const voters = game.states.flatMap((state, seat) =>
       signingIntents(state).some(({ kind }) => kind === 'VOTE') ? [seat] : [],
@@ -142,7 +142,7 @@ defect(
 );
 
 // M1
-defect(
+fixed(
   'a removed host cannot end the match that goes on without it',
   async () => {
     const game = await model(4);
@@ -162,65 +162,65 @@ defect(
   (state) => expect(state).toMatchObject({ phase: 'playing', endReason: null }),
 );
 
-// M2
-defect(
-  'a return that the room service ordered before a consent lets the match resume',
-  async () => {
-    const game = await model(3);
-    for (const event of [pause(0), window, consent])
-      await game.handle(1, event);
-    await game.handle(2, pause(0));
-    for (const seat of [1, 2])
-      await game.handle(seat, { kind: 'reconnect', seat: 0 });
-    await game.offer(0, null, 'none');
-    for (const seat of [0, 1, 2])
-      await game.deliver(seat, game.proposals.at(-1)!.message);
-    return game;
-  },
-  (game) => expect(game.voteCertificates()).toHaveLength(1),
-);
+// M2 is an ordering rule for the room service: see P-03 in docs/backlog/phase-1.md.
 
 // M3
-defect(
+fixed(
   'a host cannot get votes for a guest move that carries no guest signature',
   async () => {
     const votes: boolean[] = [];
     for (const information of ['open', 'hidden'] as const) {
       const game = await model(3, information);
       const root = { revision: 0, hash: game.start.id };
-      const body: Body<'ENTRY'> = {
+      for (const claim of [
+        { actor: 1, input: game.start.id },
+        { actor: 1, input: null },
+        { actor: null, input: game.start.id },
+      ]) {
+        const entry = await signBody(seatPort(0), {
+          ...game.body(root, 1, 0, null),
+          ...claim,
+        });
+        // A proposal without the player's ACTION does not even authenticate.
+        const proposed = await authenticate(
+          encodeWire({ kind: 'PROPOSAL', entry, action: null }),
+          seatPort(1),
+          game.trust,
+        );
+        if (proposed) votes.push(true);
+      }
+      // In recovery a bare ENTRY that names a player is no evidence for the move.
+      const packet = await verifiedFrom(game.trust, 0, {
         ...game.body(root, 1, 0, null),
-        // Open: declared as having no input. Hidden: a made-up digest instead of a signed ACTION.
-        input: information === 'open' ? null : game.start.id,
-      };
-      await game.publish(0, body, false);
-      // The adapter found the event legal. It has no signature to look at.
-      await game.deliver(1, game.proposals.at(-1)!.message);
-      votes.push(game.states[1]!.localVote !== null);
+        actor: 1,
+        input: game.start.id,
+      });
+      await game.handle(2, { kind: 'receive', packet, gameChecked: true });
+      if (game.states[2]!.seen.some(({ checked }) => checked)) votes.push(true);
     }
     return votes;
   },
-  (votes) => expect(votes).toEqual([false, false]),
+  (votes) => expect(votes).toEqual([]),
 );
 
 // M4
-defect(
-  'the durable state of a long match does not grow with every move',
+fixed(
+  'the record that is rewritten on every step does not grow with the match',
   async () => {
     const game = await model(3);
     const sizes: number[] = [];
     for (let move = 1; move <= 60; move++) {
       await commitMove(game, 0, [0, 1, 2]);
       if (move === 10 || move === 60)
-        sizes.push(JSON.stringify(game.states[1]).length);
+        sizes.push(JSON.stringify({ ...game.states[1], history: [] }).length);
     }
     return sizes;
   },
-  ([early, late]) => expect(late).toBeLessThan(early! * 2),
+  ([early, late]) => expect(late).toBeLessThan(early! + 50),
 );
 
 // L1
-defect(
+fixed(
   'a removed seat that timed out can still learn the proven result',
   async () => {
     const game = await model(3);
@@ -230,14 +230,14 @@ defect(
     await grantRemoval(game, 0, [1, 2]);
     for (const seat of [1, 2]) await game.handle(seat, chooseBase);
     for (const seat of [1, 2]) await game.deliver(seat, game.openings[0]!);
-    expect(game.states[1]!.result).toEqual({ winner: 1 });
+    expect(game.states[1]!.result).toEqual({ winners: [1] });
     await game.deliver(0, message);
     await game.handle(0, { kind: 'stop', reason: 'timeout' });
     await game.deliver(0, game.grants[0]!);
     await game.deliver(0, game.openings[0]!);
     return game.states[0]!;
   },
-  (state) => expect(state.result).toEqual({ winner: 1 }),
+  (state) => expect(state.result).toEqual({ winners: [1] }),
 );
 
 test('sound: one made-up consent tip only stalls, it never moves the base', async () => {

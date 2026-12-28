@@ -100,7 +100,11 @@ function checkedBody<B extends Body>(body: B): B {
   return parsed.body as B;
 }
 
-/** The epoch adapter must release VOTE, CONSENT, BASE and authority ENTRY via the durable outbox. */
+/**
+ * The epoch adapter must release VOTE, CONSENT, BASE and authority ENTRY via the durable outbox.
+ * DICE_COMMIT, DICE_NONCE and FLEET_COMMIT follow the same rule: store the secret, nonce or layout
+ * with its salt first, then sign. A reload must never create a second value.
+ */
 export async function signBody<B extends Body>(
   port: SignaturePort,
   input: B,
@@ -113,6 +117,14 @@ export async function signBody<B extends Body>(
 }
 
 const verifiedBrand: unique symbol = Symbol('verified-wire');
+const verified = new WeakSet<object>();
+/** The type alone survives an object spread. This holds only for objects `authenticate` returned. */
+export const isVerified = (value: object): boolean => verified.has(value);
+function brand<T extends object>(value: T): T {
+  const frozen = Object.freeze(value);
+  verified.add(frozen);
+  return frozen;
+}
 export type Verified<M extends WireMessage = WireMessage> = {
   readonly [verifiedBrand]: true;
   readonly message: M;
@@ -127,6 +139,8 @@ export type RoomTrust = {
   readonly room: string;
   /** The authenticated room-service signing key, pinned outside wire input. */
   readonly roomKey: string;
+  /** Current match id from the authenticated room service. Keeps out START of an earlier match. */
+  readonly match: string;
   /** An authenticated START for this room. Reconnects do not change these signing keys. */
   readonly start?: VerifiedStart;
 };
@@ -147,7 +161,7 @@ export async function authenticate(
   try {
     const metadata = await new Verification(port, trust).check(payload);
     return metadata
-      ? Object.freeze({
+      ? brand({
           [verifiedBrand]: true as const,
           message: payload,
           ...metadata,
@@ -199,6 +213,7 @@ class Verification {
     const { roster, start, signatures } = message;
     if (
       start.room !== this.trust.room ||
+      start.match !== this.trust.match ||
       roster.body.room !== start.room ||
       !ordered(roster.body.members.map((member) => member.seat)) ||
       new Set(roster.body.members.map((member) => member.signingKey)).size !==
@@ -330,33 +345,6 @@ class Verification {
           !(await this.signed(message.entry))
         )
           return null;
-        if (message.prior.kind === 'START_PROOF') {
-          const start = this.trust.start;
-          if (
-            !start ||
-            start.id !== message.prior.start ||
-            start.message.signatures.length !==
-              message.prior.signatures.length ||
-            !(
-              await Promise.all(
-                message.prior.signatures.map(
-                  ({ seat, sig }, index) =>
-                    start.message.signatures[index]?.seat === seat &&
-                    this.verify(this.seatKey(seat), {
-                      body: {
-                        kind: 'START_VOTE',
-                        room: body.room,
-                        start: body.start,
-                        seat,
-                      },
-                      sig,
-                    }),
-                ),
-              )
-            ).every(Boolean)
-          )
-            return null;
-        } else if (!(await this.quorum(message.prior))) return null;
         if (message.action) {
           const action = message.action.body;
           if (
@@ -365,11 +353,12 @@ class Verification {
             body.epoch !== action.epoch ||
             body.revision !== action.revision ||
             body.previous !== action.previous ||
+            body.actor !== action.seat ||
             body.input !== (await bodyHash(this.port.sha256, action)) ||
             !(await this.signed(message.action))
           )
             return null;
-        }
+        } else if (body.actor !== null || body.input !== null) return null;
         return { id: await bodyHash(this.port.sha256, body) };
       }
       case 'VIEW':
@@ -384,7 +373,9 @@ class Verification {
 
 export function asVerifiedStart(value: Verified): VerifiedStart | null {
   const message = value.message;
-  return 'kind' in message && message.kind === 'START_CERTIFICATE'
-    ? { ...value, message }
+  return isVerified(value) &&
+    'kind' in message &&
+    message.kind === 'START_CERTIFICATE'
+    ? brand({ ...value, message })
     : null;
 }

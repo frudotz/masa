@@ -57,6 +57,7 @@ export async function wireExamples(
     ...position,
     seat: 0,
     at: 5,
+    actor: 1,
     input: await bodyHash(sha256, action),
     event: start,
     result: null,
@@ -158,7 +159,6 @@ export async function wireExamples(
       kind: 'PROPOSAL',
       entry: sign(entry),
       action: sign(action),
-      prior: { kind: 'START_PROOF', start, signatures },
     },
     VIEW: {
       kind: 'VIEW',

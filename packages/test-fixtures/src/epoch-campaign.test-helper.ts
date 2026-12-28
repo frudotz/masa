@@ -166,7 +166,7 @@ async function run(
     const kind = random();
     if (kind < 0.35 && model.authority(epoch) === seat) {
       // Conflicting entries on any proven tip, also in an epoch that is already over.
-      const provable = tips.filter((tip) => model.proofOf(tip));
+      const provable = tips.filter((tip) => model.proven(tip));
       const tip = random() < 0.8 ? provable.at(-1) : pick(provable);
       if (tip)
         await model.publish(

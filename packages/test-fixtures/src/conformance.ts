@@ -97,3 +97,56 @@ export function gameConformance<
     state = next;
   }
 }
+
+/**
+ * Run for every game with hidden information. `twin` is the same match as seen by `unaware`: it may
+ * differ only in facts and actions these viewers must not learn. Everything they get must be equal.
+ */
+export function gameSecrecy<
+  S extends FullState & Json,
+  A extends Json,
+  E extends Json,
+  V extends ViewState & Json,
+  P extends Json,
+  C extends Json,
+  F extends Json,
+>(
+  game: GameModule<S, A, E, V, P, C, F>,
+  trace: GameTrace<NoInfer<C>, NoInfer<F>>,
+  twin: GameTrace<NoInfer<C>, NoInfer<F>>,
+  unaware: readonly Viewer[],
+): void {
+  if (trace.steps.length !== twin.steps.length || unaware.length === 0)
+    throw new Error('Twin traces need equal length and at least one viewer');
+  let differed = false;
+  const run = ({ config, initializationFacts, steps }: typeof trace) => {
+    const seen: Json[] = [];
+    let state = game.create(config, initializationFacts);
+    const hidden: Json[] = [state];
+    const look = () => {
+      for (const viewer of unaware) seen.push(game.project(state, viewer));
+    };
+    look();
+    for (const { actor, action, facts, at } of steps) {
+      const checked = game.validate(state, action, { actor });
+      if (!checked.ok) throw new Error('Twin trace contains an invalid action');
+      const event = game.decide(state, checked.value, { actor }, facts);
+      if (!event.ok) throw new Error('Twin trace contains invalid facts');
+      for (const viewer of unaware)
+        seen.push(game.projectEvent(event.value, viewer));
+      state = game.reduce(state, event.value, at);
+      hidden.push(state);
+      look();
+    }
+    return { seen, hidden };
+  };
+  const left = run(trace);
+  const right = run(twin);
+  left.hidden.forEach((state, index) => {
+    if (canonical(state) !== canonical(right.hidden[index])) differed = true;
+  });
+  if (!differed) throw new Error('Twin traces hide nothing');
+  left.seen.forEach((item, index) =>
+    equal(item, right.seen[index]!, 'A viewer can tell hidden facts apart'),
+  );
+}

@@ -134,13 +134,13 @@ test('a proven result outlives a later timeout and clash', async () => {
   const game = await model(3);
   await play(game, [1, 2], 2);
   await game.handle(1, { kind: 'stop', reason: 'timeout' });
-  expect(game.states[1]!.result).toEqual({ winner: 2 });
+  expect(game.states[1]!.result).toEqual({ winners: [2] });
   // A certificate that arrives after a local timeout still counts.
   const late = await model(3);
   const { certificate } = await play(late, [1, 2], 0, []);
   await late.handle(2, { kind: 'stop', reason: 'timeout' });
   await late.deliver(2, certificate!);
-  expect(late.states[2]!.result).toEqual({ winner: 0 });
+  expect(late.states[2]!.result).toEqual({ winners: [0] });
   await late.offer(0, null, 'none');
 });
 

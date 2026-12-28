@@ -76,7 +76,14 @@ const match = { room: id, start: digest, epoch };
 const position = { ...match, revision: integer(1), previous: digest };
 const endorsement = record({ seat, sig: signature });
 const endorsements = list(endorsement, 2, MAX_SEATS);
-const result = either(literal(null), record({ winner: seat }));
+const seats = list(seat, 0, MAX_SEATS);
+/** Ascending and unique. A draw names every seat that shares it, and nobody won an empty list. */
+const winners = ((value) =>
+  seats(value) &&
+  value.every(
+    (item, index) => index === 0 || item > value[index - 1]!,
+  )) as Check<readonly number[]>;
+const result = either(literal(null), record({ winners }));
 const signed = <T>(body: Check<T>) => record({ body, sig: signature });
 
 const roster = record({
@@ -117,6 +124,8 @@ const entry = record({
   ...position,
   seat,
   at: integer(0),
+  /** Seat whose signed ACTION caused this entry, or null for the authority's own bookkeeping. */
+  actor: either(literal(null), seat),
   input: either(literal(null), digest),
   event: digest,
   result,
@@ -238,15 +247,6 @@ const proposal = record({
   kind: literal('PROPOSAL'),
   entry: signed(entry),
   action: either(literal(null), signed(action)),
-  prior: either(
-    record({
-      kind: literal('START_PROOF'),
-      start: digest,
-      signatures: endorsements,
-    }),
-    voteCertificate,
-    baseCertificate,
-  ),
 });
 const view = record({
   kind: literal('VIEW'),

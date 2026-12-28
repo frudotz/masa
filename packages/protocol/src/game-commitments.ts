@@ -2,8 +2,60 @@ import { hash } from '@masa/game-engine';
 import type { Sha256 } from '@masa/game-engine';
 import type { Json } from '@masa/game-sdk';
 import type { Body } from './schema';
-import { decodeHex } from './signatures';
+import { decodeHex, isVerified } from './signatures';
 import type { Verified } from './signatures';
+
+const saltPattern = /^[0-9a-f]{64}$/;
+type EntryPosition = {
+  readonly start: string;
+  readonly epoch: number;
+  readonly revision: number;
+};
+
+function sealed(
+  sha256: Sha256,
+  domain: string,
+  { start, epoch, revision }: EntryPosition,
+  value: Json,
+  salt: string | null,
+): Promise<string> {
+  return hash(sha256, domain, [start, epoch, revision, salt, value]);
+}
+
+/**
+ * The only way to fill `ENTRY.event`. Every seat of an open game recomputes it without a salt.
+ * In a hidden game it needs a fresh random 32-byte salt that never leaves the dealer. Otherwise a
+ * guest finds the card by trying the few possible events. Never publish engine hashes there either.
+ */
+export async function eventDigest(
+  sha256: Sha256,
+  information: 'open' | 'hidden',
+  position: EntryPosition,
+  event: Json,
+  salt: string | null,
+): Promise<string> {
+  if (
+    information === 'hidden' ? !salt || !saltPattern.test(salt) : salt !== null
+  )
+    throw new TypeError('Only hidden games salt events, and they always do');
+  return sealed(sha256, 'entry-event', position, event, salt);
+}
+
+/**
+ * Every seat sees every signed ACTION. Put `{ sealed }` in its payload when the move is private,
+ * and send payload and salt to the authority alone, who checks them with this function.
+ */
+export async function sealAction(
+  sha256: Sha256,
+  position: EntryPosition,
+  payload: Json,
+  salt: string,
+): Promise<{ readonly sealed: string }> {
+  if (!saltPattern.test(salt)) throw new TypeError('Expected a 32-byte salt');
+  return {
+    sealed: await sealed(sha256, 'sealed-action', position, payload, salt),
+  };
+}
 
 export function diceCommitment(
   sha256: Sha256,
@@ -65,7 +117,11 @@ export function diceRound(scope: DiceScope): DiceRound {
   };
 }
 
-/** Call once per verified new epoch, with the selected base's dice state. */
+/**
+ * Call once per verified new epoch, with the selected base's dice state. If authority and
+ * contributor both stay, the same commitment and nonce stay too: the authority may already know
+ * the result, so a leaving guest must not buy it a new roll.
+ */
 export function retryDice(
   round: DiceRound,
   next: Pick<DiceScope, 'epoch' | 'authority' | 'members'>,
@@ -77,6 +133,11 @@ export function retryDice(
     !next.members.every((seat) => round.members.includes(seat))
   )
     throw new TypeError('Dice retry requires a certified roster shrink');
+  if (
+    next.authority === round.authority &&
+    next.members.includes(round.contributor)
+  )
+    return { ...round, epoch: next.epoch, members: [...next.members] };
   const contributor = successor(next.members, next.authority);
   return {
     ...round,
@@ -130,7 +191,7 @@ export async function applyDice(
   sides: number,
 ): Promise<DiceRound | null> {
   const message = verified.message;
-  if (!('body' in message)) return null;
+  if (!isVerified(verified) || !('body' in message)) return null;
   const body = message.body;
   if (
     body.kind !== 'DICE_COMMIT' &&

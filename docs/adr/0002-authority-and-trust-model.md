@@ -1,6 +1,6 @@
 # ADR-0002: Authority and trust model
 
-Status: Proposed, revision 3. Date: 2026-12-28. Revision 1 is in git history (`6404dd3`). Changed after `docs/research/R-04-review.md`; finding ids in brackets.
+Status: Proposed, revision 4 (P-02 review). Date: 2026-12-28. Revision 1 is in git history (`6404dd3`). Changed after `docs/research/R-04-review.md`; finding ids in brackets.
 
 ## Assumptions
 Private rooms of friends, no ranking or money. At most one seat runs a modified client. The room's Durable Object (DO) and the static host are honest: the project operates them. A host is also a player.
@@ -11,6 +11,8 @@ Private rooms of friends, no ranking or money. At most one seat runs a modified 
 - Each seat creates one non-extractable P-256 key **per room session**, not per match, and registers it over its authenticated socket. The key survives reconnects; only the socket generation changes. A seat that lost its key cannot sign on in a running match [N8].
 - The DO signs the roster: seat, session generation, key. Every seat signs the same START hash, which binds match id, roster, game, rules version and settings.
 - Signed input is canonical and typed: kind, room, START hash, epoch, seat, revision, action id, hash of the previous entry, payload. A vote covers the full entry hash, never only an action id.
+- An entry names the player whose action it carries (`actor`). Without that player's signed action, `actor` and `input` are null, and seats must check that the rules allow an entry nobody asked for.
+- In hidden-information games the entry carries only salted digests (`eventDigest`, `sealAction`). The 32-byte salt is fresh per value and stays with its owner. Engine entry and state hashes are never published there: with few unknown cards they can be guessed.
 - The host can stall. It cannot invent another player's move.
 
 ### 2. Per game
@@ -23,7 +25,7 @@ Private rooms of friends, no ranking or money. At most one seat runs a modified 
 
 ### 3. Dice [A2, A3]
 One commitment per roll. The entry before a roll carries the authority's `H(domain, START, k, secret_k)`. The roller sends a signed nonce; if the authority rolls, the next seat in fixed order does. The authority opens `secret_k`, and the result is derived by rejection sampling. A second nonce for the same `k` and attempt is refused.
-If the authority leaves before opening, the match pauses. On return it must open the same secret. If it does not return, it is out of this match for good. A result already opened in the chosen base stands. Only an unopened roll gets a new attempt, marked with the new epoch: the new authority's commitment is committed first, then one fresh nonce comes from the next seat in fixed order that is not the authority. Old nonces are never reused [N6]. A leaver can therefore void one roll, at the price of leaving. The R-05 variant with all seats contributing is not used: more round trips, same abort limit.
+If the authority leaves before opening, the match pauses. On return it must open the same secret. If it does not return, it is out of this match for good. A result already opened in the chosen base stands. Only an unopened roll gets a new attempt, marked with the new epoch: the new authority's commitment is committed first, then one fresh nonce comes from the next seat in fixed order that is not the authority. If the authority and the contributor both stay through a change of members, the commitment and the nonce stay too: nobody gets a second try at a roll. Old nonces are never reused in a new attempt [N6]. A leaver can therefore void one roll, at the price of leaving. The R-05 variant with all seats contributing is not used: more round trips, same abort limit.
 
 ### 4. Fleet [A4, A5]
 - Before play both players sign one salted commitment to their whole layout, ships included.

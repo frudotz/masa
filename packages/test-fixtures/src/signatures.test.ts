@@ -89,16 +89,18 @@ beforeAll(async () => {
       })),
     ),
   };
-  trust = { room, roomKey: service.key };
+  trust = { room, roomKey: service.key, match: 'match' };
   const verified = await check(start);
   trust = { ...trust, start: asVerifiedStart(verified!)! };
 });
 
 test('START needs the pinned room key, its roster and every seat', async () => {
-  const fresh: RoomTrust = { room, roomKey: service.key };
+  const fresh: RoomTrust = { room, roomKey: service.key, match: 'match' };
   expect(await check(start, fresh)).not.toBeNull();
   expect(await check(start, { ...fresh, roomKey: seats[0]!.key })).toBeNull();
   expect(await check(start, { ...fresh, room: 'other' })).toBeNull();
+  // A reload during a rematch must not accept the START of the match before.
+  expect(await check(start, { ...fresh, match: 'rematch' })).toBeNull();
   const [first, second, third] = start.signatures;
   for (const signatures of [
     [first!, second!],
@@ -191,6 +193,7 @@ test('a proposal binds the signed input of its player', async () => {
     ...position,
     seat: 0,
     at: 1,
+    actor: 1,
     input: await bodyHash(sha256, action.body),
     event: id,
     result: null,
@@ -199,9 +202,10 @@ test('a proposal binds the signed input of its player', async () => {
     kind: 'PROPOSAL',
     entry,
     action,
-    prior: { kind: 'START_PROOF', start: id, signatures: start.signatures },
   };
   expect(await check(proposal)).not.toBeNull();
+  // The host cannot present a player's move without that player's signature.
+  expect(await check({ ...proposal, action: null })).toBeNull();
   expect(
     await check({ ...proposal, action: await input(1, 'other') }),
   ).toBeNull();
@@ -216,7 +220,11 @@ test('a proposal binds the signed input of its player', async () => {
 test('schema-valid examples with fake signatures never authenticate', async () => {
   for (const [kind, message] of Object.entries(await wireExamples(sha256)))
     expect(
-      await check(message, { room: 'room-1', roomKey: service.key }),
+      await check(message, {
+        room: 'room-1',
+        roomKey: service.key,
+        match: 'match-1',
+      }),
       kind,
     ).toBeNull();
 });

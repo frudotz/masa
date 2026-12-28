@@ -27,7 +27,8 @@ export type Outcome<T, Code extends string = GameError> =
 
 export type FullState = { readonly kind: 'full' };
 export type ViewState = { readonly kind: 'view' };
-export type GameResult = { readonly winner: string };
+/** Everyone who shares the win. A draw names all players in it; nobody won an empty list. */
+export type GameResult = { readonly winners: readonly string[] };
 export type Manifest = {
   readonly id: string;
   readonly version: number;

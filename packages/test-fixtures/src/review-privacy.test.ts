@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { hash } from '@masa/game-engine';
 import type { AuthorityEntry } from '@masa/game-engine';
 import type { Json } from '@masa/game-sdk';
-import { bodyHash } from '@masa/protocol';
+import { bodyHash, eventDigest, sealAction } from '@masa/protocol';
 import type { Body } from '@masa/protocol';
 import { cardIds, toyDraw } from './index';
 import type { DrawEvent, DrawState } from './index';
@@ -15,22 +15,13 @@ import {
   sha256,
 } from './test-support.test-helper';
 
-/**
- * A finding of the P-02 review. `arrange` must succeed. `desired` states the behaviour the review asks
- * for and must fail today, so the suite stays green and turns red once the defect is fixed; then
- * replace `defect` by a plain test. Set REVIEW_RAW=1 to see every proof fail with its own message.
- */
-function defect<T>(
+/** Regression for a finding of the P-02 review (`docs/research/P-02-review.md`). */
+function fixed<T>(
   name: string,
   arrange: () => Promise<T>,
   desired: (facts: T) => void,
 ): void {
-  test(name, async () => {
-    const facts = await arrange();
-    if (process.env.REVIEW_RAW) desired(facts);
-    else
-      expect(() => desired(facts), 'the defect no longer reproduces').toThrow();
-  });
+  test(name, async () => desired(await arrange()));
 }
 
 const start = 'masa-json-i1-sha256-v1:' + '1'.repeat(64);
@@ -47,7 +38,7 @@ function permutations(items: readonly number[]): number[][] {
 }
 
 // H5, part 1: ENTRY.event as a plain digest of the event.
-defect(
+fixed(
   'a guest cannot read the drawn card from the event digest',
   async () => {
     const players = roster(3);
@@ -59,7 +50,13 @@ defect(
       () => ({ at: 1, facts: null }),
     );
     if (!next.ok || next.value.duplicate) throw new Error('Expected a draw');
-    const digest = await hash(sha256, 'event', next.value.entry.event);
+    const position = { start, epoch: 1, revision: 1 };
+    const salt = 'a1'.repeat(32);
+    const { event } = next.value.entry;
+    const digest = await eventDigest(sha256, 'hidden', position, event, salt);
+    await expect(
+      eventDigest(sha256, 'hidden', position, event, null),
+    ).rejects.toThrow('salt');
     // The opponent's projection hides the card, but the signed digest has only 18 candidates.
     const seen = await next.value.forViewer(player(players[2]!));
     if (seen.event.type !== 'drawn' || seen.event.card !== null)
@@ -72,16 +69,17 @@ defect(
         card,
         replenished: null,
       };
-      if ((await hash(sha256, 'event', guess)) === digest) matches.push(card);
+      const plain = await eventDigest(sha256, 'open', position, guess, null);
+      if (plain === digest) matches.push(card);
     }
-    return { matches, drawn: deck[0]! };
+    return { matches };
   },
-  ({ matches, drawn }) => expect(matches).not.toEqual([drawn]),
+  ({ matches }) => expect(matches).toEqual([]),
 );
 
-// H5, part 2: the engine's own entryHash is no safe substitute once few cards are unknown.
-defect(
-  'a guest cannot read hidden cards from the engine entry hash late in a round',
+// H5, part 2: why engine hashes stay with the dealer. `eventDigest` is the only public form.
+fixed(
+  'the engine entry hash gives hidden cards away, so it must stay private',
   async () => {
     const players = roster(2);
     const { initial, entries } = await drawTrace(
@@ -148,29 +146,33 @@ defect(
     if (guesses > 720) throw new Error('Expected a small search');
     return { found, hand: next.hands[0]! };
   },
-  ({ found, hand }) => expect(found).not.toEqual([hand]),
+  ({ found, hand }) => expect(found).toEqual([hand]),
 );
 
 // H5, part 3: ENTRY.input is defined by signatures.ts as the plain hash of the ACTION body.
-defect(
+fixed(
   'a guest cannot read a withheld private action from the input digest',
   async () => {
     const position = { room: 'r', start, epoch: 1, revision: 9 };
-    const action = (card: number, actionId: number): Body<'ACTION'> => ({
+    const move = (card: number) => ({ type: 'pass-face-down', card });
+    const action = (payload: Json, actionId: number): Body<'ACTION'> => ({
       kind: 'ACTION',
       ...position,
       previous: start,
       seat: 1,
       actionId,
-      payload: { type: 'pass-face-down', card },
+      payload,
     });
-    const input = await bodyHash(sha256, action(13, 4));
+    const salt = 'b2'.repeat(32);
+    const sealed = await sealAction(sha256, position, move(13), salt);
+    expect(await sealAction(sha256, position, move(13), salt)).toEqual(sealed);
+    const input = await bodyHash(sha256, action(sealed, 4));
     const found: number[] = [];
     for (let id = 1; id <= position.revision; id++)
       for (const card of cardIds)
-        if ((await bodyHash(sha256, action(card, id))) === input)
+        if ((await bodyHash(sha256, action(move(card), id))) === input)
           found.push(card);
     return found;
   },
-  (found) => expect(found).not.toEqual([13]),
+  (found) => expect(found).toEqual([]),
 );
