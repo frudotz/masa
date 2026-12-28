@@ -10,8 +10,8 @@ Phase 1, wave 2; started 2026-12-28 under the binding zero-cost constraint (mast
 | P-03 room service | merged after three review rounds; 280 tests on local workerd, nothing deployed. Real Cloudflare behaviour stays BLOCKED until the first approved deploy |
 | P-04 transport and recovery | PR #7; all 14 findings of the independent review fixed, 600 tests pass; second look at the fixes running. Loopback only, real networks wait for G1 |
 | G-02, G-03 draughts and chess rules | merged (rules only, no UI, bot or clock); perft and an independent capture search agree |
-| G-01 Kızma Birader | classic rules and bot replace the invented race; PR open, 71 tests |
-| G-04 Amiral Battı | classic grid, 93 tests, two independent reviews of secrecy and verdict; PR #10 |
+| G-01 Kızma Birader | classic rules and bot replace the invented race; merged, 71 tests |
+| G-04 Amiral Battı | classic grid, 93 tests, two independent reviews of secrecy and verdict; merged |
 | G-05 colour cards | classic rules and bot done, 26 tests; read in full by the orchestrator, PR open |
 | P-05 UI shell and design system | merged; the connection behind it is still a fake adapter. CI browser jobs now use the pinned Playwright image |
 | P-10 visual identity | second round running: a theme for the general pages and a design per game that follows its classic board; the first three directions are reference only |
