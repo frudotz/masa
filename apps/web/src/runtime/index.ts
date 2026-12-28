@@ -1,0 +1,473 @@
+import { canonical } from '@masa/game-engine';
+import { chess } from '@masa/game-chess';
+import { matchOf, verifyMatch } from '@masa/game-fleet';
+import type { Verdict } from '@masa/game-fleet';
+import { systemClock } from '@masa/lobby';
+import { Session } from '@masa/network';
+import type {
+  SessionOptions,
+  SessionSnapshot,
+  StartError,
+} from '@masa/network';
+import { Storage } from '@masa/storage';
+import { Cards } from './cards';
+import { Replay } from './replay';
+import { Port, tableOf } from './port';
+import { Local, localKey } from './local';
+import type { Person } from './local';
+import { commitFleet, legal, supports, terms, turns } from './rules';
+import type { GameId, Action, View, Projection, Result } from './rules';
+
+export type { GameId, Action, View, Person };
+export type Options = Partial<Omit<SessionOptions, 'game'>> & {
+  storage?: Storage;
+  thinkMs?: number;
+};
+export type Answer =
+  'accepted' | 'busy' | 'illegal-action' | 'storage' | 'not-playing';
+export type Snapshot = {
+  readonly room: SessionSnapshot | null;
+  readonly game: GameId | null;
+  readonly mode: SessionSnapshot['mode'] | 'local' | 'idle';
+  readonly revision: number;
+  readonly view: View | null;
+  readonly seat: number | null;
+  readonly names: readonly string[];
+  readonly order: readonly number[];
+  readonly turn: number | null;
+  readonly due: readonly number[];
+  readonly events: readonly Projection[];
+  readonly legal: readonly Action[];
+  readonly busy: boolean;
+  readonly handoff: boolean;
+  readonly result: Result | null;
+  readonly verdict: Verdict | null;
+  readonly wins: readonly number[];
+  readonly waiting: readonly (
+    | 'away'
+    | 'stalled'
+    | 'quota'
+    | 'closed'
+    | 'relay'
+    | 'storage'
+    | 'lost-layout'
+    | 'handoff'
+    | 'bot'
+  )[];
+  readonly suggestNewRoom: boolean;
+};
+type Score = {
+  wins: Record<number, number>;
+  completed: string[];
+  relayed: boolean;
+};
+const empty = (): Score => ({ wins: {}, completed: [], relayed: false });
+const idle: Snapshot = {
+  room: null,
+  game: null,
+  mode: 'idle',
+  revision: 0,
+  view: null,
+  seat: null,
+  names: [],
+  order: [],
+  turn: null,
+  due: [],
+  events: [],
+  legal: [],
+  busy: false,
+  handoff: false,
+  result: null,
+  verdict: null,
+  wins: [],
+  waiting: [],
+  suggestNewRoom: false,
+};
+type Listener = (snapshot: Snapshot) => void;
+
+/** One table per runtime. No Session or browser networking is constructed for local games. */
+export class Runtime {
+  private readonly store: Storage;
+  private readonly listeners = new Set<Listener>();
+  private local: Local | null = null;
+  private session: Session | null = null;
+  private snapshot = idle;
+  private score = empty();
+  private scoreRoom: string | null = null;
+  private storageFailed = false;
+  private submitting = false;
+  private cancel = () => {};
+  private timedOut: Verdict | null = null;
+  private lastMatch: string | null = null;
+  private relayUsed = false;
+  constructor(private readonly options: Options = {}) {
+    this.store = options.storage ?? new Storage();
+  }
+  getSnapshot() {
+    return this.snapshot;
+  }
+  subscribe(fn: Listener) {
+    this.listeners.add(fn);
+    fn(this.snapshot);
+    return () => {
+      this.listeners.delete(fn);
+    };
+  }
+  private reset() {
+    this.cancel();
+    this.session?.close();
+    this.session = null;
+    this.local = null;
+    this.lastMatch = null;
+    this.relayUsed = false;
+    this.scoreRoom = null;
+    this.score = empty();
+    this.storageFailed = false;
+    this.timedOut = null;
+    this.snapshot = idle;
+  }
+  async startLocal(game: GameId, people: readonly Person[]) {
+    this.reset();
+    this.local = await Local.start(this.store, game, people);
+    this.publish();
+  }
+  async restoreLocal() {
+    this.reset();
+    this.local = await Local.restore(this.store);
+    this.publish();
+    return !!this.local;
+  }
+  reveal() {
+    this.local?.reveal();
+    this.publish();
+  }
+  private online() {
+    this.reset();
+    const { service, ...options } = this.options;
+    if (!service) throw new Error('Room service required');
+    const session = (this.session = new Session({
+      ...options,
+      service,
+      game: (start, me, seats) => {
+        const table = tableOf(start, me, seats, this.store);
+        if (!table) return null;
+        return start.game === 'color-cards'
+          ? new Cards(table)
+          : new Replay(table);
+      },
+    }));
+    session.subscribe((room) => this.changed(room));
+    return session;
+  }
+  createRoom(game: GameId, playerName: string) {
+    return this.online().createRoom({ ...terms(game), playerName });
+  }
+  joinByInvite(input: Parameters<Session['joinByInvite']>[0]) {
+    return this.online().joinByInvite(input);
+  }
+  joinByCode(input: Parameters<Session['joinByCode']>[0]) {
+    return this.online().joinByCode(input);
+  }
+  resume(room?: string) {
+    return this.online().resume(room);
+  }
+  setReady(ready = true) {
+    this.session?.setReady(ready);
+  }
+  admit(knock: string, yes: boolean) {
+    this.session?.admit(knock, yes);
+  }
+  lock(yes: boolean) {
+    this.session?.lock(yes);
+  }
+  rotateInvite() {
+    this.session?.rotateInvite();
+  }
+  removeSeat(seat: number) {
+    this.session?.removeSeat(seat);
+  }
+  continueWithoutSeat() {
+    return this.session?.continueWithoutSeat() ?? false;
+  }
+  retryConnection() {
+    this.session?.retryConnection();
+  }
+  startMatch(): StartError | null {
+    const room = this.session?.getSnapshot();
+    if (!room?.gameId || !supports(room.gameId, room.seats.length))
+      return 'not-ready';
+    return this.session!.startMatch();
+  }
+  async changeGame(game: GameId): Promise<StartError | null> {
+    if (this.local) {
+      this.cancel();
+      this.local = await this.local.rematch(game);
+      this.publish();
+      return null;
+    }
+    return this.session ? this.session.nextGame(terms(game)) : 'not-owner';
+  }
+  async rematch(): Promise<StartError | null> {
+    if (this.local) {
+      if (!this.local.result) return 'match-running';
+      return this.changeGame(this.local.record.game);
+    }
+    const port = this.port;
+    const count = this.snapshot.room?.seats.length;
+    if (!port || !count) return 'not-ready';
+    return this.session!.nextGame(
+      terms(port.table.game, (port.table.first + 1) % count),
+    );
+  }
+  async leave() {
+    this.cancel();
+    if (this.local) await this.store.update(localKey, () => undefined);
+    await this.session?.leaveRoom();
+    this.reset();
+    this.publish();
+  }
+  close() {
+    this.reset();
+    this.listeners.clear();
+  }
+  private get port() {
+    const port = this.session?.match?.gamePort;
+    return port instanceof Port ? port : null;
+  }
+
+  async act(action: Action): Promise<Answer> {
+    const { view, seat, legal, busy } = this.snapshot;
+    if (busy) return 'busy';
+    if (!view || seat === null) return 'not-playing';
+    const allowed = legal.some(
+      (item) =>
+        canonical(item) === canonical(action) ||
+        (item.type === 'place' && action.type === 'place') ||
+        (item.type === 'play' &&
+          action.type === 'play' &&
+          action.announce !== true &&
+          canonical({ ...item, announce: false }) ===
+            canonical({ ...action, announce: false })),
+    );
+    if (
+      !allowed &&
+      !(
+        action.type === 'claim-draw' &&
+        'ep' in view &&
+        chess.validate({ ...view, kind: 'full' }, action, {
+          actor: view.players[seat]!,
+        }).ok
+      )
+    )
+      return 'illegal-action';
+    return this.send(action);
+  }
+
+  private async send(action?: Action): Promise<Answer> {
+    this.submitting = true;
+    this.publish();
+    try {
+      if (this.local)
+        return (await this.local.move(action)) ? 'accepted' : 'illegal-action';
+      const match = this.session?.match;
+      const port = this.port;
+      if (!port || !match || !action) return 'not-playing';
+      const { members, number: epoch } = match.state.epochs.at(-1)!;
+      const revision = match.state.head.revision + 1;
+      const move = await port.submit(
+        { members, epoch, revision, start: match.start, at: 0 },
+        action,
+      );
+      if (!move) return 'illegal-action';
+      return (await match.act(move.payload, {
+        epoch,
+        revision,
+        ...(move.opening !== undefined ? { opening: move.opening } : {}),
+      }))
+        ? 'accepted'
+        : 'busy';
+    } catch {
+      this.storageFailed = true;
+      return 'storage';
+    } finally {
+      this.submitting = false;
+      this.publish();
+    }
+  }
+
+  private changed(room: SessionSnapshot) {
+    const { match } = room;
+    const key = room.room;
+    if (this.lastMatch !== (match?.start ?? null)) {
+      this.lastMatch = match?.start ?? null;
+      this.timedOut = null;
+    }
+    this.relayUsed ||= room.mode === 'relay';
+    if (key && key !== this.scoreRoom) {
+      this.scoreRoom = key;
+      void this.store
+        .update<Score>('score:' + key)
+        .then((saved) => {
+          if (this.scoreRoom !== key || !saved) return;
+          this.score = saved;
+          this.publish();
+        })
+        .catch(() => this.failed());
+    }
+    if (
+      match &&
+      (match.result || match.ended) &&
+      key &&
+      !this.score.completed.includes(match.start)
+    ) {
+      const add = (old = empty()): Score => {
+        if (old.completed.includes(match.start)) return old;
+        const wins = { ...old.wins };
+        const winner = match.result?.winners;
+        if (winner?.length === 1)
+          wins[winner[0]!] = (wins[winner[0]!] ?? 0) + 1;
+        return {
+          wins,
+          completed: [...old.completed, match.start],
+          relayed: old.relayed || this.relayUsed,
+        };
+      };
+      this.score = add(this.score);
+      void this.store
+        .update<Score>('score:' + key, add)
+        .then((saved) => {
+          if (this.scoreRoom === key && saved) {
+            this.score = saved;
+            this.publish();
+          }
+        })
+        .catch(() => this.failed());
+      const view = this.port?.view;
+      if (match.ended && view && 'shots' in view && view.end && !view.verdict) {
+        void verifyMatch(
+          commitFleet(match.start),
+          matchOf(view),
+          view.openings.indexOf(null),
+        ).then((verdict) => {
+          if (this.lastMatch === match.start) {
+            this.timedOut = verdict;
+            this.publish();
+          }
+        });
+      }
+    }
+    this.publish();
+  }
+  private failed() {
+    this.storageFailed = true;
+    this.publish();
+  }
+
+  private publish() {
+    this.cancel();
+    const local = this.local,
+      room = this.session?.getSnapshot() ?? null,
+      port = this.port;
+    const { match, service } = room ?? {};
+    const view = local?.view ?? port?.view ?? null;
+    const order =
+      local?.record.order ??
+      port?.table.order ??
+      room?.seats.map((s) => s.seat) ??
+      [];
+    const viewer = local?.viewer;
+    const seat = viewer != null ? order.indexOf(viewer) : (port?.seat ?? null);
+    const due = view ? turns(view) : [];
+    const names = order.map(
+      (id) =>
+        local?.record.people[id]?.name ??
+        room?.seats.find((s) => s.seat === id)?.name ??
+        '',
+    );
+    const result =
+      local?.result ??
+      (match?.result
+        ? { winners: match.result.winners.map((s) => order.indexOf(s)) }
+        : null);
+    const waiting: Snapshot['waiting'][number][] = [];
+    if (local?.handoff) waiting.push('handoff');
+    if (local?.bot) waiting.push('bot');
+    if (room?.waitingForSeat != null) waiting.push('away');
+    if (match?.stalled) waiting.push('stalled');
+    if (room?.mode === 'relay') waiting.push('relay');
+    if (
+      room?.mode === 'quota-exhausted' ||
+      (service &&
+        'reason' in service &&
+        ['quota', 'used-up'].includes(service.reason))
+    )
+      waiting.push('quota');
+    if (service?.state === 'stopped') waiting.push('closed');
+    if (this.storageFailed || match?.problem === 'storage')
+      waiting.push('storage');
+    if (
+      view &&
+      'shots' in view &&
+      seat !== null &&
+      view.commitments[seat] &&
+      !view.own &&
+      !view.end
+    )
+      waiting.push('lost-layout');
+    const busy = !!(
+      this.submitting ||
+      local?.bot ||
+      local?.handoff ||
+      match?.pending ||
+      match?.watching ||
+      match?.problem ||
+      port?.waiting ||
+      (room && room.matchStatus !== 'playing') ||
+      !view ||
+      result
+    );
+    const game =
+      local?.record.game ??
+      port?.table.game ??
+      (room?.gameId && supports(room.gameId, 2) ? room.gameId : null);
+    this.snapshot = structuredClone({
+      room,
+      mode: local ? 'local' : (room?.mode ?? 'idle'),
+      seat,
+      order,
+      game,
+      view,
+      names,
+      due,
+      turn: due[0] ?? null,
+      result,
+      busy,
+      waiting,
+      revision: local?.record.save.head.revision ?? match?.revision ?? 0,
+      events: local?.events ?? port?.events ?? [],
+      handoff: !!local?.handoff,
+      verdict: view && 'shots' in view ? (view.verdict ?? this.timedOut) : null,
+      legal: view && seat !== null && !busy ? legal(view, seat) : [],
+      wins: order.map(
+        (id) => local?.record.tally[id] ?? this.score.wins[id] ?? 0,
+      ),
+      suggestNewRoom:
+        this.score.relayed || room?.obstacle?.reason === 'used-up',
+    });
+    if (!this.submitting && !this.storageFailed) {
+      if (local?.bot)
+        this.cancel = (this.options.clock ?? systemClock).after(
+          this.options.thinkMs ?? 350,
+          () => void this.send(),
+        );
+      if (
+        port?.automatic &&
+        room?.matchStatus === 'playing' &&
+        !match?.pending &&
+        !match?.problem
+      )
+        void this.send({ type: 'roll' });
+    }
+    for (const listener of this.listeners) listener(this.snapshot);
+  }
+}
