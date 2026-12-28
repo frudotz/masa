@@ -16,6 +16,9 @@ interface Entry {
   assets?: string[];
 }
 
+/** Uncompressed. What every visitor without data saving downloads in the background. */
+const optionalLimit = 1024 * 1024;
+
 export function pwa(): Plugin {
   let config: ResolvedConfig;
   let bootstrap: string;
@@ -39,6 +42,14 @@ export function pwa(): Plugin {
           attrs: { defer: true, src: `${config.base}${bootstrapName}` },
         },
         { tag: 'meta', attrs: { name: 'theme-color', content: '#a9cdc4' } },
+        {
+          tag: 'link',
+          attrs: {
+            rel: 'icon',
+            type: 'image/svg+xml',
+            href: `${config.base}icon.svg`,
+          },
+        },
         {
           tag: 'link',
           attrs: {
@@ -79,6 +90,10 @@ export function pwa(): Plugin {
         (sum, path) => sum + statSync(join(out, path)).size,
         0,
       );
+      if (optionalBytes > optionalLimit)
+        throw new Error(
+          `Offline games take ${optionalBytes} B, more than ${optionalLimit} B. Decide what is saved on a first visit.`,
+        );
       const html = readFileSync(join(out, 'index.html'));
       copyFileSync(join(out, 'index.html'), join(out, '404.html'));
       for (const name of [
@@ -123,7 +138,7 @@ export function pwa(): Plugin {
         base,
         shell,
         all,
-        optional: optionalBytes <= 250 * 1024 ? optional : [],
+        optional,
         kill: process.env.VITE_PWA_KILL === '1',
       };
       const version = createHash('sha256')

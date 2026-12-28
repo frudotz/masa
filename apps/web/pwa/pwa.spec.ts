@@ -282,6 +282,7 @@ for (const base of ['/', '/masa/'] as const satisfies readonly Base[]) {
           base + 'sw.js',
           '/favicon.ico',
           base + 'manifest.webmanifest',
+          base + 'icon.svg',
           ...b.all.map((path) => base + path),
         ]);
         expect(requests.filter((request) => !allowed.has(request))).toEqual([]);
