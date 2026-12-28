@@ -316,6 +316,24 @@ test('a choice to go on ends with the absence it was made for', async () => {
   expect(guest.now.match?.removal?.chosen ?? false).toBe(false);
 });
 
+test('a stale roster cannot identify a replacement connection as a player', async () => {
+  const [host] = await playing(lab, 2);
+  const session = host!.session;
+  const match = session['match']!;
+  const view = session['view']!;
+  expect(session['isPlayer'](match, 1)).toBe(true);
+  session['client']!.view = {
+    ...view,
+    seats: view.seats.map((member) =>
+      member.seat === 1
+        ? { ...member, connection: member.connection + 1 }
+        : member,
+    ),
+  };
+  expect(session['isPlayer'](match, 1)).toBe(false);
+  session['client']!.view = view;
+});
+
 test('a visitor who came after START gets no byte of the match', async () => {
   const rtc = new FakeRtc();
   const viewers = new Set<number>();
