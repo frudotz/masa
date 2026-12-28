@@ -115,6 +115,7 @@
     mine ? room!.seats.filter((seat) => !seat.isLocal) : [],
   );
   const count = $derived(seats.length);
+  const overCapacity = $derived(count > game.maxPlayers);
   const allReady = $derived(seats.every(({ ready }) => ready));
   const allLinked = $derived(seats.every(({ connected }) => connected));
   const door = $derived(mine && table ? doorState(table) : null);
@@ -139,10 +140,7 @@
             : t('roomStart'),
   );
   const canStart = $derived(
-    count >= game.minPlayers &&
-      count <= game.maxPlayers &&
-      allReady &&
-      allLinked,
+    count >= game.minPlayers && !overCapacity && allReady && allLinked,
   );
 
   const spaced = (code: string) =>
@@ -244,7 +242,7 @@
 <RoomLayout
   {heading}
   gameId={game.gameId}
-  maxPlayers={game.maxPlayers}
+  maxPlayers={Math.max(game.maxPlayers, count)}
   seats={door ? [] : seats}
 >
   {#snippet action()}
@@ -427,6 +425,11 @@
 
     <div class="start">
       {#if trust}<p class="trust" data-testid="trust-note">{trust}</p>{/if}
+      {#if overCapacity && room!.matchStatus === 'lobby'}
+        <p role="status" data-testid="room-over-capacity">
+          {t('roomOverCapacity', { count: game.maxPlayers })}
+        </p>
+      {/if}
       {#if finished}
         <p role="status">{t('roomMatchOver')}</p>
         {#if isHost}
@@ -488,7 +491,7 @@
           >
             {room!.locked ? t('roomUnlock') : t('roomLock')}
           </Button>
-          {#each others.filter((seat) => !seat.connected) as seat (seat.id)}
+          {#each others.filter((seat) => !seat.connected || (overCapacity && room!.matchStatus === 'lobby')) as seat (seat.id)}
             <Button
               variant="quiet"
               testId="room-remove-player"

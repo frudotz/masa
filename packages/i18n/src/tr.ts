@@ -68,6 +68,7 @@ export const tr = {
   roomStart: 'Başla',
   roomStartWith: '{count} kişiyle başla',
   roomNeedOne: 'Bir kişi daha gerek',
+  roomOverCapacity: 'Bu oyun en fazla {count} kişiyle oynanır.',
   roomNeedReady: 'Herkes hazır olunca başlar',
   roomLeave: 'Odadan çık',
   roomKnock: '{player} kapıda.',
