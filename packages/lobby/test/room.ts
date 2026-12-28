@@ -77,11 +77,15 @@ export class FakeRoom {
     return client;
   }
   async welcome(client: RoomClient): Promise<FakeSocket> {
+    const socket = await this.welcomeOnly();
+    await until(() => client.open);
+    return socket;
+  }
+  async welcomeOnly(): Promise<FakeSocket> {
     await until(() => this.socket?.readyState === 1 && !this.socket.used);
     const socket = this.sockets.at(-1)!;
     socket.used = true;
     socket.receive(this.view());
-    await until(() => client.open);
     return socket;
   }
   get socket(): FakeSocket {
@@ -134,6 +138,7 @@ export class FakeRoom {
 class FakeSocket {
   readyState = 1;
   used = false;
+  answers = true;
   readonly sent: (string | Uint8Array)[] = [];
   onmessage: ((event: { data: unknown }) => void) | null = null;
   onclose: ((event: { code: number }) => void) | null = null;
@@ -143,6 +148,9 @@ class FakeSocket {
   ) {}
   send(data: string | Uint8Array): void {
     this.sent.push(data);
+    // As the room does: whoever leaves is hung up on.
+    if (this.types.at(-1) === 'leave' && this.answers)
+      queueMicrotask(() => this.end(1000));
   }
   close(): void {
     this.readyState = 3;

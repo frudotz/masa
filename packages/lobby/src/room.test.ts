@@ -29,8 +29,108 @@ describe('entering', () => {
     room.reply = () => ({ status: 429, body: { error: 'rate' } });
     await expect(room.join()).rejects.toMatchObject({ code: 'rate' });
     expect(await room.seats.get(ROOM)).not.toBeNull();
-    const resumes = room.calls.map(({ body }) => body['resume']);
-    expect(resumes[0]).toBe(resumes[1]);
+    // The seat may be there or not. First as its holder, then with the link and the same token.
+    const forgotten = { status: 403, body: { error: 'refused' } };
+    const ok = { status: 200, body: { room: ROOM, seat: 1, ticket: 'T' } };
+    room.reply = (path) => (path === '/v1/resume' ? forgotten : ok);
+    await room.welcome(await room.join());
+    const joins = room.calls.filter(({ path }) => path === '/v1/join');
+    expect(joins).toHaveLength(2);
+    expect(joins[0]!.body['resume']).toBe(joins[1]!.body['resume']);
+  });
+
+  test('a link after a lost resume takes the same seat again', async () => {
+    const room = await FakeRoom.open();
+    const client = await room.joined();
+    room.reply = () => 'lost';
+    room.socket.end(1006);
+    await until(() => client.status.state === 'waiting');
+    room.clock.advance(700);
+    await until(() => room.calls.length === 2);
+    // The room has the next token now, and this browser does not know it. The page is gone.
+    client.close();
+    const joins = () => room.calls.filter(({ path }) => path === '/v1/join');
+    const before = joins().length;
+    await expect(room.join()).rejects.toMatchObject({ code: 'unreachable' });
+    expect(joins()).toHaveLength(before);
+    room.reply = () => ({
+      status: 200,
+      body: { room: ROOM, seat: 1, ticket: 'TICKET2' },
+    });
+    const again = await room.join();
+    await room.welcome(again);
+    expect(joins()).toHaveLength(before);
+    expect(again.signingKey).toBe(client.signingKey);
+    const [, lost, ...repeats] = room.calls.map(({ body }) => body);
+    for (const repeat of repeats) expect(repeat).toEqual(lost);
+  });
+
+  describe('with a code', () => {
+    const byCode = (room: FakeRoom) =>
+      RoomClient.join(room.deps, { code: 'CODE' }, 'Ada', room.listen);
+    /** The room knows the code, and the stored seat only if `known`. */
+    const answer = (room: FakeRoom, known: boolean) => {
+      room.reply = (path) =>
+        path === '/v1/resume' && !known
+          ? { status: 403, body: { error: 'refused' } }
+          : { status: 200, body: { room: ROOM, seat: 1, ticket: path } };
+    };
+    const member = async () => {
+      const room = await FakeRoom.open();
+      (await room.joined()).close();
+      return { room, record: (await room.seats.get(ROOM))! };
+    };
+
+    test('a member gets the own seat back', async () => {
+      const { room, record } = await member();
+      answer(room, true);
+      const client = await byCode(room);
+      await room.welcome(client);
+      expect(client.signingKey).toBe(record.signingKey);
+      expect(room.socket.protocols[1]).toBe(ROOM + './v1/resume');
+      const saved = await room.seats.get(ROOM);
+      expect(saved).toMatchObject({ current: record.next });
+    });
+
+    test.each([
+      ['a refusal', 4003],
+      ['no answer', 4004],
+    ])('%s costs a member nothing', async (_, code) => {
+      const { room, record } = await member();
+      answer(room, false);
+      const client = await byCode(room);
+      await until(() => room.sockets.length === 2);
+      room.socket.receive({ type: 'knock', until: room.clock.now() + 60_000 });
+      await until(() => client.knockUntil !== null);
+      expect(await room.seats.get(ROOM)).toEqual(record);
+      room.socket.end(code);
+      await until(() => client.status.state === 'stopped');
+      await settle();
+      expect(await room.seats.get(ROOM)).toEqual(record);
+    });
+
+    test('a room that cannot answer now costs a member nothing', async () => {
+      const { room, record } = await member();
+      room.reply = (path) =>
+        path === '/v1/resume'
+          ? 'lost'
+          : { status: 200, body: { room: ROOM, ticket: 'T' } };
+      await expect(byCode(room)).rejects.toMatchObject({ code: 'unreachable' });
+      expect(await room.seats.get(ROOM)).toEqual(record);
+      expect(room.sockets).toHaveLength(1);
+    });
+
+    test('a new seat replaces the old one once the owner says yes', async () => {
+      const { room, record } = await member();
+      answer(room, false);
+      const client = await byCode(room);
+      await until(() => room.sockets.length === 2);
+      await room.welcome(client);
+      const saved = (await room.seats.get(ROOM))!;
+      expect(saved.signingKey).toBe(client.signingKey);
+      expect(saved.signingKey).not.toBe(record.signingKey);
+      expect(saved.roomKey).toBe(room.view().roomKey);
+    });
   });
 
   test('an old link does not cost a member the seat', async () => {
@@ -215,6 +315,32 @@ describe('one bad moment', () => {
     for (let count = 0; count < 140; count++) client.send({ type: 'return' });
     await client.leave();
     expect(room.socket.types.at(-1)).toBe('leave');
+  });
+
+  test('leaving waits for the room, but not for ever', async () => {
+    const room = await FakeRoom.open();
+    const client = await room.joined();
+    const { socket } = room;
+    socket.answers = false;
+    let done = false;
+    void client.leave().then(() => (done = true));
+    await settle();
+    expect(socket.types.at(-1)).toBe('leave');
+    expect([done, socket.readyState]).toEqual([false, 1]);
+    room.clock.advance(2_000);
+    await until(() => done);
+    expect(socket.readyState).toBe(3);
+    expect(client.status).toMatchObject({ reason: 'left' });
+    expect(await room.seats.get(ROOM)).toBeNull();
+  });
+
+  test('leaving while the connection is being made still tells the room', async () => {
+    const room = await FakeRoom.open();
+    const client = await room.join();
+    const left = client.leave();
+    await room.welcomeOnly();
+    await left;
+    expect(room.socket.types).toEqual(['leave']);
   });
 
   test('a message that cannot be handled does not stop the next one', async () => {

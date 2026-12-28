@@ -67,6 +67,8 @@ const PACE = { limit: 120, ms: 60_000 };
 const BACKOFF = { first: 500, last: 120_000, tries: 10, rate: 60_000 };
 /** A connection that lasted this long resets the backoff. A guest has about 48 in one room. */
 const STEADY_MS = 5 * 60_000;
+/** The room normally answers a goodbye at once. */
+const LEAVE_MS = 2_000;
 /** These work without any quota. */
 const FREE: ReadonlySet<string> = new Set<Command['type']>(['leave', 'kick']);
 const STOPS: Readonly<Record<number, StopReason>> = {
@@ -151,6 +153,12 @@ export class RoomClient {
   private cancelSteady = () => {};
   /** Clock of the room minus the own clock. */
   private offset = 0;
+  /** The seat was stored before this client asked for one. */
+  private wasKnown = false;
+  /** The store still has an older seat of this room. The first view of the new one replaces it. */
+  private unsaved = false;
+  /** Set once the player leaves. Ends the wait for the room, which closes the socket. */
+  private goodbye: (() => void) | null = null;
   /** The room said `quota` for text or relay frames. Sending more would only get this seat cut off. */
   private readonly quiet = {
     room: { until: 0, cancel: () => {} },
@@ -191,43 +199,37 @@ export class RoomClient {
     listener: (event: RoomEvent) => void,
   ): Promise<RoomClient> {
     const token = newToken();
-    let resume = await hashOf(token);
-    const enter = () =>
+    const enter = async (token: string) =>
       call<Entered>(
         deps.fetch,
         deps.service + '/v1/join',
-        { ...invite, name, resume },
+        { ...invite, name, resume: await hashOf(token) },
         deps.clock.now(),
       );
     if ('code' in invite) {
-      const answer = await enter();
-      const client = await RoomClient.seated(
-        deps,
-        answer.room,
-        token,
-        listener,
-      );
-      void client.connect(answer.ticket);
+      // Only the answer names the room. This visitor may have a seat there already.
+      const { room, ticket } = await enter(token);
+      const known = await RoomClient.known(deps, room, listener);
+      if (known && (await known.takeBack())) return known;
+      const client = await RoomClient.seated(deps, room, token, listener);
+      void client.connect(ticket);
       return client;
     }
+    const { room } = invite;
+    const known = await RoomClient.known(deps, room, listener);
+    if (known && (await known.takeBack())) return known;
     // The same link again, for example after a lost answer: the stored token gives the same seat.
     // Stored first: if the answer gets lost, the seat can still be resumed.
-    const { client, known } = await withSeat(deps, invite.room, async () => {
-      const known = await deps.seats.get(invite.room).catch(() => null);
-      const client = known
-        ? new RoomClient(deps, known, listener)
-        : await RoomClient.seated(deps, invite.room, token, listener);
-      return { client, known };
-    });
-    if (known) resume = await hashOf(known.current);
+    const client =
+      known ?? (await RoomClient.seated(deps, room, token, listener, 'take'));
     try {
-      const { ticket } = await enter();
+      const { ticket } = await enter(client.record.current);
       void client.connect(ticket);
       return client;
     } catch (error) {
       const { code } = error as RoomError;
       // An old link says nothing about a seat that is there already. It may still hold a match.
-      if (!known && code !== 'unreachable') await client.forget();
+      if (!client.wasKnown && code !== 'unreachable') await client.forget();
       throw error;
     }
   }
@@ -245,19 +247,57 @@ export class RoomClient {
     return client;
   }
 
+  private static async known(
+    deps: RoomDeps,
+    room: string,
+    listener: (event: RoomEvent) => void,
+  ): Promise<RoomClient | null> {
+    const record = await deps.seats.get(room).catch(() => null);
+    if (!record) return null;
+    const client = new RoomClient(deps, record, listener);
+    client.wasKnown = true;
+    return client;
+  }
+
+  /**
+   * A client for a new seat, stored at once if the store has none of this room. If it has one,
+   * `known` decides: take that one, or keep it until the room confirms the new one.
+   */
   private static async seated(
     deps: RoomDeps,
     room: string,
     token: string,
     listener: (event: RoomEvent) => void,
+    known: 'take' | 'keep' = 'keep',
   ): Promise<RoomClient> {
-    const record = await newRecord(room, token, deps.clock.now());
+    const fresh = await newRecord(room, token, deps.clock.now());
+    return withSeat(deps, room, async () => {
+      try {
+        const old = await RoomClient.known(deps, room, listener);
+        if (old && known === 'take') return old;
+        const client = new RoomClient(deps, fresh, listener);
+        if (old) client.unsaved = true;
+        else await deps.seats.put(fresh);
+        return client;
+      } catch {
+        throw new RoomError('storage');
+      }
+    });
+  }
+
+  /**
+   * Connects to the stored seat. False if the room does not know it any more. Any other error says
+   * nothing about the seat, so nobody may ask for a second one after it.
+   */
+  private async takeBack(): Promise<boolean> {
     try {
-      await deps.seats.put(record);
-    } catch {
-      throw new RoomError('storage');
+      void this.connect(await this.resume());
+      return true;
+    } catch (error) {
+      if (!(error instanceof RoomError)) throw new RoomError('storage');
+      if (error.code === 'refused') return false;
+      throw error;
     }
-    return new RoomClient(deps, record, listener);
   }
 
   get room(): string {
@@ -331,9 +371,23 @@ export class RoomClient {
     if ((parked || gaveUp) && this.mayConnect()) void this.connect();
   }
 
-  /** Gives the seat up and forgets it. */
+  /**
+   * Gives the seat up and forgets it. The room hears of it first: otherwise the seat stays taken,
+   * and the others wait for a player who will not come back. Not longer than `LEAVE_MS`.
+   */
   async leave(): Promise<void> {
-    this.send({ type: 'leave' });
+    const { state } = this.status;
+    const isSeat = this.registered || state === 'connecting';
+    if (isSeat && this.knockUntil === null && !this.goodbye)
+      await new Promise<void>((resolve) => {
+        const cancel = this.deps.clock.after(LEAVE_MS, resolve);
+        this.goodbye = () => {
+          cancel();
+          resolve();
+        };
+        // If the connection is just being made, `seen` says it.
+        this.send({ type: 'leave' });
+      });
     this.stop('left');
     await this.forget();
   }
@@ -414,8 +468,12 @@ export class RoomClient {
   private async resume(): Promise<string> {
     const { deps, room } = this;
     return withSeat(deps, room, async () => {
-      const record = await deps.seats.get(room);
+      const record = this.unsaved ? this.record : await deps.seats.get(room);
       if (!record) throw new RoomError('refused');
+      this.record = {
+        ...record,
+        roomKey: record.roomKey ?? this.record.roomKey,
+      };
       const { ticket } = await call<Entered>(
         deps.fetch,
         deps.service + '/v1/resume',
@@ -428,7 +486,7 @@ export class RoomClient {
       );
       await this.save({
         ...record,
-        roomKey: record.roomKey ?? this.record.roomKey,
+        roomKey: this.record.roomKey,
         current: record.next,
         next: newToken(),
         savedAt: deps.clock.now(),
@@ -440,6 +498,7 @@ export class RoomClient {
   private async save(record: SeatRecord): Promise<void> {
     await this.deps.seats.put(record);
     this.record = record;
+    this.unsaved = false;
   }
 
   private failed(error: unknown): void {
@@ -479,6 +538,7 @@ export class RoomClient {
 
   private stop(reason: StopReason, resetAt: number | null = null): void {
     this.close();
+    this.goodbye?.();
     this.setStatus({ state: 'stopped', reason, resetAt });
   }
 
@@ -599,6 +659,7 @@ export class RoomClient {
     if (!this.registered && this.socket) {
       this.registered = true;
       this.quiet.room.until = 0;
+      if (this.goodbye) return void this.send({ type: 'leave' });
       this.register();
       this.cancelSteady = this.deps.clock.after(
         STEADY_MS,
@@ -614,6 +675,7 @@ export class RoomClient {
     const { deps, room, signingKey } = this;
     this.record = { ...this.record, roomKey };
     await withSeat(deps, room, async () => {
+      if (this.unsaved) return this.save(this.record);
       // Another tab may have changed the tokens since this one read them.
       const record = await deps.seats.get(room);
       if (record?.signingKey === signingKey && record.roomKey === null)
