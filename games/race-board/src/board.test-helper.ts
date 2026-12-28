@@ -1,18 +1,11 @@
-import { cells, finish } from './board';
-import { firstTableDie, raceBoard } from './game';
+import { raceBoard } from './game';
 import type { RaceAction, RaceFacts, RaceState } from './game';
 
 export const names = ['ada', 'bora', 'cem', 'deniz'] as const;
 
-export function cell(name: string): number {
-  const id = cells.findIndex((item) => item.name === name);
-  if (id < 0) throw new Error(`No cell ${name}`);
-  return id;
-}
-
-/** One string of cell names per seat, for example `'S S J1'`. */
+/** Progress of the pawns per seat. */
 export function position(
-  pawns: readonly string[],
+  pawns: readonly (readonly number[])[],
   rest: Partial<RaceState> = {},
 ): RaceState {
   const players = names.slice(0, pawns.length);
@@ -20,27 +13,16 @@ export function position(
     kind: 'full',
     players,
     status: players.map(() => 'playing'),
-    pawns: pawns.map((seat) =>
-      seat
-        .split(' ')
-        .map(cell)
-        .sort((a, b) => a - b),
-    ),
-    hits: players.map(() => 0),
-    table: firstTableDie,
+    pawns,
     rolled: null,
     turn: 0,
+    misses: 0,
+    sixes: 0,
     round: 1,
     end: null,
     ...rest,
   };
 }
-
-/** The pawns of a seat as cell names, in alphabetical order. */
-export const seen = (state: RaceState, seat: number) =>
-  state.pawns[seat]!.map((at) => cells[at]!.name)
-    .sort()
-    .join(' ');
 
 export function act(
   state: RaceState,
@@ -56,18 +38,15 @@ export function act(
   return raceBoard.reduce(state, event.value, 0);
 }
 
-export const roll = (state: RaceState, die: number) =>
-  act(state, state.turn, { type: 'roll' }, die);
+/** Rolls for the seat to move, one die after the other. */
+export const roll = (state: RaceState, ...dice: number[]) =>
+  dice.reduce(
+    (next, die) => act(next, next.turn, { type: 'roll' }, die),
+    state,
+  );
 
-export const move = (state: RaceState, from: string, to: string, die: number) =>
-  act(state, state.turn, {
-    type: 'move',
-    from: cell(from),
-    to: cell(to),
-    die,
-  });
-
-export const allHome = Array(3).fill(cells[finish]!.name).join(' ');
+export const move = (state: RaceState, from: number) =>
+  act(state, state.turn, { type: 'move', from });
 
 /** Seeded test randomness: an integer from 0 up to `sides`. */
 export function generator(seed: number): (sides: number) => number {
