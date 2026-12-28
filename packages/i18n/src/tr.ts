@@ -128,6 +128,9 @@ export const tr = {
   // Table
   tableMenu: 'Menü',
   tableLoading: 'Oyun açılıyor…',
+  pwaAssetLoadError:
+    'Oyun dosyaları yüklenemedi. Çevrimdışıysan bu dosyalar henüz bu cihazda saklanmamış olabilir. Bağlantın olduğunda sayfayı yeniden yükle.',
+  pwaReloadPage: 'Sayfayı yeniden yükle',
   tableLoadError: 'Oyun açılamadı.',
   tableResume: 'Oyuna devam',
   tableResign: 'Pes et',

@@ -18,14 +18,26 @@ interface Entry {
 
 export function pwa(): Plugin {
   let config: ResolvedConfig;
+  let bootstrap: string;
+  let bootstrapName: string;
   return {
     name: 'masa:pwa',
     apply: 'build',
     configResolved(value) {
       config = value;
+      bootstrap = readFileSync(join(config.root, 'pwa', 'register.js'), 'utf8');
+      const hash = createHash('sha256')
+        .update(bootstrap)
+        .digest('hex')
+        .slice(0, 16);
+      bootstrapName = `pwa-start-${hash}.js`;
     },
     transformIndexHtml() {
       return [
+        {
+          tag: 'script',
+          attrs: { defer: true, src: `${config.base}${bootstrapName}` },
+        },
         { tag: 'meta', attrs: { name: 'theme-color', content: '#a9cdc4' } },
         {
           tag: 'link',
@@ -56,9 +68,12 @@ export function pwa(): Plugin {
       }
       visit('index.html');
       const shell = [
+        bootstrapName,
         ...new Set([...visited].flatMap((key) => paths(manifest[key]!))),
       ];
-      const all = [...new Set(Object.values(manifest).flatMap(paths))];
+      const all = [
+        ...new Set([...shell, ...Object.values(manifest).flatMap(paths)]),
+      ];
       const optional = all.filter((path) => !shell.includes(path));
       const optionalBytes = optional.reduce(
         (sum, path) => sum + statSync(join(out, path)).size,
@@ -99,29 +114,32 @@ export function pwa(): Plugin {
         join(out, 'manifest.webmanifest'),
         JSON.stringify(webmanifest),
       );
-      const version = createHash('sha256')
-        .update(html)
-        .update(JSON.stringify(all))
-        .digest('hex')
-        .slice(0, 16);
-      const worker = readFileSync(
+      writeFileSync(join(out, bootstrapName), bootstrap);
+      const template = readFileSync(
         join(config.root, 'pwa', 'worker.js'),
         'utf8',
-      ).replace(
-        '__CONFIG__',
-        JSON.stringify({
-          base,
-          version,
-          shell,
-          all,
-          optional: optionalBytes <= 250 * 1024 ? optional : [],
-          kill: process.env.VITE_PWA_KILL === '1',
-        }),
+      );
+      const release = {
+        base,
+        shell,
+        all,
+        optional: optionalBytes <= 250 * 1024 ? optional : [],
+        kill: process.env.VITE_PWA_KILL === '1',
+      };
+      const version = createHash('sha256')
+        .update(html)
+        .update(template)
+        .update(JSON.stringify(release))
+        .digest('hex')
+        .slice(0, 16);
+      const worker = template.replace(
+        'const config = __CONFIG__;',
+        `const config = ${JSON.stringify({ ...release, version })};`,
       );
       writeFileSync(join(out, 'sw.js'), worker);
       writeFileSync(
         join(out, '_headers'),
-        '/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Frame-Options: DENY\n\n/sw.js\n  Cache-Control: no-cache\n',
+        `/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Frame-Options: DENY\n\n${base}sw.js\n  Cache-Control: no-cache\n`,
       );
     },
   };

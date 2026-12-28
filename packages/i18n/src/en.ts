@@ -125,6 +125,9 @@ export const en: Record<keyof typeof tr, string> = {
 
   tableMenu: 'Menu',
   tableLoading: 'Opening the game…',
+  pwaAssetLoadError:
+    'The game files could not be loaded. If you are offline, they may not have been saved on this device yet. Reload when you have a connection.',
+  pwaReloadPage: 'Reload page',
   tableLoadError: 'The game could not be opened.',
   tableResume: 'Back to the game',
   tableResign: 'Resign',

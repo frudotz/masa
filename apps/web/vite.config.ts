@@ -32,7 +32,7 @@ export default defineConfig({
           tag: 'meta',
           attrs: {
             'http-equiv': 'Content-Security-Policy',
-            content: contentSecurityPolicy(service),
+            content: `${contentSecurityPolicy(service)}; manifest-src 'self'; worker-src 'self'`,
           },
           injectTo: 'head-prepend',
         },
