@@ -129,6 +129,8 @@ G1, P-02 ile aynı anda da yürüyebilir. G1 beklenen relay oranını verir; rel
     - race-board `remove-seat` girdisinin kanıtı yalnızca doğrulanmış GRANT'tan gelir ve her koltuk bunu denetler; sahte kanıtla koltuk çıkarma reddedilir
     - Kızma Birader dört kişide yaklaşık 450 zar turu ister (botlarla ölçüldü); relay iletisi maç başına ölçülür, `experiments/r06-cost/model.mjs` güncellenir, sonraki zarın taahhüdü önceki iletiye eklenerek azaltılması denenir
     - Renk Kartları'nda dağıtan cihaz `players` listesinde ilk sıradadır ve oyuna da ilk başlar; rövanşta başlayanı değiştirmek için ikisi ayrılır
+    - Hesap (P-04): dört kişilik, tamamı relay üzerinden bir Kızma Birader 17-20 kira harcar; 40 kira aynı odada yaklaşık iki maça yeter. Zar mesajları azaltılır ya da oda `used-up` olmadan yeni oda önerilir
+    - Ekran `match.stalled` alanıyla kimin beklendiğini gösterir: yeniden dene, çıkar (kurucu), ayrıl
     - Rövanşta ilk oturan değişir; üç kişilik Kızma Birader'de ilk koltuk botlarla %37 kazanıyor
     - fleet: her cihaz kendi kopyasını yürütür; yerleşim ve tuz taahhüt imzalanmadan önce yalnızca kendi cihazına yazılır, girdi ve motor özetleri karşıya gitmez, ortak karşılaştırma izleyici görünümüyle yapılır
     - fleet: açılışın taahhüde uyduğu bilgisi her cihazda `opens` ile hesaplanır, kurucunun sözü alınmaz; 120 sn sınırını oda doğrular; `FLEET_*` mesajları ile imzalı `ACTION` arasından tek yol seçilir
