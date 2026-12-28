@@ -70,6 +70,10 @@ export type Decision = {
 };
 /** The rules of one match, as the game runtime provides them. */
 export interface Game {
+  /** A host action may ask one seat for the signed input to propose, e.g. a nonce.
+   * The host and responder must independently determine that seat from the committed log. */
+  request?(action: Body<'ACTION'>): number | null;
+  reply?(action: Body<'ACTION'>): Promise<Json>;
   /**
    * Authority only. Null refuses the action. With `action` null it may make an entry that nobody
    * asked for, such as skipping a seat that is out, or return null if there is none to make.
@@ -79,6 +83,7 @@ export interface Game {
     action: Body<'ACTION'> | null,
     /** Private to the dealer. Verify against the seal in the signed payload. */
     opening?: Json,
+    requested?: number | null,
   ): Promise<Decision | null>;
   /** The part of the secret that `seat` needs to check the entry. */
   detail(secret: Json, seat: number): Json;
@@ -752,6 +757,29 @@ export class Match {
     if ('body' in message) {
       const { body, sig } = message;
       if (body.kind === 'ACTION') {
+        if (from === this.hub && body.seat === from) {
+          const { state, options } = this;
+          const { number, members } = current(state);
+          if (
+            state.phase === 'playing' &&
+            !state.result &&
+            !state.localVote &&
+            !this.action &&
+            body.epoch === number &&
+            body.revision === state.head.revision + 1 &&
+            body.actionId === body.revision &&
+            body.previous === state.head.hash &&
+            members.includes(options.seat) &&
+            options.game.reply &&
+            options.game.request?.(body) === options.seat
+          ) {
+            const payload = await options.game.reply(body);
+            const action = { revision: body.revision, payload };
+            if (isCarried(this.actionBody(action)))
+              await this.save(state, [], null, action);
+          }
+          return;
+        }
         if (body.seat === from)
           this.inbox.set(from, {
             signed: { body, sig },
@@ -1042,7 +1070,8 @@ export class Match {
     const own = await game.decide(position, null);
     if (own) return this.draft(position, own, null);
     const action = this.ownAction();
-    if (action) {
+    const requested = action ? (game.request?.(action) ?? null) : null;
+    if (action && requested === null) {
       const signed = await this.sign(action);
       const decision = await game.decide(
         position,
@@ -1058,6 +1087,7 @@ export class Match {
       const { body } = signed;
       if (
         from === seat ||
+        (requested !== null && requested !== from) ||
         body.epoch !== position.epoch ||
         body.revision !== position.revision ||
         body.previous !== this.state.head.hash ||
@@ -1066,7 +1096,7 @@ export class Match {
       )
         continue;
       const decision = isCarried(body)
-        ? await game.decide(position, body, opening)
+        ? await game.decide(position, body, opening, requested)
         : null;
       if (decision) return this.draft(position, decision, signed);
       this.deny(from, body.revision);
@@ -1220,7 +1250,15 @@ export class Match {
               const item = this.proposal(peer, signed, action, tip.hash);
               if (item) post(item);
             });
-      if (isHub || peer !== this.hub) continue;
+      if (isHub) {
+        const request = this.ownAction();
+        if (request && this.options.game.request?.(request) === peer)
+          await once(`request ${request.epoch} ${request.revision}`, async () =>
+            post(encodeWire(await this.sign(request))),
+          );
+        continue;
+      }
+      if (peer !== this.hub) continue;
       for (const body of intents)
         if (body.kind === 'VOTE' || body.kind === 'BASE')
           await once(`${body.kind} ${body.epoch} ${body.tip.hash}`, async () =>
@@ -1354,7 +1392,12 @@ export class Match {
     if (this.isBehind || state.phase === 'recovering') return peers;
     if (state.phase !== 'playing') return null;
     const { localVote, votes } = state;
-    if (!localVote) return this.ownAction() ? peers : null;
+    if (!localVote) {
+      const action = this.ownAction();
+      if (!action) return null;
+      const requested = isHub ? this.options.game.request?.(action) : null;
+      return requested == null ? peers : [requested];
+    }
     return peers.filter(
       (seat) =>
         !isHub ||
