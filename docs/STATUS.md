@@ -10,7 +10,7 @@ Phase 1, wave 2; started 2026-12-28 under the binding zero-cost constraint (mast
 | P-03 room service | merged after three review rounds; 280 tests on local workerd, nothing deployed. Real Cloudflare behaviour stays BLOCKED until the first approved deploy |
 | P-04 transport and recovery | PR #7; independent review found 6 serious and 8 medium problems, fixes in progress. Loopback only, real networks wait for G1 |
 | G-02, G-03 draughts and chess rules | merged (rules only, no UI, bot or clock); perft and an independent capture search agree |
-| G-01 race game rules and bot | PR #9; 72 tests, every match bounded. Match time with people is assumed |
+| G-01 race game rules and bot | merged (no UI); 72 tests, every match bounded. Match time with people is assumed |
 | G-05 colour cards | design proposal in progress; no code before the owner approves it |
 | P-05 UI shell and design system | merged; the connection behind it is still a fake adapter. CI browser jobs now use the pinned Playwright image |
 | P-10 visual identity | three directions ready on branch `feat/P-10-directions`; waiting for the owner's choice |
