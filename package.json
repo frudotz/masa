@@ -1,0 +1,49 @@
+{
+  "name": "masa",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.29.1",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "check": "run-p check:types check:lint check:format check:boundaries check:zero-cost",
+    "check:types": "run-p check:types:tools check:types:workspace",
+    "check:types:tools": "tsc -p tsconfig.json",
+    "check:types:workspace": "corepack pnpm -r --parallel run check:types",
+    "check:lint": "eslint .",
+    "check:format": "prettier --check .",
+    "check:boundaries": "node scripts/check-boundaries.mjs",
+    "check:zero-cost": "./scripts/check-zero-cost",
+    "check:licenses": "node scripts/check-licenses.mjs",
+    "check:secrets": "secretlint \"**/*\" --format compact",
+    "check:audit": "corepack pnpm audit --audit-level high",
+    "check:workflow": "action-validator .github/workflows/ci.yml",
+    "format": "prettier --write .",
+    "test": "vitest run",
+    "build": "corepack pnpm -r --parallel run build",
+    "check:bundle": "node scripts/check-bundle.mjs",
+    "test:e2e": "corepack pnpm --filter @masa/web build && playwright test",
+    "sbom:generate": "corepack pnpm --recursive sbom --split --sbom-format cyclonedx --sbom-spec-version 1.6 --out dist/sbom/%s.cdx.json"
+  },
+  "devDependencies": {
+    "@action-validator/cli": "0.6.0",
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "eslint": "10.17.0",
+    "eslint-plugin-svelte": "3.24.1",
+    "fast-check": "5.0.1",
+    "jsonc-parser": "3.3.1",
+    "npm-run-all2": "9.0.4",
+    "prettier": "3.10.3",
+    "prettier-plugin-svelte": "4.2.0",
+    "secretlint": "15.5.0",
+    "smol-toml": "1.9.1",
+    "svelte": "5.63.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0",
+    "vitest": "5.1.2",
+    "yaml": "2.9.0"
+  }
+}

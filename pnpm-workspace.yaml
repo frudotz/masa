@@ -1,0 +1,22 @@
+packages:
+  - apps/*
+  - packages/*
+  - workers/*
+  - games/*
+  - '!experiments/**'
+
+saveExact: true
+strictPeerDependencies: true
+engineStrict: true
+minimumReleaseAgeExclude:
+  - '@secretlint/config-creator@15.5.0'
+  - '@secretlint/config-loader@15.5.0'
+  - '@secretlint/core@15.5.0'
+  - '@secretlint/formatter@15.5.0'
+  - '@secretlint/node@15.5.0'
+  - '@secretlint/profiler@15.5.0'
+  - '@secretlint/resolver@15.5.0'
+  - '@secretlint/source-creator@15.5.0'
+  - '@secretlint/types@15.5.0'
+  - '@secretlint/walker@15.5.0'
+  - secretlint@15.5.0
