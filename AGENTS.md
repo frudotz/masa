@@ -12,7 +12,8 @@ Spec: `docs/MASTER_PLAN.md`. Live state: `docs/STATUS.md`. Decisions: `docs/DECI
 
 ## Hard limits
 
-- No production or preview deploys, no `wrangler login`/remote mode, no pushes, PRs or repo visibility changes unless the owner approved them.
+- No production or preview deploys, no `wrangler login`/remote mode and no repo visibility changes unless the owner approved them. The owner approved commits, pushes, PRs and merges in this repository on 2026-12-28; only the orchestrator pushes and merges.
+- Masa is AGPL-3.0-only with an attribution term in `NOTICE.md`. Never remove either; keep dependencies compatible.
 - No secrets, tokens, SDP, ICE candidates or IP addresses in commits, logs or reports.
 - Never delete or revert files outside your package's allowed paths.
 - Do not copy names, boards, card designs, text or assets of commercial games.
