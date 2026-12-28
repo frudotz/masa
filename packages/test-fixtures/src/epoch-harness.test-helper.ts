@@ -117,7 +117,10 @@ export class Model {
   readonly grants: Message<'EPOCH_GRANT'>[] = [];
   readonly bases: Signed<Body<'BASE'>>[] = [];
   readonly openings: Opening[] = [];
-  readonly committed = new Map<string, readonly string[]>();
+  readonly committed = new Map<
+    string,
+    { readonly chain: readonly string[]; readonly epoch: number }
+  >();
   readonly signed = new Map<string, string>();
   /** Epochs a seat left, with the tip its consent named. */
   readonly frozen = new Map<string, string>();
@@ -177,6 +180,7 @@ export class Model {
         consent: null,
         phase: 'playing',
         absent: [],
+        removable: null,
       };
     if (this.fault === 'forget-base' && state.localBase)
       this.states[seat] = {
@@ -299,7 +303,7 @@ export class Model {
 
   /** J3: all logs that could ever be proven are prefixes of each other. J4: bases keep them. */
   private final(chain: readonly string[], epoch: number): void {
-    for (const other of this.committed.values()) {
+    for (const { chain: other } of this.committed.values()) {
       const length = Math.min(other.length, chain.length);
       if (chain.slice(0, length).join() !== other.slice(0, length).join())
         throw new Error('J3 two committed histories');
@@ -309,7 +313,9 @@ export class Model {
       if (opening.epoch > epoch && chain.length > base.length)
         throw new Error('J4 late commit outside a later base');
     }
-    this.committed.set(chain.at(-1) ?? '', chain);
+    const key = chain.at(-1) ?? '';
+    const first = this.committed.get(key)?.epoch ?? epoch;
+    this.committed.set(key, { chain, epoch: Math.min(first, epoch) });
   }
 
   private async opens(body: Body<'BASE'>): Promise<void> {
@@ -332,8 +338,10 @@ export class Model {
       return;
     }
     const base = this.chain(body.tip.hash);
-    for (const log of this.committed.values())
-      if (log.length > base.length || log.some((id, i) => id !== base[i]))
+    // The service may learn this opening late, when the new epoch already has moves of its own.
+    for (const { chain: log, epoch } of this.committed.values())
+      if (epoch >= body.epoch) continue;
+      else if (log.length > base.length || log.some((id, i) => id !== base[i]))
         throw new Error('J4 committed move lost by the change');
     this.openings.push({
       kind: 'BASE_CERTIFICATE',

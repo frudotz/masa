@@ -19,8 +19,9 @@ type Entry = {
   readonly action: Signed<Body<'ACTION'>> | null;
   readonly checked: boolean;
 };
-export type CommittedEntry = Entry;
 type HeadProof = Message<'VOTE_CERTIFICATE'> | Message<'BASE_CERTIFICATE'>;
+/** A log row proves itself, so a removed seat or spectator can catch up move by move. */
+export type CommittedEntry = Entry & { readonly proof: HeadProof };
 type Vote = Signed<Body<'VOTE'>>;
 type Grant = { readonly id: string; readonly message: Message<'EPOCH_GRANT'> };
 type LocalVote = {
@@ -30,8 +31,7 @@ type LocalVote = {
   readonly action: Signed<Body<'ACTION'>> | null;
   readonly authorityDraft: boolean;
 };
-type EndReason =
-  'clash' | 'conflicting-grant' | 'timeout' | 'store-lost' | 'second-loss';
+type EndReason = 'clash' | 'conflicting-grant' | 'timeout' | 'store-lost';
 type Phase = 'playing' | 'paused' | 'recovering' | 'removed' | 'ended';
 
 export type EpochState = {
@@ -41,14 +41,17 @@ export type EpochState = {
   readonly information: 'open' | 'hidden';
   readonly epochs: readonly Epoch[];
   readonly phase: Phase;
-  /** Seats away in a pause. During a recovery, the one seat that is being removed. */
+  /** Seats that are away, including the one that is being removed. */
   readonly absent: readonly number[];
-  readonly removalAllowed: boolean;
+  /** The seat whose way back the room service has closed for good. */
+  readonly removable: number | null;
   /** The applied committed history, including entries committed by a signed recovery base. */
-  readonly history: readonly Entry[];
+  readonly history: readonly CommittedEntry[];
   readonly head: Tip;
   /** Proof of `head`, stored with the commit. Send it to a seat that lags. Null at START. */
   readonly headProof: HeadProof | null;
+  /** Proof that the current epoch opened. The room service needs it before the next removal. */
+  readonly openingProof: Message<'BASE_CERTIFICATE'> | null;
   readonly seen: readonly Entry[];
   readonly votes: readonly Vote[];
   readonly localVote: LocalVote | null;
@@ -62,7 +65,8 @@ export type EpochState = {
     readonly [Signed<Body<'ENTRY'>>, Signed<Body<'ENTRY'>>] | null;
 };
 
-const draftBrand: unique symbol = Symbol('epoch-authority-draft');
+declare const draftBrand: unique symbol;
+const drafts = new WeakSet<object>();
 type AuthorityDraft = {
   readonly [draftBrand]: true;
   readonly body: Body<'ENTRY'>;
@@ -90,15 +94,16 @@ export async function prepareAuthorityEntry(
       : body.actor !== null || body.input !== null
   )
     throw new TypeError('An entry names exactly the action it carries');
-  return Object.freeze({
-    [draftBrand]: true,
+  const draft = Object.freeze({
     body,
     action: signed,
     tip: Object.freeze({
       revision: body.revision,
       hash: await bodyHash(sha256, body),
     }),
-  });
+  }) as AuthorityDraft;
+  drafts.add(draft);
+  return draft;
 }
 
 export function startEpoch(
@@ -128,10 +133,11 @@ export function startEpoch(
     ],
     phase: 'playing',
     absent: [],
-    removalAllowed: false,
+    removable: null,
     history: [],
     head: base,
     headProof: null,
+    openingProof: null,
     seen: [],
     votes: [],
     localVote: null,
@@ -157,7 +163,8 @@ export type EpochEvent =
     }
   | { readonly kind: 'offer'; readonly draft: AuthorityDraft }
   | { readonly kind: 'pause'; readonly absent: number }
-  | { readonly kind: 'removal-window' }
+  /** Send only after the room service has durably refused this seat's return. */
+  | { readonly kind: 'removal-window'; readonly seat: number }
   | { readonly kind: 'reconnect'; readonly seat: number }
   | { readonly kind: 'consent' }
   | { readonly kind: 'choose-base' }
@@ -172,7 +179,7 @@ export type EpochEffect =
       /** Fixed-size part, replaced by compare-and-swap. */
       readonly record: EpochRecord;
       /** New rows of the append-only log, written in the same transaction. */
-      readonly append: readonly Entry[];
+      readonly append: readonly CommittedEntry[];
     };
 
 export type EpochRecord = Omit<EpochState, 'history'>;
@@ -180,7 +187,7 @@ export type EpochRecord = Omit<EpochState, 'history'>;
 /** Rebuilds the state after a reload from the last record and the complete log. */
 export function restoreEpoch(
   record: EpochRecord,
-  log: readonly Entry[],
+  log: readonly CommittedEntry[],
 ): EpochState {
   if (
     log.length !== record.head.revision ||
@@ -264,12 +271,17 @@ function stage(state: EpochState, entry: LocalVote): EpochState {
 
 type Evidence = NonNullable<EpochState['clash']>;
 
-/** Two entries for one slot. A signer that is already out of the match cannot end it any more. */
+/**
+ * Two entries for one slot. A signer that is out of the match cannot end it any more, and neither
+ * can one whose removal this seat has already sealed with its own BASE signature.
+ */
 function accuse(state: EpochState, clash: Evidence): EpochState {
   const epoch = current(state);
   const { epoch: number, seat } = clash[0].body;
-  if (number !== epoch.number && !epoch.members.includes(seat))
-    return state.clash ? state : { ...state, clash };
+  const out =
+    (number !== epoch.number && !epoch.members.includes(seat)) ||
+    (state.localBase && state.recovery?.message.grant.body.removed === seat);
+  if (out) return state.clash ? state : { ...state, clash };
   return state.endReason === 'clash'
     ? state
     : { ...stop(state, 'clash'), clash };
@@ -376,7 +388,7 @@ function follow(
     return state;
   return {
     ...state,
-    history: [...state.history, entry],
+    history: [...state.history, { ...entry, proof: headProof }],
     head: entry.tip,
     headProof,
     seen: [],
@@ -479,8 +491,10 @@ function grant(
     ...state,
     phase: state.phase === 'ended' ? 'ended' : 'recovering',
     recovery: { id, message },
-    absent: [body.removed],
-    removalAllowed: false,
+    absent: state.absent.includes(body.removed)
+      ? state.absent
+      : [...state.absent, body.removed],
+    removable: body.removed,
   };
 }
 
@@ -574,6 +588,7 @@ function open(
     next = follow(next, entry, certificate);
     if (!same(next.head, certificate.tip)) return state;
   }
+  const absent = next.absent.filter((seat) => seat !== body.removed);
   // Still record a proven base/result after a local timeout or clash. The ended phase is sticky.
   return {
     ...next,
@@ -592,12 +607,15 @@ function open(
       next.phase === 'ended'
         ? 'ended'
         : remained || next.seat === null
-          ? 'playing'
+          ? absent.length > 0
+            ? 'paused'
+            : 'playing'
           : 'removed',
     headProof: certificate,
+    openingProof: certificate,
     seen: [],
-    absent: [],
-    removalAllowed: false,
+    absent,
+    removable: null,
     localVote: null,
     consent: null,
     recovery: null,
@@ -620,7 +638,7 @@ function receive(
         signed,
         id,
         null,
-        checked && message.body.actor === null,
+        checked && message.body.actor === null && message.body.input === null,
       );
     }
     if (message.body.kind === 'VOTE')
@@ -681,7 +699,7 @@ function change(state: EpochState, event: EpochEvent): EpochState {
       ]);
     }
     case 'offer':
-      return state.seat === epoch.authority
+      return state.seat === epoch.authority && drafts.has(event.draft)
         ? stage(state, {
             body: event.draft.body,
             tip: event.draft.tip,
@@ -689,56 +707,59 @@ function change(state: EpochState, event: EpochEvent): EpochState {
             authorityDraft: true,
           })
         : state;
-    case 'pause':
+    case 'pause': {
       if (
         !epoch.members.includes(event.absent) ||
-        state.absent.includes(event.absent)
+        state.absent.includes(event.absent) ||
+        state.phase === 'ended' ||
+        state.phase === 'removed'
       )
         return state;
-      // Only a loss after this seat promised to leave the epoch is final.
-      if (state.phase === 'recovering' || state.consent)
-        return stop(state, 'second-loss');
-      return state.phase === 'playing' || state.phase === 'paused'
+      // Recovery goes on when this seat returns. Only the time limit ends the match.
+      return {
+        ...state,
+        phase: state.phase === 'recovering' ? 'recovering' : 'paused',
+        absent: [...state.absent, event.absent],
+      };
+    }
+    case 'removal-window':
+      return (state.phase === 'playing' || state.phase === 'paused') &&
+        state.information === 'open' &&
+        epoch.members.length >= 3 &&
+        epoch.members.includes(event.seat) &&
+        state.removable === null &&
+        !state.result
         ? {
             ...state,
             phase: 'paused',
-            absent: [...state.absent, event.absent],
-            removalAllowed: false,
+            absent: state.absent.includes(event.seat)
+              ? state.absent
+              : [...state.absent, event.seat],
+            removable: event.seat,
           }
         : state;
-    case 'removal-window':
-      return state.phase === 'paused' &&
-        state.information === 'open' &&
-        epoch.members.length >= 3 &&
-        state.absent.length === 1 &&
-        !state.removalAllowed &&
-        !state.result
-        ? { ...state, removalAllowed: true }
-        : state;
     case 'reconnect': {
-      if (
-        state.phase !== 'paused' ||
-        state.consent ||
-        !state.absent.includes(event.seat)
-      )
+      if (!state.absent.includes(event.seat) || event.seat === state.removable)
         return state;
       const absent = state.absent.filter((seat) => seat !== event.seat);
       return {
         ...state,
-        phase: absent.length > 0 ? 'paused' : 'playing',
+        phase:
+          state.phase === 'paused' && absent.length === 0
+            ? 'playing'
+            : state.phase,
         absent,
-        removalAllowed: false,
       };
     }
     case 'consent': {
-      const [removed] = state.absent;
+      const removed = state.removable;
       if (
         state.phase !== 'paused' ||
-        !state.removalAllowed ||
+        removed === null ||
+        state.absent.length !== 1 ||
         state.result ||
         state.consent ||
         state.seat === null ||
-        removed === undefined ||
         state.seat === removed ||
         !epoch.members.includes(state.seat)
       )

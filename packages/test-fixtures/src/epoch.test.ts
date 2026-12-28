@@ -4,7 +4,7 @@ import type { EpochState } from '@masa/protocol';
 import { match, Model } from './epoch-harness.test-helper';
 
 const pause = { kind: 'pause', absent: 0 } as const;
-const window = { kind: 'removal-window' } as const;
+const window = { kind: 'removal-window', seat: 0 } as const;
 const consent = { kind: 'consent' } as const;
 const reason = (model: Model, seat: number) => model.states[seat]!.endReason;
 
@@ -144,11 +144,18 @@ test('a proven result outlives a later timeout and clash', async () => {
   await late.offer(0, null, 'none');
 });
 
-test('losing a second member during recovery ends the match', async () => {
+test('a second loss during recovery waits for that seat or for the time limit', async () => {
   const game = await model(4);
   await remove(game, [1, 2, 3]);
   await game.handle(1, { kind: 'pause', absent: 2 });
-  expect(reason(game, 1)).toBe('second-loss');
+  for (const seat of [1, 2, 3])
+    await game.handle(seat, { kind: 'choose-base' });
+  await game.deliver(1, game.openings[0]!);
+  expect(game.states[1]).toMatchObject({ phase: 'paused', absent: [2] });
+  await game.handle(1, { kind: 'reconnect', seat: 2 });
+  expect(game.states[1]!.phase).toBe('playing');
+  await game.handle(2, { kind: 'stop', reason: 'timeout' });
+  expect(reason(game, 2)).toBe('timeout');
 });
 
 test('a seat whose stored consent is gone does not enter the new epoch', async () => {

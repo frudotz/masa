@@ -110,6 +110,7 @@ G1, P-02 ile aynı anda da yürüyebilir. G1 beklenen relay oranını verir; rel
   allowed_paths: [apps/web/src/runtime, packages/storage, packages/bot-sdk, games/_demo]
   acceptance:
     - Aynı test oyunu hotseat, bot ve çevrimiçi modda aynı motorla çalışır
+    - Zar sırrı, sonucu içeren taslak kalıcı yazıldıktan sonra açılır (ADR-0002 madde 3); yeniden başlatmalı test bunu gösterir
     - İki bağlamda oda, tam maç, rövanş, oyun değiştirme; yenileme sonrası aynı koltuk
   suggested_agent: Codex veya Antigravity
 - id: P-09

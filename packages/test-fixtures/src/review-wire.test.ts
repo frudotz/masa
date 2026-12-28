@@ -179,7 +179,7 @@ test('sound: incomplete certificates, bad proofs and rival grants change nothing
   for (const seat of [1, 2, 3]) {
     await check(seat, full);
     await game.handle(seat, { kind: 'pause', absent: 0 });
-    await game.handle(seat, { kind: 'removal-window' });
+    await game.handle(seat, { kind: 'removal-window', seat: 0 });
     await game.handle(seat, { kind: 'consent' });
   }
   await game.grant();

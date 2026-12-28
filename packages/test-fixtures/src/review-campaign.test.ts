@@ -132,7 +132,7 @@ async function run(seed: number, report: Report): Promise<void> {
       if (seat === loser) continue;
       const events: EpochEvent[] = [
         { kind: 'pause', absent: loser },
-        { kind: 'removal-window' },
+        { kind: 'removal-window', seat: loser },
         { kind: 'consent' },
       ];
       for (const event of events)

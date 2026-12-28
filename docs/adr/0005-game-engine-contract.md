@@ -10,7 +10,7 @@ Status: Proposed. Date: 2026-12-28. Evidence: R-05. Replaces the sketch in maste
 - One shared canonical codec replaces per-game serializers: integers only, sorted keys, versioned and domain-separated SHA-256.
 - Hidden-information clients receive only the hash of their own view. The hash of the full state never leaves the authority.
 - `(actor, actionId)` is idempotent. The same id with different content is an error.
-- A result is `{ winners }`, a list of player ids: empty for a draw, several for a shared win. The signed entry carries the same as ascending seats.
+- A result is `{ winners }`, a list of player ids: a draw names every player who shares it, and an empty list means nobody won. The signed entry carries the same as ascending seats.
 - Every game with hidden information runs `gameSecrecy` with twin traces that differ only in what a viewer must not learn.
 - Core packages import no DOM, network, clock or `Math.random`.
 
