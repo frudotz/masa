@@ -1,20 +1,32 @@
 /** Browser-local values. A successful request can still abort, so wait for complete. */
 export class Storage {
-  private connection?: Promise<IDBDatabase>;
+  private connection: Promise<IDBDatabase> | null = null;
   constructor(private readonly factory: IDBFactory = indexedDB) {}
 
   private open() {
-    return (this.connection ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const request = this.factory.open('masa-runtime', 1);
-      request.onupgradeneeded = () =>
-        request.result.createObjectStore('values');
-      request.onsuccess = () => {
-        const db = request.result;
-        db.onversionchange = () => db.close();
-        resolve(db);
-      };
-      request.onerror = () => reject(request.error);
-    }));
+    const connection = (this.connection ??= new Promise<IDBDatabase>(
+      (resolve, reject) => {
+        const request = this.factory.open('masa-runtime', 1);
+        request.onupgradeneeded = () =>
+          request.result.createObjectStore('values');
+        request.onsuccess = () => {
+          const db = request.result;
+          // The next value opens a new connection.
+          db.onclose = forget;
+          db.onversionchange = () => {
+            db.close();
+            forget();
+          };
+          resolve(db);
+        };
+        request.onerror = () => reject(request.error);
+      },
+    ));
+    const forget = () => {
+      if (this.connection === connection) this.connection = null;
+    };
+    connection.catch(forget);
+    return connection;
   }
 
   /** A synchronous update runs under the transaction's exclusive lock, also across tabs. */

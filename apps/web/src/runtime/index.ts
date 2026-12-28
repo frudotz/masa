@@ -15,7 +15,7 @@ import { Replay } from './replay';
 import { Port, tableOf } from './port';
 import { Local, localKey } from './local';
 import type { Person } from './local';
-import { commitFleet, legal, supports, terms, turns } from './rules';
+import { canPlace, commitFleet, legal, supports, terms, turns } from './rules';
 import type { GameId, Action, View, Projection, Result } from './rules';
 
 export type { GameId, Action, View, Person };
@@ -99,6 +99,7 @@ export class Runtime {
   private cancel = () => {};
   private timedOut: Verdict | null = null;
   private lastMatch: string | null = null;
+  private judged: string | null = null;
   private relayUsed = false;
   constructor(private readonly options: Options = {}) {
     this.store = options.storage ?? new Storage();
@@ -119,6 +120,7 @@ export class Runtime {
     this.session = null;
     this.local = null;
     this.lastMatch = null;
+    this.judged = null;
     this.relayUsed = false;
     this.scoreRoom = null;
     this.score = empty();
@@ -189,13 +191,23 @@ export class Runtime {
   continueWithoutSeat() {
     return this.session?.continueWithoutSeat() ?? false;
   }
+  /** Also after a storage error: a bot's or an automatic move is tried again. */
   retryConnection() {
+    this.storageFailed = false;
     this.session?.retryConnection();
+    this.publish();
   }
   startMatch(): StartError | null {
     const room = this.session?.getSnapshot();
     if (!room?.gameId || !supports(room.gameId, room.seats.length))
       return 'not-ready';
+    const { first } = (room.settings ?? {}) as { first?: unknown };
+    if (typeof first !== 'number') return 'not-ready';
+    if (first >= room.seats.length) {
+      // Somebody left after the turn moved on. Everybody has to agree to the new first seat.
+      const next = terms(room.gameId, first % room.seats.length);
+      return this.session!.nextGame(next) ?? 'not-ready';
+    }
     return this.session!.startMatch();
   }
   async changeGame(game: GameId): Promise<StartError | null> {
@@ -260,6 +272,12 @@ export class Runtime {
       )
     )
       return 'illegal-action';
+    if (
+      action.type === 'place' &&
+      action.layout !== undefined &&
+      !canPlace(action.layout)
+    )
+      return 'illegal-action';
     return this.send(action);
   }
 
@@ -267,25 +285,30 @@ export class Runtime {
     this.submitting = true;
     this.publish();
     try {
-      if (this.local)
-        return (await this.local.move(action)) ? 'accepted' : 'illegal-action';
+      if (this.local) {
+        if (!(await this.local.move(action))) return 'illegal-action';
+        this.storageFailed = false;
+        return 'accepted';
+      }
       const match = this.session?.match;
       const port = this.port;
       if (!port || !match || !action) return 'not-playing';
-      const { members, number: epoch } = match.state.epochs.at(-1)!;
+      const { epochs } = match.state;
+      const { members, number: epoch } = epochs.at(-1)!;
       const revision = match.state.head.revision + 1;
       const move = await port.submit(
-        { members, epoch, revision, start: match.start, at: 0 },
+        { members, epoch, epochs, revision, start: match.start, at: 0 },
         action,
       );
       if (!move) return 'illegal-action';
-      return (await match.act(move.payload, {
+      const done = await match.act(move.payload, {
         epoch,
         revision,
         ...(move.opening !== undefined ? { opening: move.opening } : {}),
-      }))
-        ? 'accepted'
-        : 'busy';
+      });
+      if (!done) return 'busy';
+      this.storageFailed = false;
+      return 'accepted';
     } catch {
       this.storageFailed = true;
       return 'storage';
@@ -300,6 +323,7 @@ export class Runtime {
     const key = room.room;
     if (this.lastMatch !== (match?.start ?? null)) {
       this.lastMatch = match?.start ?? null;
+      this.judged = null;
       this.timedOut = null;
     }
     this.relayUsed ||= room.mode === 'relay';
@@ -342,21 +366,32 @@ export class Runtime {
           }
         })
         .catch(() => this.failed());
-      const view = this.port?.view;
-      if (match.ended && view && 'shots' in view && view.end && !view.verdict) {
-        void verifyMatch(
-          commitFleet(match.start),
-          matchOf(view),
-          view.openings.indexOf(null),
-        ).then((verdict) => {
-          if (this.lastMatch === match.start) {
-            this.timedOut = verdict;
-            this.publish();
-          }
-        });
-      }
     }
+    if (match?.ended) this.judge(match.start);
     this.publish();
+  }
+  /** The verdict of a fleet match that ended before both layouts were open. */
+  private judge(start: string) {
+    const view = this.port?.view;
+    if (
+      this.judged === start ||
+      !view ||
+      !('shots' in view) ||
+      !view.end ||
+      view.verdict
+    )
+      return;
+    this.judged = start;
+    const missing = view.openings.flatMap((item, i) => (item ? [] : [i]));
+    // With none open nobody can tell who held back: one seat alone cannot commit its opening.
+    const withheld = missing.length === 1 ? missing[0]! : null;
+    void verifyMatch(commitFleet(start), matchOf(view), withheld).then(
+      (verdict) => {
+        if (this.lastMatch !== start) return;
+        this.timedOut = verdict;
+        this.publish();
+      },
+    );
   }
   private failed() {
     this.storageFailed = true;
@@ -460,13 +495,14 @@ export class Runtime {
           this.options.thinkMs ?? 350,
           () => void this.send(),
         );
+      const automatic = port?.automatic;
       if (
-        port?.automatic &&
+        automatic &&
         room?.matchStatus === 'playing' &&
         !match?.pending &&
         !match?.problem
       )
-        void this.send({ type: 'roll' });
+        void this.send(automatic);
     }
     for (const listener of this.listeners) listener(this.snapshot);
   }

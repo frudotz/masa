@@ -10,9 +10,10 @@ import { Locks, TestClock } from '../../../../packages/lobby/test/clock';
 import { Runtime } from './index';
 import type { GameId, Snapshot, Action } from './index';
 import { readPair, unpack } from '../../../../packages/network/src/packet';
-import { parseWire } from '@masa/protocol';
+import { placeFleet, vessels } from '@masa/game-fleet';
+import { parseWire, sealAction } from '@masa/protocol';
 import { expandProposal } from '../../../../packages/network/src/proposal';
-import { choose } from './rules';
+import { choose, random, sha } from './rules';
 
 let lab: Lab;
 beforeAll(async () => {
@@ -552,5 +553,143 @@ test('card openings are dealer-only, projections and stored tails are recipient-
         storedText.includes(hand) || JSON.stringify(p.now).includes(hand),
       ).toBe(false);
     }
+  }
+});
+
+test('a guest refuses a swapped move, directly and by SYNC after a reload', async () => {
+  const players = await table('color-cards');
+  const [host, guest] = players as [Browser, Browser];
+  await move(players, { type: 'draw' });
+  await move(players, { type: 'pass' });
+  const port = host.client['session']!.match!.gamePort;
+  const decide = port.decide.bind(port);
+  port.decide = async (at, action) => {
+    if (!action) return decide(at, action);
+    const swapped = { type: 'resign' } as const;
+    const salt = 'a'.repeat(64);
+    const payload = await sealAction(sha, at, swapped, salt);
+    return decide(at, { ...action, payload }, { action: swapped, salt });
+  };
+  const { revision } = guest.now;
+  // The direct proposal gets lost, so the first one comes as an answer to the reloaded page.
+  host.net.state.lose = 1;
+  expect(await guest.client.act({ type: 'draw' })).toBe('accepted');
+  await vi.waitFor(() => expect(host.net.state.lose).toBe(0));
+  await guest.reload();
+  const refused = (s: Snapshot) => s.room?.match?.problem === 'entry-refused';
+  await guest.until(refused, 'refused after a reload');
+  for (const p of players) {
+    expect(p.now.revision).toBe(revision);
+    expect(p.now.result).toBeNull();
+  }
+});
+
+test('a member who leaves after the first turn moved on does not block the table', async () => {
+  const players = await table('color-cards', 3);
+  const [host, guest, other] = players as [Browser, Browser, Browser];
+  for (const again of [true, false]) {
+    await move(players, { type: 'resign' });
+    await move(players, { type: 'resign' });
+    expect(await host.client.rematch()).toBeNull();
+    if (again) await begin(players, 'color-cards');
+  }
+  await guest.until(
+    (s) => JSON.stringify(s.room?.settings) === '{"first":2}',
+    'third game',
+  );
+  await other.client.leave();
+  await host.until((s) => s.room?.seats.length === 2, 'two seats');
+  guest.client.setReady();
+  await host.until((s) => s.room!.seats.every((seat) => seat.ready), 'ready');
+  expect(host.client.startMatch()).toBe('not-ready');
+  await guest.until(
+    (s) => JSON.stringify(s.room?.settings) === '{"first":0}',
+    'new terms',
+  );
+  await begin([host, guest], 'color-cards');
+  expect(host.now.turn).toBe(0);
+});
+
+test('a rival who vanishes before any opening is not held against the other seat', async () => {
+  const players = await table('fleet');
+  const [host, guest] = players as [Browser, Browser];
+  await move(players);
+  await move(players);
+  expect(await guest.client.act({ type: 'resign' })).toBe('accepted');
+  for (const p of players)
+    await p.until(
+      (s) => stable(s) && s.view !== null && 'shots' in s.view && !!s.view.end,
+      'resigned',
+    );
+  guest.client.close();
+  await host.until((s) => s.room?.matchStatus === 'paused', 'paused');
+  host.clock.skip(4000);
+  await vi.waitFor(() =>
+    expect(host.client['session']?.['view']?.match.away.length).toBe(1),
+  );
+  await lab.advance(121000);
+  host.clock.skip(121000);
+  await host.until((s) => !!s.room?.match?.ended, 'ended');
+  // Once with the score of this match already stored, and once more.
+  for (let page = 0; page < 3; page++) {
+    const { verdict } = await host.until((s) => !!s.verdict, 'verdict ' + page);
+    expect(verdict).toMatchObject({ status: 'not-verified', faults: [] });
+    await host.reload();
+  }
+});
+
+test('an illegal layout or one failed write does not stop a local match', async () => {
+  const storage = new Storage(new IDBFactory());
+  const client = new Runtime({ storage, thinkMs: 0 });
+  clients.add(client);
+  await client.startLocal('fleet', [{ name: 'A' }, { name: 'B', bot: true }]);
+  const ship = { at: 0, direction: 'across' } as const;
+  const layout = vessels.map(() => ship);
+  expect(await client.act({ type: 'place', layout })).toBe('illegal-action');
+  expect(client.getSnapshot().waiting).not.toContain('storage');
+  const update = storage.update.bind(storage);
+  let writes = 0;
+  storage.update = (key, change) =>
+    change && ++writes === 2
+      ? Promise.reject(new Error('Disk'))
+      : update(key, change);
+  expect(await client.act({ type: 'place' })).toBe('accepted');
+  await until(client, (s) => s.waiting.includes('storage'), 'bot write fails');
+  client.retryConnection();
+  const after = await until(client, (s) => s.revision === 2, 'bot goes on');
+  expect(after.waiting).not.toContain('storage');
+});
+
+test('storage opens again after a failure and after the browser closed it', async () => {
+  const factory = new IDBFactory();
+  const open = factory.open.bind(factory);
+  let fails = 1;
+  factory.open = (name, version) => {
+    if (fails-- > 0) throw new Error('No disk');
+    return open(name, version);
+  };
+  const storage = new Storage(factory);
+  await expect(storage.update('key', () => 1)).rejects.toThrow();
+  expect(await storage.update('key', () => 2)).toBe(2);
+  // Closes every open connection, as another version of the page would.
+  await new Promise((resolve) => {
+    factory.deleteDatabase('masa-runtime').onsuccess = resolve;
+  });
+  expect(await storage.update('key', () => 3)).toBe(3);
+});
+
+test('two fleets placed at the same time both arrive as chosen', async () => {
+  const players = await table('fleet');
+  const chosen = players.map(() => placeFleet(random));
+  await Promise.all(
+    players.map((p, i) => p.client.act({ type: 'place', layout: chosen[i]! })),
+  );
+  for (const [i, p] of players.entries()) {
+    const { view } = await p.until(
+      (s) => stable(s) && s.revision === 2,
+      'both placed',
+    );
+    if (!view || !('shots' in view)) throw new Error('Missing fleet');
+    expect(view.own?.layout).toEqual(chosen[i]);
   }
 });
