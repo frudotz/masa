@@ -60,3 +60,27 @@ console.table([1, SHARE, 0.25, 0].map(share => {
   const m = (n, moves) => Math.floor(leases * 0.7 / Math.ceil(msgs(n, moves) / LEASE)) // no new relay match after 70%
   return { share: share * 100 + '%', hardRooms: rooms, linkRooms: Math.floor(rooms * 0.95), roomLimit, leases, relayLimit, relayed2p150: m(2, 150), relayed4p150: m(4, 150), relayed4p300: m(4, 300) }
 }))
+
+// --- P-03: the product room service -------------------------------------------------------------
+// MEASURED on local workerd (counts are exact, not sampled). Source and command:
+// MEASURE=1 corepack pnpm vitest run workers/signaling/src/cost.test.ts --disable-console-intercept
+// doReq = calls + alarms + Budget calls + socket messages / 20. Rows include alarms and the ledger.
+const P03_ROOM = {
+  2: { workerReq: 8, doReq: 11.85, rowsWritten: 19 },
+  3: { workerReq: 10, doReq: 14.55, rowsWritten: 29 },
+  4: { workerReq: 12, doReq: 17.05, rowsWritten: 33 },
+}
+const P03_RELAYED_MATCH = {
+  2: { workerReq: 0, doReq: 32, rowsWritten: 2 },
+  3: { workerReq: 0, doReq: 40.5, rowsWritten: 3 },
+  4: { workerReq: 0, doReq: 48, rowsWritten: 3 },
+}
+const P03_UNCOUNTED_ROWS = 1 // later removal of the code row; rows of deleteAll() are not known locally
+console.log('P-03 measured room (create, START, resume, reload, change of members if 3+, end) and relayed match of 150 moves')
+console.table(Object.fromEntries([2, 3, 4].flatMap(n => {
+  const room = { ...P03_ROOM[n], rowsWritten: P03_ROOM[n].rowsWritten + P03_UNCOUNTED_ROWS }
+  const share = c => Object.fromEntries(Object.entries(c).map(([k, v]) => [k + ' %block', Math.round(100 * v / ROOM[k])]))
+  const perDay = Math.floor(Math.min(...Object.entries(room).map(([k, v]) => LIMIT[k] / v)))
+  return [[`${n}p room`, { ...room, ...share(room), 'rooms/day, whole quota, no safety': perDay }],
+    [`${n}p relayed match`, { ...P03_RELAYED_MATCH[n], leases: Math.ceil(msgs(n, 150) / LEASE) }]]
+})))
