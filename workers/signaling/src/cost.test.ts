@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { agree, consentOf, openingOf, startLab } from '../test/lab';
 import type { Client, Counts, Lab } from '../test/lab';
-import { frameTo, guest, lose, seen } from '../test/rules';
+import { askRemoval, frameTo, guest, lose, seen } from '../test/rules';
 import { COST, LEASE_FRAMES } from './ledger';
 
 /**
@@ -108,8 +108,7 @@ test.each([2, 3, 4])('a room with %i seats', async (size) => {
     await step('one change of members', async () => {
       const [host] = seats;
       seats = await lose(lab, seats, host!);
-      seats[0]!.send({ type: 'remove', seat: 0 });
-      await seen(seats, ({ view }) => view.match.removal !== null);
+      await askRemoval(seats, 0);
       for (const seat of seats) seat.wire(await consentOf(seat, 0, start.tip));
       await seen(seats, (seat) => seat.grants().length > 0);
       for (const other of seats.slice(1)) await negotiate(seats[0]!, other);
@@ -163,6 +162,41 @@ test('joining by code instead of by link', async () => {
   expect(cost.worker).toBe(2);
 });
 
+test('what an attacker can cause with one action', async () => {
+  const { room, code, seats } = await lab.table(2);
+  const action = (name: string, run: () => Promise<unknown>) =>
+    measure('attacker: ' + name, async () => void (await run()));
+  const { body: proof } = guest();
+  await action('create', () => lab.create());
+  await action('wrong code', () =>
+    lab.post('/v1/join', { code: 'AAAAAAAA', ...proof }),
+  );
+  await action('unknown room', () =>
+    lab.upgrade('A'.repeat(24), 'A'.repeat(22)),
+  );
+  await action('knock without socket', () =>
+    lab.post('/v1/join', { code, ...proof }),
+  );
+  await action('resume and connect', async () => {
+    seats[1] = await seats[1]!.reconnect();
+    await seats[1].rosterOf(2);
+  });
+  await action('junk message', () => seats[1]!.refusal('x'));
+  await action('rotate', () => seats[0]!.ask({ type: 'rotate' }, 'invite'));
+  await action('kick', () =>
+    seats[0]!.ask({ type: 'kick', seat: 1 }, 'invite'),
+  );
+  await action('foreign Origin', () =>
+    lab.upgrade(room, 'A'.repeat(22), { Origin: 'https://evil.test' }),
+  );
+  expect(table['attacker: wrong code']).toMatchObject({
+    worker: 1,
+    doRequests: 1,
+    rows: 0,
+  });
+  expect(table['attacker: foreign Origin']).toMatchObject({ doRequests: 0 });
+});
+
 /** ADR-0003 traffic of a guest move: proposal, votes and certificate over the relay. */
 test.each([2, 3, 4])(
   'a relayed match with %i seats',
@@ -196,7 +230,7 @@ test.each([2, 3, 4])(
     const leases = Math.ceil(frames / LEASE_FRAMES);
     expect(cost).toMatchObject({
       worker: 0,
-      rows: leases,
+      rows: leases * COST.relay.rows,
       doRequests: frames / 20 + leases,
     });
     expect(cost.busyMs).toBeLessThan(leases * COST.relay.activeMs);

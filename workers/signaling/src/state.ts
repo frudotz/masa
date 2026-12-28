@@ -7,6 +7,7 @@ import {
 } from './limits';
 import type { Match } from './match';
 import { same } from './secrets';
+import type { Traffic, Window } from './traffic';
 
 /** Every credential in here is a SHA-256 hash. */
 export type Ticket = { readonly hash: string; readonly until: number };
@@ -22,7 +23,7 @@ export type Seat = {
   /** Identifies the signing key. A seat number that is used again gets a new session. */
   session: number;
   signingKey: string | null;
-  resumes: { from: number; used: number };
+  resumes: Window;
 };
 export type Knock = {
   readonly id: string;
@@ -30,6 +31,7 @@ export type Knock = {
   readonly resume: string;
   readonly until: number;
   ticket: Ticket | null;
+  tickets: number;
 };
 /** Use of the reserved blocks on one UTC day. */
 export type Allowance = {
@@ -37,6 +39,8 @@ export type Allowance = {
   blocks: number;
   requests: number;
   rows: number;
+  /** Blocks of all days. */
+  total: number;
 };
 export type RoomState = {
   readonly id: string;
@@ -45,7 +49,11 @@ export type RoomState = {
   /** Signs ROSTER and GRANT of this room only. It never leaves this object. */
   readonly signingKey: JsonWebKey;
   readonly publicKey: string;
-  invite: string;
+  /** Null while a new one is on its way. */
+  invite: string | null;
+  /** Counts invites, so that a slow registration cannot overwrite a newer one. */
+  invites: number;
+  rotates: Window;
   /** False if the budget allowed a link-only room. */
   readonly codes: boolean;
   code: string | null;
@@ -56,6 +64,10 @@ export type RoomState = {
   knocks: Knock[];
   match: Match;
   scarce: boolean;
+  /** Relay leases of the whole life, and the match that got the last one. */
+  leases: { used: number; match: string | null };
+  /** Set while no socket is open to carry it. */
+  traffic: Traffic | null;
   allowance: Allowance;
 };
 
@@ -108,6 +120,21 @@ export const holdsTicket = (
   holder.ticket !== null &&
   now < holder.ticket.until &&
   same(holder.ticket.hash, hash);
+
+/** The seat with the owner's rights: the wished one if possible, and rather one that is here. */
+export function heirOf(
+  { seats, owner }: RoomState,
+  online: (seat: number) => boolean,
+  wish: number | null = null,
+): number {
+  const left = seats
+    .map(({ seat }) => seat)
+    .sort(
+      (one, other) =>
+        Number(other === wish) - Number(one === wish) || one - other,
+    );
+  return left.find(online) ?? left[0] ?? owner;
+}
 
 /** ADR-0004: `rotate` a matching token, `repeat` an answered request, refuse everything else. */
 export function matchResume(

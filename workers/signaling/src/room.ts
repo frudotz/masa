@@ -28,13 +28,19 @@ import type { Denied, Reservation } from './ledger';
 import {
   CLOSE,
   KNOCK_MS,
+  KNOCK_TICKETS,
   OPEN_KNOCKS,
+  ROOM_BLOCKS,
+  ROOM_LEASES,
   ROOM_LIFE_MS,
   ROOM_RATE,
+  ROTATES,
   SOCKET_RATE,
+  STRIKES,
   TEXT_BYTES,
 } from './limits';
 import {
+  allAsked,
   canConsent,
   canRemove,
   canReport,
@@ -61,6 +67,7 @@ import {
   countResume,
   expiry,
   freeSeat,
+  heirOf,
   holdsTicket,
   matchResume,
   newSeat,
@@ -68,7 +75,7 @@ import {
 } from './state';
 import type { RoomState, Seat } from './state';
 import { newTraffic, newWindow, rollOver, tick } from './traffic';
-import type { Attachment, Failure, Link, Traffic } from './traffic';
+import type { Ask, Attachment, Failure, Link, Traffic } from './traffic';
 
 export type Refused = { readonly ok: false; readonly reason: 'refused' };
 export type TooOften = { readonly ok: false; readonly reason: 'rate' };
@@ -86,9 +93,39 @@ export type Created = Seated & {
 export type Knocked = Entered & { readonly until: number };
 
 const refused: Refused = { ok: false, reason: 'refused' };
+const tooOften: TooOften = { ok: false, reason: 'rate' };
 const UNKNOWN_MS = 60_000;
+/** The others also happen to correct clients, for example when a seat just went offline. */
+const FAULTS: ReadonlySet<ErrorCode> = new Set([
+  'format',
+  'refused',
+  'removed',
+]);
 const p256 = { name: 'ECDSA', namedCurve: 'P-256' };
 const text = new TextEncoder();
+/** A socket may already be broken. Its close event follows, and the others must not suffer. */
+function quietly(action: () => void): void {
+  try {
+    action();
+  } catch {
+    // Nothing to do.
+  }
+}
+const close = (socket: WebSocket, code: number, reason: string): void =>
+  quietly(() => socket.close(code, reason));
+const onCurve = (key: string): Promise<boolean> =>
+  crypto.subtle
+    .importKey(
+      'raw',
+      Uint8Array.from(key.match(/../g)!, (hex) => parseInt(hex, 16)),
+      p256,
+      false,
+      ['verify'],
+    )
+    .then(
+      () => true,
+      () => false,
+    );
 const wireOf = (message: WireMessage): string =>
   new TextDecoder().decode(encodeWire(message));
 /** GRANT and BASE certificate of one change of members, kept until the room expires. */
@@ -118,6 +155,7 @@ export class Room extends DurableObject<Env> {
     if (!row) return;
     const state = JSON.parse(String(row['body'])) as RoomState;
     this.state = state;
+    this.traffic = state.traffic ?? this.traffic;
     for (const socket of ctx.getWebSockets()) {
       const saved = socket.deserializeAttachment() as Attachment | null;
       if (!saved || socket.readyState !== WebSocket.OPEN) continue;
@@ -183,20 +221,26 @@ export class Room extends DurableObject<Env> {
   /** The only timer: it removes an empty or old room. */
   override async alarm(): Promise<void> {
     if (!this.state) return;
-    if (this.state.emptySince === null && this.links.size === 0)
-      this.update((draft) => (draft.emptySince = this.now()));
+    if (this.state.emptySince === null && this.links.size === 0) this.rest();
     const due = expiry(this.state);
     if (this.now() < due) return this.wakeBy(due);
     await this.destroy(CLOSE.expired, 'expired');
   }
 
   private async destroy(code: number, reason: string): Promise<void> {
+    const { state } = this;
     this.state = null;
     this.links.clear();
     this.knocks.clear();
-    for (const socket of this.ctx.getWebSockets()) socket.close(code, reason);
+    for (const socket of this.ctx.getWebSockets()) close(socket, code, reason);
+    try {
+      await this.ctx.storage.deleteAll();
+    } catch (error) {
+      // The alarm is still set and tries again.
+      this.state = state;
+      throw error;
+    }
     await this.ctx.storage.deleteAlarm();
-    await this.ctx.storage.deleteAll();
   }
 
   // --- Budget ------------------------------------------------------------------------------
@@ -226,9 +270,22 @@ export class Room extends DurableObject<Env> {
     );
   }
 
-  /** A room that used up its block, or lives into a new UTC day, reserves another one. */
+  /**
+   * A room that used up its block, or lives into a new UTC day, reserves another one. Everything
+   * else waits meanwhile, so one block is reserved for all, and messages keep their order.
+   */
   private async afford(): Promise<Denied | null> {
     if (this.affordable()) return null;
+    return this.ctx.blockConcurrencyWhile(() =>
+      // An error in here would restart the object.
+      this.extend().catch(() => denied('unknown', this.now())),
+    );
+  }
+
+  private async extend(): Promise<Denied | null> {
+    if (!this.state) return denied('unknown', this.now());
+    if (this.affordable()) return null;
+    if (this.state.allowance.total >= ROOM_BLOCKS) return this.usedUp();
     const closed = this.closedLane('room');
     if (closed) return closed;
     const answer = await this.reserve((budget) => budget.reserve('extend'));
@@ -242,14 +299,20 @@ export class Room extends DurableObject<Env> {
       if (allowance.day !== day)
         Object.assign(allowance, { day, blocks: 0, requests: 0, rows: 0 });
       allowance.blocks++;
+      allowance.total++;
+      allowance.rows++; // the ledger
     });
     return null;
+  }
+
+  private usedUp(): Denied {
+    return { ok: false, reason: 'room', resetAt: expiry(this.state!) };
   }
 
   /** Remembers a refusal until the reset, or for a minute if the budget did not answer. */
   private closeLane(lane: 'room' | 'relay', answer: Denied): void {
     const until =
-      answer.reason === 'daily' ? answer.resetAt : this.now() + UNKNOWN_MS;
+      answer.reason === 'unknown' ? this.now() + UNKNOWN_MS : answer.resetAt;
     this.traffic.closed[lane] = { until, answer };
     this.checkpoint();
   }
@@ -306,6 +369,8 @@ export class Room extends DurableObject<Env> {
       signingKey,
       publicKey: bytesToHex(new Uint8Array(publicKey)),
       invite: invite!,
+      invites: 1,
+      rotates: newWindow(now),
       codes: answer.code,
       code: answer.code ? codeHash! : null,
       locked: false,
@@ -315,8 +380,16 @@ export class Room extends DurableObject<Env> {
       knocks: [],
       match: newMatch(randomBase32(16)),
       scarce: answer.scarce,
+      leases: { used: 0, match: null },
+      traffic: null,
       // Ledger row, code row with its later removal, and two rows for creating this table.
-      allowance: { day: dayOf(now), blocks: 1, requests: 1, rows: 5 },
+      allowance: {
+        day: dayOf(now),
+        blocks: 1,
+        requests: 1,
+        rows: 5,
+        total: 1,
+      },
     };
     try {
       this.update(() => undefined);
@@ -340,7 +413,7 @@ export class Room extends DurableObject<Env> {
   async join(
     secret: string,
     { name, resume }: Guest,
-  ): Promise<Seated | Refused | Denied> {
+  ): Promise<Seated | Refused | TooOften | Denied> {
     const ticket = randomSecret();
     const [proof, hash] = await Promise.all([sha256(secret), sha256(ticket)]);
     const target = (): number | null => {
@@ -349,16 +422,20 @@ export class Room extends DurableObject<Env> {
       const known = state.seats.find((seat) => same(seat.resume, resume));
       return known?.seat ?? (state.locked ? null : freeSeat(state));
     };
-    if (target() === null) return refused;
+    const early = target();
+    if (early === null) return refused;
+    if (this.tooOften(early)) return tooOften;
     const closed = await this.afford();
     if (closed) return closed;
     // From here to the end nothing can run in between.
     const seat = target();
     if (seat === null) return refused;
+    if (this.tooOften(seat)) return tooOften;
     const now = this.now();
     return this.update((draft) => {
       let entry = draft.seats.find((item) => item.seat === seat);
-      if (!entry) {
+      if (entry) countResume(entry, now);
+      else {
         entry = newSeat(seat, name, resume, now);
         draft.seats.push(entry);
       }
@@ -379,10 +456,10 @@ export class Room extends DurableObject<Env> {
       const state = this.live();
       if (!state || state.locked || !same(state.code, proof)) return false;
       const open = state.knocks.filter(({ until }) => this.now() < until);
-      return (
-        open.some((item) => same(item.resume, resume)) ||
-        (open.length < OPEN_KNOCKS && freeSeat(state) !== null)
-      );
+      const known = open.find((item) => same(item.resume, resume));
+      return known
+        ? known.tickets < KNOCK_TICKETS
+        : open.length < OPEN_KNOCKS && freeSeat(state) !== null;
     };
     if (!allowed()) return refused;
     const closed = await this.afford();
@@ -394,11 +471,13 @@ export class Room extends DurableObject<Env> {
       let entry = draft.knocks.find((item) => same(item.resume, resume));
       if (!entry) {
         const id = randomSecret();
-        entry = { id, name, resume, until: now + KNOCK_MS, ticket: null };
+        const until = now + KNOCK_MS;
+        entry = { id, name, resume, until, ticket: null, tickets: 0 };
         draft.knocks.push(entry);
       }
       entry.ticket = newTicket(hash, now);
-      draft.allowance.requests++;
+      entry.tickets++;
+      draft.allowance.requests += 2; // and the lookup of the code
       return { ok: true, room: draft.id, ticket, until: entry.until };
     });
   }
@@ -413,14 +492,15 @@ export class Room extends DurableObject<Env> {
       const state = this.live();
       return state && matchResume(state, proof, next);
     };
-    if (!find()) return refused;
+    const early = find();
+    if (!early) return refused;
+    if (this.tooOften(early.seat)) return tooOften;
     const closed = await this.afford();
     if (closed) return closed;
     const found = find();
     if (!found) return refused;
+    if (this.tooOften(found.seat)) return tooOften;
     const now = this.now();
-    if (!countResume(structuredClone(this.seat(found.seat)!), now))
-      return { ok: false, reason: 'rate' };
     return this.update((draft) => {
       const seat = draft.seats.find((item) => item.seat === found.seat)!;
       countResume(seat, now);
@@ -433,6 +513,11 @@ export class Room extends DurableObject<Env> {
       draft.allowance.requests++;
       return { ok: true, room: draft.id, seat: seat.seat, ticket };
     });
+  }
+
+  private tooOften(seat: number): boolean {
+    const known = this.seat(seat);
+    return !!known && !countResume(structuredClone(known), this.now());
   }
 
   /** WebSocket upgrade. The Worker has checked the Origin and the shape of the ticket. */
@@ -452,13 +537,14 @@ export class Room extends DurableObject<Env> {
         const entry = draft.seats.find((item) => item.seat === seat.seat)!;
         entry.ticket = null;
         draft.emptySince = null;
+        draft.traffic = null;
         draft.allowance.requests++;
         return ++entry.connection;
       });
       this.ctx.acceptWebSocket(server);
       const old = this.links.get(seat.seat);
       this.attach(server, seat.seat, connection);
-      old?.socket.close(CLOSE.replaced, 'replaced');
+      if (old) close(old.socket, CLOSE.replaced, 'replaced');
       this.publish();
       this.catchUp(this.links.get(seat.seat)!, null);
       void this.publishRoster();
@@ -471,9 +557,12 @@ export class Room extends DurableObject<Env> {
       });
       this.ctx.acceptWebSocket(server);
       server.serializeAttachment({ knock: knock.id } satisfies Attachment);
-      this.knocks.get(knock.id)?.close(CLOSE.replaced, 'replaced');
+      const old = this.knocks.get(knock.id);
+      if (old) close(old, CLOSE.replaced, 'replaced');
       this.knocks.set(knock.id, server);
-      server.send(JSON.stringify({ type: 'knock', until: knock.until }));
+      quietly(() =>
+        server.send(JSON.stringify({ type: 'knock', until: knock.until })),
+      );
       this.publish();
     }
     return new Response(null, {
@@ -490,6 +579,7 @@ export class Room extends DurableObject<Env> {
       connection,
       keys: null,
       window: newWindow(this.now()),
+      asks: null,
     });
     this.checkpoint();
   }
@@ -499,23 +589,38 @@ export class Room extends DurableObject<Env> {
   /** Copies the counters to every socket. This costs no row and survives hibernation. */
   private checkpoint(): void {
     for (const { socket, ...link } of this.links.values())
-      socket.serializeAttachment({
-        ...link,
-        traffic: this.traffic,
-      } satisfies Attachment);
+      quietly(() =>
+        socket.serializeAttachment({
+          ...link,
+          traffic: this.traffic,
+        } satisfies Attachment),
+      );
   }
 
   private send(link: Link, data: object | string | Uint8Array): void {
     if (link.socket.readyState !== WebSocket.OPEN) return;
-    link.socket.send(
+    const frame =
       typeof data === 'string' || data instanceof Uint8Array
         ? data
-        : JSON.stringify(data),
-    );
+        : JSON.stringify(data);
+    quietly(() => {
+      link.socket.send(frame);
+    });
   }
 
   private fail(link: Link, code: ErrorCode): void {
     this.send(link, { type: 'error', code } satisfies Failure);
+    if (FAULTS.has(code)) this.strike(link);
+  }
+
+  /** Whoever goes on like this is cut off, also after a new connection. */
+  private strike(link: Link): void {
+    const { strikes } = this.traffic;
+    const now = this.now();
+    const within = tick((strikes[link.seat] ??= newWindow(now)), now, STRIKES);
+    this.checkpoint();
+    if (!within && this.links.get(link.seat) === link)
+      this.ctx.waitUntil(this.hangUp(link, CLOSE.rate, 'rate'));
   }
 
   private quota(link: Link, lane: 'room' | 'relay', answer: Denied): void {
@@ -527,6 +632,12 @@ export class Room extends DurableObject<Env> {
       reason,
       resetAt,
     } satisfies Failure);
+  }
+
+  /** The budget does not cover what a seat still sends after it was told to stop. */
+  private overQuota(link: Link, lane: 'room' | 'relay', answer: Denied): void {
+    this.quota(link, lane, answer);
+    this.strike(link);
   }
 
   private sendWire(message: WireMessage): void {
@@ -583,7 +694,7 @@ export class Room extends DurableObject<Env> {
           authority: epoch.authority,
           open: match.grant === null,
         },
-        away: match.away,
+        away: match.away.map((away) => ({ ...away, asked: this.asked(away) })),
         removal: match.removal && {
           seat: match.removal.seat,
           since: match.removal.since,
@@ -595,6 +706,14 @@ export class Room extends DurableObject<Env> {
         .filter(({ id, until }) => now < until && this.knocks.has(id))
         .map(({ id, name, until }) => ({ id, name, until })),
     };
+  }
+
+  /** Seats that want to go on without this absent one. */
+  private asked({ seat, since }: Ask): number[] {
+    return [...this.links.values()]
+      .filter(({ asks }) => asks?.seat === seat && asks.since === since)
+      .map((link) => link.seat)
+      .sort();
   }
 
   /** Lets a seat that missed changes of members prove them, even one that was removed. */
@@ -658,7 +777,7 @@ export class Room extends DurableObject<Env> {
       (item) => item.socket === socket,
     );
     // An old socket, or a knock: neither may say anything.
-    if (!link || !this.live()) return socket.close(CLOSE.removed, 'removed');
+    if (!link || !this.live()) return close(socket, CLOSE.removed, 'removed');
     const now = this.now();
     rollOver(this.traffic, now);
     const withinRate =
@@ -685,11 +804,8 @@ export class Room extends DurableObject<Env> {
   }
 
   private async text(link: Link, data: string): Promise<void> {
-    if (!this.affordable()) {
-      // Holds later messages back, so that their order stays.
-      const closed = await this.ctx.blockConcurrencyWhile(() => this.afford());
-      if (closed) return this.quota(link, 'room', closed);
-    }
+    const closed = await this.afford();
+    if (closed) return this.overQuota(link, 'room', closed);
     if (data.startsWith('{"payload":')) {
       await this.evidence(link, data);
       return this.remind(link);
@@ -740,10 +856,9 @@ export class Room extends DurableObject<Env> {
       case 'kick':
         if (command.seat === seat || !this.seat(command.seat))
           return this.fail(link, 'refused');
-        await this.dismiss(command.seat, CLOSE.removed, 'removed');
-        return this.rotateInvite();
+        return this.kick(command.seat);
       case 'rotate':
-        return this.rotateInvite();
+        return this.rotate(link);
       case 'lock':
         this.update((draft) => (draft.locked = command.locked));
         return this.publish();
@@ -757,22 +872,14 @@ export class Room extends DurableObject<Env> {
     signingKey: string,
     relayKey: string | null,
   ): Promise<void> {
-    // A known key takes no await, so a `return` sent right behind it finds the seat ready.
-    if (this.current(link)?.signingKey !== signingKey) {
-      const usable = await crypto.subtle
-        .importKey(
-          'raw',
-          Uint8Array.from(signingKey.match(/../g)!, (hex) => parseInt(hex, 16)),
-          p256,
-          false,
-          ['verify'],
-        )
-        .then(
-          () => true,
-          () => false,
-        );
-      if (!usable) return this.fail(link, 'format');
-      if (!this.current(link) || !this.state) return;
+    // Holds later messages back: a `return` sent right behind this one finds the seat ready.
+    const usable = await this.ctx.blockConcurrencyWhile(() =>
+      Promise.all([signingKey, relayKey ?? signingKey].map(onCurve)),
+    );
+    const seat = this.current(link);
+    if (!seat || !this.state) return;
+    if (usable.includes(false)) return this.fail(link, 'format');
+    if (seat.signingKey !== signingKey) {
       const { match, seats } = this.state;
       if (running(match) && match.start?.players.includes(link.seat))
         return this.fail(link, 'key-locked');
@@ -822,28 +929,73 @@ export class Room extends DurableObject<Env> {
 
   /** Says it as a message too: a close can reach a client late that never sent anything. */
   private turnAway(socket: WebSocket): void {
-    socket.send(
-      JSON.stringify({ type: 'error', code: 'refused' } satisfies Failure),
+    quietly(() =>
+      socket.send(
+        JSON.stringify({ type: 'error', code: 'refused' } satisfies Failure),
+      ),
     );
-    socket.close(CLOSE.removed, 'removed');
+    close(socket, CLOSE.removed, 'removed');
   }
 
-  /** A seat leaves for good: its credentials end here. */
+  private async kick(seat: number): Promise<void> {
+    const old = this.state!.code;
+    await this.dismiss(seat, CLOSE.removed, 'removed', true);
+    return this.newInvite(old);
+  }
+
+  private async rotate(link: Link): Promise<void> {
+    const { code, rotates } = this.state!;
+    if (!tick({ ...rotates }, this.now(), ROTATES))
+      return this.fail(link, 'refused');
+    this.update((draft) => {
+      tick(draft.rotates, this.now(), ROTATES);
+      this.revoke(draft);
+    });
+    this.dropKnocks();
+    return this.newInvite(code);
+  }
+
+  private revoke(draft: RoomState): void {
+    draft.invite = null;
+    draft.invites++;
+    draft.code = null;
+    draft.knocks = [];
+    if (!draft.codes) return;
+    // `newInvite` replaces the code in the Budget object: one call, two rows.
+    draft.allowance.requests++;
+    draft.allowance.rows += 2;
+  }
+
+  private dropKnocks(): void {
+    for (const socket of this.knocks.values()) this.turnAway(socket);
+    this.knocks.clear();
+  }
+
+  /**
+   * A seat leaves for good. One write ends its credentials and, after a kick, also the link, the
+   * code and the open knocks. Only then anybody hears of it.
+   */
   private async dismiss(
     seat: number,
     code: number,
     reason: string,
+    kicked = false,
   ): Promise<void> {
     const link = this.links.get(seat);
     this.update((draft) => {
       draft.seats = draft.seats.filter((item) => item.seat !== seat);
-      const left = draft.seats.map((item) => item.seat).sort();
-      const heir = left.find((item) => this.links.has(item)) ?? left[0];
-      if (draft.owner === seat && heir !== undefined) draft.owner = heir;
+      if (draft.owner === seat)
+        draft.owner = heirOf(draft, (item) => this.links.has(item));
       loseForGood(draft.match, seat, this.now());
+      if (kicked) this.revoke(draft);
     });
+    if (kicked) {
+      // The owner decided about this person. The next one on this seat starts fresh.
+      delete this.traffic.strikes[seat];
+      this.dropKnocks();
+    }
     this.links.delete(seat);
-    link?.socket.close(code, reason);
+    if (link) close(link.socket, code, reason);
     if (this.state!.seats.length === 0)
       return this.destroy(CLOSE.expired, 'expired');
     this.publish();
@@ -851,23 +1003,16 @@ export class Room extends DurableObject<Env> {
     if (this.links.size === 0) await this.emptied();
   }
 
-  /** Old link, code and knocks stop working first. Only then a new code is registered. */
-  private async rotateInvite(): Promise<void> {
+  /** The old link and code are already dead. A failure here leaves the room without an invite. */
+  private async newInvite(old: string | null): Promise<void> {
+    if (!this.state) return;
+    const { codes, id, created, invites } = this.state;
     const secret = randomSecret();
     const code = randomBase32(8);
     const [invite, codeHash] = await Promise.all([
       sha256(secret),
       sha256(code),
     ]);
-    if (!this.state) return;
-    const { code: old, codes, id, created } = this.state;
-    this.update((draft) => {
-      draft.invite = invite;
-      draft.code = null;
-      draft.knocks = [];
-    });
-    for (const socket of this.knocks.values()) this.turnAway(socket);
-    this.knocks.clear();
     let registered = false;
     if (codes) {
       try {
@@ -881,8 +1026,11 @@ export class Room extends DurableObject<Env> {
         // The room stays reachable by link.
       }
     }
-    if (!this.state || this.state.invite !== invite) return;
-    if (registered) this.update((draft) => (draft.code = codeHash));
+    if (this.state?.invites !== invites) return;
+    this.update((draft) => {
+      draft.invite = invite;
+      draft.code = registered ? codeHash : null;
+    });
     const owner = this.links.get(this.state.owner);
     if (owner)
       this.send(owner, {
@@ -959,11 +1107,21 @@ export class Room extends DurableObject<Env> {
         this.update((draft) => {
           draft.match.away = draft.match.away.filter(({ seat }) => seat !== by);
         });
+        for (const item of this.links.values())
+          if (item.asks?.seat === by) item.asks = null;
+        this.checkpoint();
         break;
       }
       case 'remove': {
         const { seat } = command;
+        // The last request of another seat was faster.
+        if (owesConsent(match, by) && match.removal?.seat === seat)
+          return this.show(link);
         if (!canRemove(match, by, seat, now)) return this.fail(link, 'refused');
+        const [away] = match.away;
+        link.asks = { seat, since: away!.since };
+        this.checkpoint();
+        if (!allAsked(match, seat, this.asked(away!))) break;
         // The way back is closed here, durably. `publish` below is what lets seats consent.
         this.update((draft) => {
           draft.match.removal = { seat, since: now, consents: [] };
@@ -1137,7 +1295,12 @@ export class Room extends DurableObject<Env> {
       (draft) => {
         openEpoch(draft.match, opening);
         // A lost owner cannot lead the room to its next match.
-        if (draft.owner === grant.removed) draft.owner = grant.authority;
+        if (draft.owner === grant.removed)
+          draft.owner = heirOf(
+            draft,
+            (seat) => this.links.has(seat),
+            grant.authority,
+          );
       },
       { match: match.id, wires: [wireOf(pending), wire] },
     );
@@ -1146,16 +1309,20 @@ export class Room extends DurableObject<Env> {
 
   // --- Relay ----------------------------------------------------------------------------------------
 
-  /** Routes by seat and never looks into a payload. No rows, except one ledger row per lease. */
+  /** Routes by seat and never looks into a payload. No rows, except two per lease. */
   private async relay(link: Link, bytes: Uint8Array): Promise<void> {
     const frame = parseRelay(bytes);
-    const refuse = (code: ErrorCode) => {
+    // A refused frame is paid by the room, as a text message is. A lease pays the others.
+    const refuse = async (code: ErrorCode) => {
       this.traffic.messages++;
       this.checkpoint();
-      this.fail(link, code);
+      const closed = await this.afford();
+      if (closed) this.overQuota(link, 'room', closed);
+      else this.fail(link, code);
     };
     if (!frame || frame.from !== RELAY_BROADCAST) return refuse('format');
     if (this.env.RELAY !== 'on') return refuse('relay-off');
+    if (!link.keys?.relay) return refuse('refused');
     const epoch = roles(this.state!.match);
     const { seat } = link;
     if (epoch && !epoch.members.includes(seat)) return refuse('removed');
@@ -1189,24 +1356,30 @@ export class Room extends DurableObject<Env> {
 
   private async lease(link: Link): Promise<boolean> {
     const now = this.now();
+    const { match, leases } = this.state!;
     const closed = this.closedLane('relay');
     if (closed) {
-      this.quota(link, 'relay', closed);
+      this.overQuota(link, 'relay', closed);
       return false;
     }
-    const match = this.state!.match.id;
-    const kind = this.traffic.leased === match ? 'renew' : 'first';
+    const kind = leases.match === match.id ? 'renew' : 'first';
     // Holds later frames back, so that their order stays.
-    const answer = await this.ctx.blockConcurrencyWhile(() =>
-      this.reserve((budget) => budget.reserve(kind)),
-    );
+    const answer =
+      leases.used >= ROOM_LEASES
+        ? this.usedUp()
+        : await this.ctx.blockConcurrencyWhile(() =>
+            this.reserve((budget) => budget.reserve(kind)),
+          );
     if (!answer.ok) {
       this.closeLane('relay', answer);
       for (const item of this.links.values()) this.quota(item, 'relay', answer);
       return false;
     }
+    this.update((draft) => {
+      draft.leases = { used: draft.leases.used + 1, match: match.id };
+      draft.allowance.rows--; // The lease pays for this row.
+    });
     rollOver(this.traffic, now);
-    this.traffic.leased = match;
     this.traffic.credit = LEASE_FRAMES;
     return true;
   }
@@ -1214,18 +1387,15 @@ export class Room extends DurableObject<Env> {
   // --- Closing --------------------------------------------------------------------------------------
 
   private hangUp(link: Link, code: number, reason: string): Promise<void> {
-    link.socket.close(code, reason);
+    close(link.socket, code, reason);
     return this.webSocketClose(link.socket);
   }
 
   override async webSocketClose(socket: WebSocket): Promise<void> {
     for (const [id, item] of this.knocks) {
       if (item !== socket) continue;
+      // The knock keeps its place until its time is over, or knocking would be free.
       this.knocks.delete(id);
-      if (this.state?.knocks.some((knock) => knock.id === id))
-        this.update((draft) => {
-          draft.knocks = draft.knocks.filter((knock) => knock.id !== id);
-        });
       return this.publish();
     }
     for (const [seat, link] of this.links) {
@@ -1244,7 +1414,15 @@ export class Room extends DurableObject<Env> {
 
   private async emptied(): Promise<void> {
     if (!this.state || this.state.emptySince !== null) return;
-    this.update((draft) => (draft.emptySince = this.now()));
+    this.rest();
     await this.wakeBy(expiry(this.state));
+  }
+
+  /** Nobody is connected any more, so no socket can carry the counters. */
+  private rest(): void {
+    this.update((draft) => {
+      draft.emptySince = this.now();
+      draft.traffic = structuredClone(this.traffic);
+    });
   }
 }

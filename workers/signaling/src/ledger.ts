@@ -32,13 +32,15 @@ export const COST: Readonly<Record<Pool, Usage>> = {
   relay: {
     workerRequests: 0,
     requests: LEASE_FRAMES / 20 + 1,
-    rows: 1,
+    // The ledger, and the room's own count of its leases.
+    rows: 2,
     activeMs: LEASE_FRAMES * 50 + 100,
   },
 };
 /**
  * What one room block really covers. A room that needs more must reserve another block.
- * DO requests: 36 HTTP + 240 messages at 20:1 + 3 code lookups + 3 alarms + 1 reservation = 55.
+ * DO requests: 36 HTTP and code lookups + 240 messages at 20:1 + 3 alarms + 1 reservation, and
+ * 3 to spare = 55.
  */
 export const BLOCK = { requests: 36, messages: 240, rows: 94 };
 
@@ -53,7 +55,8 @@ const RELAY_WARNING = 70;
 
 export type Denied = {
   readonly ok: false;
-  readonly reason: 'daily' | 'unknown';
+  /** `room`: this room used all it may ever use. Another room can go on. */
+  readonly reason: 'daily' | 'unknown' | 'room';
   readonly resetAt: number;
 };
 export type Reserved = {

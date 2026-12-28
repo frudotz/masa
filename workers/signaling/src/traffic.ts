@@ -2,7 +2,7 @@ import type { ErrorCode } from './messages';
 import { dayOf } from './ledger';
 import type { Denied } from './ledger';
 
-type Window = { from: number; used: number };
+export type Window = { from: number; used: number };
 export const newWindow = (now: number): Window => ({ from: now, used: 0 });
 
 /** Fixed window. False when the limit is passed. */
@@ -23,7 +23,7 @@ type Closed = { readonly until: number; readonly answer: Denied };
 
 /**
  * Counters of the whole room. Every socket attachment carries a copy, so they survive
- * hibernation without a row. If the last socket closes, unused relay credit is lost, never gained.
+ * hibernation without a row. The row that marks the room as empty takes them over.
  */
 export type Traffic = {
   day: number;
@@ -31,19 +31,19 @@ export type Traffic = {
   messages: number;
   /** Relay frames left in the current lease. */
   credit: number;
-  /** Match that already got a lease. Its next lease is a renewal. */
-  leased: string | null;
   closed: { room: Closed | null; relay: Closed | null };
   window: Window;
+  /** Per seat number, so that a new connection does not start at zero. */
+  strikes: Record<number, Window>;
 };
 
 export const newTraffic = (now: number): Traffic => ({
   day: dayOf(now),
   messages: 0,
   credit: 0,
-  leased: null,
   closed: { room: null, relay: null },
   window: newWindow(now),
+  strikes: {},
 });
 
 /** Free quota does not carry over, so neither does credit. */
@@ -54,6 +54,9 @@ export function rollOver(traffic: Traffic, now: number): void {
   traffic.credit = 0;
 }
 
+/** `since` ties the request to one absence. */
+export type Ask = { readonly seat: number; readonly since: number };
+
 export type Link = {
   readonly socket: WebSocket;
   readonly seat: number;
@@ -61,6 +64,8 @@ export type Link = {
   /** Null until the seat registered. */
   keys: { readonly relay: string | null } | null;
   window: Window;
+  /** The absent seat this one wants to go on without. Lost with the socket. */
+  asks: Ask | null;
 };
 export type Attachment =
   | (Omit<Link, 'socket'> & { readonly traffic: Traffic })
@@ -70,6 +75,6 @@ export type Failure = {
   readonly type: 'error';
   readonly code: ErrorCode;
   readonly lane?: 'room' | 'relay';
-  readonly reason?: 'daily' | 'unknown';
+  readonly reason?: Denied['reason'];
   readonly resetAt?: number;
 };

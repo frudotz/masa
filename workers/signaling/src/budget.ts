@@ -35,7 +35,10 @@ export class Budget extends DurableObject<Env> {
     );
   }
 
-  /** Null: the count is unknown. Only an empty database, the very first use, counts as zero. */
+  /**
+   * Null: the count is unknown. Only an empty database, the very first use, counts as zero. That
+   * zero is stored at once, so that a first call that is refused does not look like a lost count.
+   */
   private load(day: number): Ledger | null {
     const { sql } = this.ctx.storage;
     if (!this.tables()) {
@@ -45,7 +48,9 @@ export class Budget extends DurableObject<Env> {
       sql.exec(
         'CREATE TABLE ledger (id INTEGER PRIMARY KEY, body TEXT NOT NULL)',
       );
-      return newLedger(day);
+      const ledger = newLedger(day);
+      this.save(ledger);
+      return ledger;
     }
     const [row] = sql.exec('SELECT body FROM ledger').toArray();
     try {

@@ -16,6 +16,21 @@ export const OPEN_KNOCKS = 3;
 export const RESUMES = { limit: 10, ms: 10 * MINUTE };
 export const SOCKET_RATE = { limit: 60, ms: 10 * SECOND };
 export const ROOM_RATE = { limit: 600, ms: MINUTE };
+/** Messages that no correct client sends often. One more closes the socket. */
+export const STRIKES = { limit: 20, ms: 10 * MINUTE };
+/** New links and codes by request. A kick always gets one. */
+export const ROTATES = { limit: 5, ms: 10 * MINUTE };
+export const KNOCK_TICKETS = 3;
+
+/**
+ * Budget blocks one room may ever use. ASSUMED, a generous evening of 12 h with four seats:
+ * ten matches with two changes of members each and ten reconnects per seat. From the measured
+ * steps in docs/research/P-03-room-service.md this is about 90 HTTP requests, 280 rows and
+ * 500 messages, so 3 blocks. One more for midnight and one spare.
+ */
+export const ROOM_BLOCKS = 5;
+/** Relay leases one room may ever use: ten such matches of 150 moves take 30, plus a third. */
+export const ROOM_LEASES = 40;
 
 export const HTTP_BODY_BYTES = 1_024;
 export const TEXT_BYTES = 16_384;

@@ -126,6 +126,16 @@ export function canRemove(
   );
 }
 
+/** ADR-0003: all must consent anyway, so one seat alone cannot close the way back of another. */
+export const allAsked = (
+  match: Match,
+  seat: number,
+  asked: readonly number[],
+): boolean =>
+  (match.epoch?.members ?? []).every(
+    (member) => member === seat || asked.includes(member),
+  );
+
 /** The window is open and this seat has not consented yet. */
 export function owesConsent(match: Match, seat: number): boolean {
   return (
@@ -139,6 +149,7 @@ export function owesConsent(match: Match, seat: number): boolean {
 
 export const canConsent = (match: Match, consent: Body<'CONSENT'>): boolean =>
   owesConsent(match, consent.seat) &&
+  match.start?.hash === consent.start &&
   match.removal?.seat === consent.removed &&
   match.epoch?.number === consent.epoch;
 
