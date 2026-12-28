@@ -14,21 +14,37 @@ export const ROOM_LIFE_MS = 12 * 60 * MINUTE;
 export const SEATS = 4;
 export const OPEN_KNOCKS = 3;
 export const RESUMES = { limit: 10, ms: 10 * MINUTE };
-export const SOCKET_RATE = { limit: 60, ms: 10 * SECOND };
-export const ROOM_RATE = { limit: 600, ms: MINUTE };
+/** Per seat, also over reconnects: a fair part of the 600 per minute and room of R-04. */
+export const SEAT_RATE = { limit: 150, ms: MINUTE };
+/** Per seat: commands that write a row because the sender chose so. */
+export const WRITES = { limit: 20, ms: 10 * MINUTE };
 /** Messages that no correct client sends often. One more closes the socket. */
 export const STRIKES = { limit: 20, ms: 10 * MINUTE };
 /** New links and codes by request. A kick always gets one. */
 export const ROTATES = { limit: 5, ms: 10 * MINUTE };
 export const KNOCK_TICKETS = 3;
+/**
+ * New seats and knock tickets of one invite. A seat that leaves adds the part of its share that
+ * it used. A new invite starts at zero.
+ */
+export const INVITE_ENTRIES = 20;
 
 /**
  * Budget blocks one room may ever use. ASSUMED, a generous evening of 12 h with four seats:
  * ten matches with two changes of members each and ten reconnects per seat. From the measured
  * steps in docs/research/P-03-room-service.md this is about 90 HTTP requests, 280 rows and
- * 500 messages, so 3 blocks. One more for midnight and one spare.
+ * 500 messages, so 3 blocks. Phones that lose their socket on every change of app need far more
+ * reconnects than that. A block is only taken when it is needed, so the rest costs nothing.
  */
-export const ROOM_BLOCKS = 5;
+export const ROOM_BLOCKS = 12;
+/**
+ * What one seat other than the owner's may use of that, in messages: a third of the 12 x 240.
+ * An HTTP request counts 7 and a write 2 on top, because a block has 240 / 36 / 94 of them. The
+ * same evening takes such a seat about 310, and one reconnect about 20.
+ */
+export const SEAT_SHARE = 960;
+export const REQUEST_POINTS = 7;
+export const WRITE_POINTS = 2;
 /** Relay leases one room may ever use: ten such matches of 150 moves take 30, plus a third. */
 export const ROOM_LEASES = 40;
 

@@ -224,7 +224,7 @@ describe('sockets and seats', () => {
     const offer = { type: 'description', to: 1, kind: 'offer', sdp };
     const [host, first, second] = seats as [Client, Client, Client];
     expect(await second.refusal({ ...offer, from: 0 })).toBe('format');
-    expect(await second.refusal(offer)).toBe('refused');
+    second.send(offer); // dropped without an answer
     expect(await second.refusal({ ...offer, to: 2 })).toBe('refused');
     host.send(offer);
     const received = await first.when(() =>
@@ -248,6 +248,9 @@ describe('sockets and seats', () => {
       host.frames.find(({ type }) => type === 'candidates'),
     )) as { from: number };
     expect(from).toBe(2);
+    expect(
+      first.frames.filter(({ type }) => type === 'description'),
+    ).toHaveLength(1);
     expect(second.frames.some(({ type }) => type === 'description')).toBe(
       false,
     );
@@ -608,8 +611,8 @@ describe('hostile input', () => {
     const { room, seats } = await lab.table(2);
     const valid = { type: 'state', match: null };
     const { length } = seats[1]!.frames;
-    for (let index = 0; index < 40; index++) seats[1]!.send(valid);
-    await seats[1]!.when(() => seats[1]!.frames.length === length + 40);
+    for (let index = 0; index < 130; index++) seats[1]!.send(valid);
+    await seats[1]!.when(() => seats[1]!.frames.length === length + 130);
     await lab.evict(room);
     for (let index = 0; index < 21; index++) seats[1]!.send(valid);
     expect(await seats[1]!.closed).toEqual({ code: 4008, reason: 'rate' });

@@ -24,6 +24,8 @@ export type Seat = {
   session: number;
   signingKey: string | null;
   resumes: Window;
+  /** HTTP requests of its whole life. */
+  entries: number;
 };
 export type Knock = {
   readonly id: string;
@@ -53,6 +55,8 @@ export type RoomState = {
   invite: string | null;
   /** Counts invites, so that a slow registration cannot overwrite a newer one. */
   invites: number;
+  /** New seats and knock tickets of this invite. */
+  entries: number;
   rotates: Window;
   /** False if the budget allowed a link-only room. */
   readonly codes: boolean;
@@ -105,6 +109,7 @@ export const newSeat = (
   session: 0,
   signingKey: null,
   resumes: { from: now, used: 0 },
+  entries: 1,
 });
 
 export const newTicket = (hash: string, now: number): Ticket => ({

@@ -23,7 +23,7 @@ Bodies are JSON sent as `text/plain`, so browsers send no preflight. Any query s
 | `GET /v1/socket` | `Sec-WebSocket-Protocol: masa.v1, <room>.<ticket>` | 101 |
 | `GET /v1/health` | | `ok, version, relay` |
 
-`resume` and `next` are the SHA-256 of a 256-bit token that the client chose. `current` is the token itself. Errors: 400 `format`, 403 `refused` (the same for every reason), 429 `rate`, 503 `quota` with `reason` (`daily`, `unknown`, or `room` when this room used all it may ever use) and `resetAt`, 503 `unavailable`. The socket route answers with a bare status.
+`resume` and `next` are the SHA-256 of a 256-bit token that the client chose. `current` is the token itself. Errors: 400 `format`, 403 `refused` (the same for every reason), 429 `rate`, 503 `quota` with `reason` (`daily`, `unknown`, or `room` / `seat` when this room or this seat used all it may ever use) and `resetAt`, 503 `unavailable`. The socket route answers with a bare status.
 
 A repeated join and a resume share one limit per seat, 10 in 10 minutes. One knock gets three tickets.
 
@@ -32,7 +32,7 @@ A repeated join and a resume share one limit per seat, 10 in 10 minutes. One kno
 | From a seat | Meaning |
 |---|---|
 | `register {signingKey, relayKey or null}` | first message on every connection |
-| `description {to, kind, sdp}`, `candidates {to, candidates}` | signaling, only to or from the hub |
+| `description {to, kind, sdp}`, `candidates {to, candidates}` | signaling, only to or from the hub; anything else is dropped without an answer |
 | `missing {seat}`, `return` | absence |
 | `remove {seat}` | asks to go on without an absent seat; ask again after a reconnect |
 | `state {match or null}` | everything again, for this seat; `match` names an earlier match |
@@ -46,13 +46,19 @@ A repeated join and a resume share one limit per seat, 10 in 10 minutes. One kno
 | `room` | full public state after each change: seats, owner, hub, match id, epoch, `away` with `asked`, `removal`, `ended`; knocks for the owner |
 | `description`, `candidates` | with `from` and `connection` stamped by the room |
 | `invite {secret, code}`, `knock {until}` | new invite for the owner; answer to a waiting visitor |
-| `error {code}` | `format, refused, offline, key-locked, removed, epoch, relay-off, unavailable, quota` |
+| `error {code}` | `format, refused, rate, offline, key-locked, removed, epoch, relay-off, unavailable, quota` |
 | `ROSTER`, `EPOCH_GRANT`, `BASE_CERTIFICATE` | signed evidence |
 | binary | relay frame with the real sender |
 
 Close codes: 1000 left, 1009 size, 4001 replaced (do not reconnect), 4003 removed, 4004 expired, 4008 rate or too many faults.
 
-`format`, `refused`, `removed` and messages after `quota` are faults. The 21st within 10 minutes closes the socket. The count belongs to the seat number, so a new connection does not reset it.
+Limits per seat, all of which go on after a reconnect and start fresh for the next player on that seat:
+- 150 messages and frames per minute, then 4008. No seat is closed because of another one's traffic.
+- 20 faults in 10 minutes, then 4008. Faults are `format`, `refused` and messages after a `quota` of the `room` lane. Relay frames after the end of the relay quota are no faults: each socket is told once, and the rest is dropped.
+- 20 chosen writes in 10 minutes, then the error `rate`: a new key, `missing`, `admit`, `lock`, `next`. Commands that change nothing write nothing. `return` is not limited, because others could use that to keep a seat out.
+- For every seat but the owner's, 960 points of the room cap below, then `quota` with reason `seat`. A message is 1 point, an HTTP request 7, a chosen write 2 more.
+
+`leave` and the owner's `kick` work without any budget.
 
 ## Change of members
 
@@ -95,7 +101,7 @@ Updated R-06 table, from `node experiments/r06-cost/model.mjs`. It counts the co
 
 The room charges of ADR-0007 (36 / 55 / 94 / 20 s) stay. A lease is now charged **2 rows instead of 1**, because the room also stores its lease count. DO requests still limit the leases, so the capacity table does not change. A four-seat room uses 33% / 31% / 36% of the three counted ones. Three times its rows would be 102, above 94. That does not break the budget: each room counts its own use and must reserve another block before it goes on.
 
-**Active time.** MEASURED, 5 runs: 30 to 35 ms per room and 80 to 103 ms per relayed match, as wall time from sending to the last visible effect, added up, client signatures included. This is not billed time. workerd used 44 to 67 µs CPU per relay frame, read from `ps` with its 10 ms steps. An idle room with two open sockets left memory by itself within 12 s and wrote and sent nothing (n = 3). Billed active time is **BLOCKED**.
+**Active time.** MEASURED, 6 runs: 30 to 37 ms per room and 80 to 103 ms per relayed match, as wall time from sending to the last visible effect, added up, client signatures included. This is not billed time. workerd used 44 to 67 µs CPU per relay frame, read from `ps` with its 10 ms steps. An idle room with two open sockets left memory by itself within 12 s and wrote and sent nothing (n = 3). Billed active time is **BLOCKED**.
 
 ## Cost per attacker action
 
@@ -107,23 +113,32 @@ Costs are MEASURED by `cost.test.ts`. Shares are calculated by `model.mjs` from 
 | Create | 1 | 2 | 6 | 5 per minute and address, then the budget |
 | Wrong code | 1 | 1 | 0 | 30 entries per minute and address |
 | Unknown room or ticket | 1 | 1 | 0 | the same 30 |
-| Knock without a socket | 1 | 2 | 1 | the same 30; 3 open knocks per room for 60 s each, 3 tickets each; room cap |
-| Resume and connect | 2 | 2 | 2 | 10 per 10 minutes and seat; room cap |
-| Junk message | 0 | 0.05 | 0 | closed at the 21st in 10 minutes; room cap |
+| Knock without a socket | 1 | 2 | 1 | the same 30; 3 open knocks per room for 60 s each, 3 tickets each; 20 entries per invite |
+| Resume and connect | 2 | 2 | 2 | 10 per 10 minutes and seat; seat share |
+| Leave, join again and connect | 2 | 2.1 | 4 | 20 entries per invite, and a leaving seat adds what it used |
+| Junk message | 0 | 0.05 | 0 | closed at the 21st in 10 minutes; seat share |
+| Valid message without a write | 0 | 0.05 | 0 | 150 per minute; seat share |
+| Write such as `missing` or `lock` | 0 | 0.05 | 1 | 20 per 10 minutes; seat share, for the owner the room cap |
 | Rotate, owner only | 0 | 1.05 | 4 | 5 per 10 minutes; room cap |
 
-**Room cap:** 5 blocks and 40 relay leases for the whole life of a room. A generous evening (ASSUMED: 12 h, four seats, ten matches of 150 moves with two member changes each, ten reconnects per seat) needs 3 blocks and 30 leases.
+**Room cap:** 12 blocks and 40 relay leases for the whole life of a room. A generous evening (ASSUMED: 12 h, four seats, ten matches of 150 moves with two member changes each, ten reconnects per seat) needs 3 blocks and 30 leases. The rest is for phones that reconnect on every change of app; a block is taken only when it is needed.
+
+**Seat share:** 960 points are at most 4 blocks. The same evening takes a guest about 310.
 
 | Attacker | At most per day |
 |---|---|
-| One hostile guest in a room | 1.1% of the project's room blocks and 4.3% of its relay leases |
+| One hostile guest that stays | 4 of the room's 12 blocks, 0.9% of the project's; 4.3% of its relay leases |
+| One hostile guest that leaves and joins again | about 8 of the 12 blocks (calculated), then its invite is used up |
+| One hostile owner, per room | 2.7% of the project's room blocks and 4.3% of its relay leases |
 | One address: joins, resumes, sockets | 43% of the account's DO requests |
 | One address: creates | no new rooms after 86 minutes; 14% of the account's DO requests |
 | One address: requests of any kind | **100% of the account's Worker requests**, because a refused request counts too |
 
 Remaining limits, all outages and never a bill:
-- One hostile guest can use up its own room's cap in a few minutes of valid messages. The room then refuses everything, also a kick, and the players need a new room.
-- Somebody who knows the code can keep the three knock places busy. Locking the room or a new code ends that.
+- A new player starts without faults and with a new share, so an abuser that leaves and joins again does too. What is left to it: about 20 entries per invite, fewer the more it used. Only the owner can make a new invite.
+- An invite can be used up on purpose, or its three knock places kept busy. Honest visitors are then refused until the owner makes a new one.
+- Two or three hostile guests together can still use up a room, and one can use up its relay leases. The others can go on directly or in a new room.
+- The share also meets an honest guest with a bad connection: after about 48 reconnects in one room (calculated) it is refused for good (`seat`) and needs a new room.
 - The address figures ASSUME an exact rate limiter. The platform's own limiter counts per location, so many locations or addresses pass more.
 
 ## Rules broken on purpose

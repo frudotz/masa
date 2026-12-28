@@ -28,16 +28,20 @@ import type { Denied, Reservation } from './ledger';
 import {
   CLOSE,
   KNOCK_MS,
+  INVITE_ENTRIES,
   KNOCK_TICKETS,
   OPEN_KNOCKS,
+  REQUEST_POINTS,
   ROOM_BLOCKS,
   ROOM_LEASES,
   ROOM_LIFE_MS,
-  ROOM_RATE,
   ROTATES,
-  SOCKET_RATE,
+  SEAT_RATE,
+  SEAT_SHARE,
   STRIKES,
   TEXT_BYTES,
+  WRITE_POINTS,
+  WRITES,
 } from './limits';
 import {
   allAsked,
@@ -74,7 +78,7 @@ import {
   newTicket,
 } from './state';
 import type { RoomState, Seat } from './state';
-import { newTraffic, newWindow, rollOver, tick } from './traffic';
+import { newSeatCount, newTraffic, newWindow, rollOver, tick } from './traffic';
 import type { Ask, Attachment, Failure, Link, Traffic } from './traffic';
 
 export type Refused = { readonly ok: false; readonly reason: 'refused' };
@@ -96,11 +100,7 @@ const refused: Refused = { ok: false, reason: 'refused' };
 const tooOften: TooOften = { ok: false, reason: 'rate' };
 const UNKNOWN_MS = 60_000;
 /** The others also happen to correct clients, for example when a seat just went offline. */
-const FAULTS: ReadonlySet<ErrorCode> = new Set([
-  'format',
-  'refused',
-  'removed',
-]);
+const FAULTS: ReadonlySet<ErrorCode> = new Set(['format', 'refused']);
 const p256 = { name: 'ECDSA', namedCurve: 'P-256' };
 const text = new TextEncoder();
 /** A socket may already be broken. Its close event follows, and the others must not suffer. */
@@ -285,7 +285,7 @@ export class Room extends DurableObject<Env> {
   private async extend(): Promise<Denied | null> {
     if (!this.state) return denied('unknown', this.now());
     if (this.affordable()) return null;
-    if (this.state.allowance.total >= ROOM_BLOCKS) return this.usedUp();
+    if (this.state.allowance.total >= ROOM_BLOCKS) return this.usedUp('room');
     const closed = this.closedLane('room');
     if (closed) return closed;
     const answer = await this.reserve((budget) => budget.reserve('extend'));
@@ -305,8 +305,33 @@ export class Room extends DurableObject<Env> {
     return null;
   }
 
-  private usedUp(): Denied {
-    return { ok: false, reason: 'room', resetAt: expiry(this.state!) };
+  private usedUp(reason: 'room' | 'seat'): Denied {
+    return { ok: false, reason, resetAt: expiry(this.state!) };
+  }
+
+  private counts(seat: number) {
+    return (this.traffic.seats[seat] ??= newSeatCount(this.now()));
+  }
+
+  /** So that one guest cannot use up the room for the others. The room is the owner's anyway. */
+  private overShare(seat: number): Denied | null {
+    return this.used(seat) > SEAT_SHARE ? this.usedUp('seat') : null;
+  }
+
+  private used(seat: number): number {
+    const known = this.seat(seat);
+    if (!known || seat === this.state!.owner) return 0;
+    return this.counts(seat).used + known.entries * REQUEST_POINTS;
+  }
+
+  /** For commands a seat can repeat as often as it likes. False if it did that too often. */
+  private mayWrite(link: Link): boolean {
+    const counts = this.counts(link.seat);
+    const within = tick(counts.writes, this.now(), WRITES);
+    if (within) counts.used += WRITE_POINTS;
+    this.checkpoint();
+    if (!within) this.fail(link, 'rate');
+    return within;
   }
 
   /** Remembers a refusal until the reset, or for a minute if the budget did not answer. */
@@ -370,6 +395,7 @@ export class Room extends DurableObject<Env> {
       publicKey: bytesToHex(new Uint8Array(publicKey)),
       invite: invite!,
       invites: 1,
+      entries: 0,
       rotates: newWindow(now),
       codes: answer.code,
       code: answer.code ? codeHash! : null,
@@ -420,12 +446,15 @@ export class Room extends DurableObject<Env> {
       const state = this.live();
       if (!state || !same(state.invite, proof)) return null;
       const known = state.seats.find((seat) => same(seat.resume, resume));
-      return known?.seat ?? (state.locked ? null : freeSeat(state));
+      if (known) return known.seat;
+      return state.locked || state.entries >= INVITE_ENTRIES
+        ? null
+        : freeSeat(state);
     };
     const early = target();
     if (early === null) return refused;
     if (this.tooOften(early)) return tooOften;
-    const closed = await this.afford();
+    const closed = this.overShare(early) ?? (await this.afford());
     if (closed) return closed;
     // From here to the end nothing can run in between.
     const seat = target();
@@ -434,8 +463,11 @@ export class Room extends DurableObject<Env> {
     const now = this.now();
     return this.update((draft) => {
       let entry = draft.seats.find((item) => item.seat === seat);
-      if (entry) countResume(entry, now);
-      else {
+      if (entry) {
+        countResume(entry, now);
+        entry.entries++;
+      } else {
+        draft.entries++;
         entry = newSeat(seat, name, resume, now);
         draft.seats.push(entry);
       }
@@ -455,6 +487,7 @@ export class Room extends DurableObject<Env> {
     const allowed = (): boolean => {
       const state = this.live();
       if (!state || state.locked || !same(state.code, proof)) return false;
+      if (state.entries >= INVITE_ENTRIES) return false;
       const open = state.knocks.filter(({ until }) => this.now() < until);
       const known = open.find((item) => same(item.resume, resume));
       return known
@@ -477,6 +510,7 @@ export class Room extends DurableObject<Env> {
       }
       entry.ticket = newTicket(hash, now);
       entry.tickets++;
+      draft.entries++;
       draft.allowance.requests += 2; // and the lookup of the code
       return { ok: true, room: draft.id, ticket, until: entry.until };
     });
@@ -495,7 +529,7 @@ export class Room extends DurableObject<Env> {
     const early = find();
     if (!early) return refused;
     if (this.tooOften(early.seat)) return tooOften;
-    const closed = await this.afford();
+    const closed = this.overShare(early.seat) ?? (await this.afford());
     if (closed) return closed;
     const found = find();
     if (!found) return refused;
@@ -504,6 +538,7 @@ export class Room extends DurableObject<Env> {
     return this.update((draft) => {
       const seat = draft.seats.find((item) => item.seat === found.seat)!;
       countResume(seat, now);
+      seat.entries++;
       if (found.step === 'rotate') {
         seat.previous = seat.resume;
         seat.resume = next;
@@ -536,6 +571,7 @@ export class Room extends DurableObject<Env> {
       const connection = this.update((draft) => {
         const entry = draft.seats.find((item) => item.seat === seat.seat)!;
         entry.ticket = null;
+        entry.entries++;
         draft.emptySince = null;
         draft.traffic = null;
         draft.allowance.requests++;
@@ -578,7 +614,7 @@ export class Room extends DurableObject<Env> {
       seat,
       connection,
       keys: null,
-      window: newWindow(this.now()),
+      told: 0,
       asks: null,
     });
     this.checkpoint();
@@ -615,12 +651,10 @@ export class Room extends DurableObject<Env> {
 
   /** Whoever goes on like this is cut off, also after a new connection. */
   private strike(link: Link): void {
-    const { strikes } = this.traffic;
-    const now = this.now();
-    const within = tick((strikes[link.seat] ??= newWindow(now)), now, STRIKES);
+    if (this.links.get(link.seat) !== link) return;
+    const within = tick(this.counts(link.seat).strikes, this.now(), STRIKES);
     this.checkpoint();
-    if (!within && this.links.get(link.seat) === link)
-      this.ctx.waitUntil(this.hangUp(link, CLOSE.rate, 'rate'));
+    if (!within) this.ctx.waitUntil(this.hangUp(link, CLOSE.rate, 'rate'));
   }
 
   private quota(link: Link, lane: 'room' | 'relay', answer: Denied): void {
@@ -780,11 +814,9 @@ export class Room extends DurableObject<Env> {
     if (!link || !this.live()) return close(socket, CLOSE.removed, 'removed');
     const now = this.now();
     rollOver(this.traffic, now);
-    const withinRate =
-      tick(link.window, now, SOCKET_RATE) &&
-      tick(this.traffic.window, now, ROOM_RATE);
+    const withinRate = tick(this.counts(link.seat).messages, now, SEAT_RATE);
     const frame = typeof data !== 'string';
-    if (!frame) this.traffic.messages++;
+    if (!frame) this.countMessage(link);
     this.checkpoint();
     if (!withinRate) return this.hangUp(link, CLOSE.rate, 'rate');
     if (
@@ -803,14 +835,26 @@ export class Room extends DurableObject<Env> {
     }
   }
 
+  private countMessage(link: Link): void {
+    this.traffic.messages++;
+    this.counts(link.seat).used++;
+  }
+
   private async text(link: Link, data: string): Promise<void> {
-    const closed = await this.afford();
-    if (closed) return this.overQuota(link, 'room', closed);
-    if (data.startsWith('{"payload":')) {
+    const evidence = data.startsWith('{"payload":');
+    const command = evidence ? null : parseCommand(data);
+    // Ending something must work without any budget. Each needs a seat, and seats are paid for.
+    const ending =
+      command?.type === 'leave' ||
+      (command?.type === 'kick' && link.seat === this.state!.owner);
+    if (!ending) {
+      const closed = this.overShare(link.seat) ?? (await this.afford());
+      if (closed) return this.overQuota(link, 'room', closed);
+    }
+    if (evidence) {
       await this.evidence(link, data);
       return this.remind(link);
     }
-    const command = parseCommand(data);
     if (!command) return this.fail(link, 'format');
     return this.command(link, command);
   }
@@ -823,11 +867,12 @@ export class Room extends DurableObject<Env> {
         return this.register(link, command.signingKey, command.relayKey);
       case 'description':
       case 'candidates': {
-        // Star topology: two guests never learn each other's addresses.
+        // Star topology: two guests never learn each other's addresses. No answer, because it may
+        // still be meant for the hub of a moment ago.
         const hub = this.hub();
         const { to, ...content } = command;
-        if (to === seat || (to !== hub && seat !== hub))
-          return this.fail(link, 'refused');
+        if (to === seat) return this.fail(link, 'refused');
+        if (to !== hub && seat !== hub) return;
         const target = this.links.get(to);
         if (!target) return this.fail(link, 'offline');
         return this.send(target, {
@@ -860,9 +905,14 @@ export class Room extends DurableObject<Env> {
       case 'rotate':
         return this.rotate(link);
       case 'lock':
+        if (command.locked === state.locked) return this.show(link);
+        if (!this.mayWrite(link)) return;
         this.update((draft) => (draft.locked = command.locked));
         return this.publish();
       case 'next':
+        // Nothing to clear: the match id is still unused.
+        if (!state.match.start) return this.show(link);
+        if (!this.mayWrite(link)) return;
         return this.nextMatch(link);
     }
   }
@@ -885,6 +935,7 @@ export class Room extends DurableObject<Env> {
         return this.fail(link, 'key-locked');
       if (seats.some((item) => item.signingKey === signingKey))
         return this.fail(link, 'refused');
+      if (!this.mayWrite(link)) return;
       this.update((draft) => {
         const entry = draft.seats.find((item) => item.seat === link.seat)!;
         entry.signingKey = signingKey;
@@ -913,6 +964,7 @@ export class Room extends DurableObject<Env> {
       return this.fail(owner, 'refused');
     if (accept && (state.locked || seat === null))
       return this.fail(owner, 'refused');
+    if (!this.mayWrite(owner)) return;
     this.update((draft) => {
       draft.knocks = draft.knocks.filter((item) => item.id !== id);
       if (!accept) return;
@@ -946,7 +998,7 @@ export class Room extends DurableObject<Env> {
   private async rotate(link: Link): Promise<void> {
     const { code, rotates } = this.state!;
     if (!tick({ ...rotates }, this.now(), ROTATES))
-      return this.fail(link, 'refused');
+      return this.fail(link, 'rate');
     this.update((draft) => {
       tick(draft.rotates, this.now(), ROTATES);
       this.revoke(draft);
@@ -958,6 +1010,7 @@ export class Room extends DurableObject<Env> {
   private revoke(draft: RoomState): void {
     draft.invite = null;
     draft.invites++;
+    draft.entries = 0;
     draft.code = null;
     draft.knocks = [];
     if (!draft.codes) return;
@@ -982,19 +1035,21 @@ export class Room extends DurableObject<Env> {
     kicked = false,
   ): Promise<void> {
     const link = this.links.get(seat);
+    // Its invite pays, so that leaving and joining again is no way to a new share.
+    const entries = Math.floor((this.used(seat) * INVITE_ENTRIES) / SEAT_SHARE);
     this.update((draft) => {
+      draft.entries += entries;
       draft.seats = draft.seats.filter((item) => item.seat !== seat);
       if (draft.owner === seat)
         draft.owner = heirOf(draft, (item) => this.links.has(item));
       loseForGood(draft.match, seat, this.now());
       if (kicked) this.revoke(draft);
     });
-    if (kicked) {
-      // The owner decided about this person. The next one on this seat starts fresh.
-      delete this.traffic.strikes[seat];
-      this.dropKnocks();
-    }
+    if (kicked) this.dropKnocks();
     this.links.delete(seat);
+    // The next player on this seat starts fresh.
+    delete this.traffic.seats[seat];
+    this.checkpoint();
     if (link) close(link.socket, code, reason);
     if (this.state!.seats.length === 0)
       return this.destroy(CLOSE.expired, 'expired');
@@ -1093,7 +1148,11 @@ export class Room extends DurableObject<Env> {
     switch (command.type) {
       case 'missing': {
         const { seat } = command;
+        // Two seats often report the same loss at the same time.
+        if (match.away.some((item) => item.seat === seat))
+          return this.show(link);
         if (!canReport(match, by, seat)) return this.fail(link, 'refused');
+        if (!this.mayWrite(link)) return;
         this.update((draft) =>
           draft.match.away.push({ seat, since: now, gone: false }),
         );
@@ -1104,6 +1163,7 @@ export class Room extends DurableObject<Env> {
         if (answer === 'removed') return this.fail(link, 'removed');
         if (answer === 'not-away' || !link.keys)
           return this.fail(link, 'refused');
+        // Not limited: each needs a report before, and nobody may be kept out by many of them.
         this.update((draft) => {
           draft.match.away = draft.match.away.filter(({ seat }) => seat !== by);
         });
@@ -1314,11 +1374,7 @@ export class Room extends DurableObject<Env> {
     const frame = parseRelay(bytes);
     // A refused frame is paid by the room, as a text message is. A lease pays the others.
     const refuse = async (code: ErrorCode) => {
-      this.traffic.messages++;
-      this.checkpoint();
-      const closed = await this.afford();
-      if (closed) this.overQuota(link, 'room', closed);
-      else this.fail(link, code);
+      if (await this.payFrame(link)) this.fail(link, code);
     };
     if (!frame || frame.from !== RELAY_BROADCAST) return refuse('format');
     if (this.env.RELAY !== 'on') return refuse('relay-off');
@@ -1340,7 +1396,7 @@ export class Room extends DurableObject<Env> {
       frame.to === RELAY_BROADCAST
         ? others
         : others.filter((item) => item.seat === frame.to);
-    if (seat !== hub && frame.to !== hub) return refuse('refused');
+    if (seat !== hub && frame.to !== hub) return refuse('offline');
     if (targets.length === 0 || targets.length !== frame.records.length)
       return refuse('offline');
     if (this.traffic.credit <= 0 && !(await this.lease(link))) return;
@@ -1354,25 +1410,43 @@ export class Room extends DurableObject<Env> {
     );
   }
 
+  /** A frame that no lease covers counts like a text message. */
+  private async payFrame(link: Link): Promise<boolean> {
+    this.countMessage(link);
+    this.checkpoint();
+    const closed = this.overShare(link.seat) ?? (await this.afford());
+    if (closed) this.overQuota(link, 'room', closed);
+    return !closed;
+  }
+
   private async lease(link: Link): Promise<boolean> {
     const now = this.now();
     const { match, leases } = this.state!;
     const closed = this.closedLane('relay');
     if (closed) {
-      this.overQuota(link, 'relay', closed);
+      // Frames may still be on their way. Each socket is told once, the rest is dropped.
+      const { until } = this.traffic.closed.relay!;
+      const told = link.told === until;
+      link.told = until;
+      if ((await this.payFrame(link)) && !told)
+        this.quota(link, 'relay', closed);
       return false;
     }
     const kind = leases.match === match.id ? 'renew' : 'first';
     // Holds later frames back, so that their order stays.
     const answer =
       leases.used >= ROOM_LEASES
-        ? this.usedUp()
+        ? this.usedUp('room')
         : await this.ctx.blockConcurrencyWhile(() =>
             this.reserve((budget) => budget.reserve(kind)),
           );
     if (!answer.ok) {
       this.closeLane('relay', answer);
-      for (const item of this.links.values()) this.quota(item, 'relay', answer);
+      for (const item of this.links.values()) {
+        item.told = this.traffic.closed.relay!.until;
+        this.quota(item, 'relay', answer);
+      }
+      this.checkpoint();
       return false;
     }
     this.update((draft) => {

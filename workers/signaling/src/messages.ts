@@ -144,7 +144,9 @@ export type ErrorCode =
   | 'format'
   /** Known, but this seat may not do it, or not now. */
   | 'refused'
-  /** The receiver has no open socket. */
+  /** Too many changes. Try again some minutes later. */
+  | 'rate'
+  /** The receiver has no open socket, or it is a relay frame for an earlier hub. */
   | 'offline'
   /** A signing key cannot change during a match. */
   | 'key-locked'

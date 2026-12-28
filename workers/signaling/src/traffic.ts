@@ -32,18 +32,29 @@ export type Traffic = {
   /** Relay frames left in the current lease. */
   credit: number;
   closed: { room: Closed | null; relay: Closed | null };
-  window: Window;
-  /** Per seat number, so that a new connection does not start at zero. */
-  strikes: Record<number, Window>;
+  /** By seat number. A new connection goes on with them, a new player starts at zero. */
+  seats: Record<number, SeatCount>;
 };
+type SeatCount = {
+  readonly messages: Window;
+  readonly strikes: Window;
+  readonly writes: Window;
+  /** Its use of the room's lifetime cap, see SEAT_SHARE. */
+  used: number;
+};
+export const newSeatCount = (now: number): SeatCount => ({
+  messages: newWindow(now),
+  strikes: newWindow(now),
+  writes: newWindow(now),
+  used: 0,
+});
 
 export const newTraffic = (now: number): Traffic => ({
   day: dayOf(now),
   messages: 0,
   credit: 0,
   closed: { room: null, relay: null },
-  window: newWindow(now),
-  strikes: {},
+  seats: {},
 });
 
 /** Free quota does not carry over, so neither does credit. */
@@ -63,7 +74,8 @@ export type Link = {
   readonly connection: number;
   /** Null until the seat registered. */
   keys: { readonly relay: string | null } | null;
-  window: Window;
+  /** The end of the relay pause that this socket was told about. */
+  told: number;
   /** The absent seat this one wants to go on without. Lost with the socket. */
   asks: Ask | null;
 };

@@ -43,8 +43,8 @@ describe('routing', () => {
     expect(await second.refusal(spoofed)).toBe('format');
     expect(await second.refusal(new Uint8Array(5))).toBe('format');
     expect(await second.refusal(frameTo(0).slice(0, 40))).toBe('format');
-    expect(await second.refusal(frameTo(1))).toBe('refused');
-    expect(await second.refusal(frameTo(255, 64, 2))).toBe('refused');
+    expect(await second.refusal(frameTo(1))).toBe('offline');
+    expect(await second.refusal(frameTo(255, 64, 2))).toBe('offline');
     expect(await second.refusal(frameTo(0, 64, 1, 2))).toBe('epoch');
     expect(await host.refusal(frameTo(255, 64, 1))).toBe('offline');
     expect(await host.refusal(frameTo(3))).toBe('offline');
@@ -91,7 +91,7 @@ describe('routing', () => {
         seats[1]!.send(frameTo(0));
       await arrived(seats[0]!, sent);
       await lab.evict(room);
-      await lab.advance(10_000);
+      await lab.advance(30_000);
     }
     const counts = await lab.counts();
     expect(counts).toMatchObject({ messages: 350, rows: 2, budgetRows: 2 });
@@ -199,54 +199,54 @@ describe('quota exhaustion', () => {
     expect(others.every(({ status }) => status === 200)).toBe(true);
     const chatter = async (count: number) => {
       for (let sent = 0; sent < count; sent += 50) {
-        await lab.advance(10_000);
+        await lab.advance(30_000);
         const frames = seats[1]!.frames.length;
         for (let index = 0; index < 50; index++)
           seats[1]!.send({ type: 'state', match: null });
         await seats[1]!.when(() => seats[1]!.frames.length >= frames + 50);
       }
     };
-    const errors = () =>
-      seats[1]!.frames.flatMap((frame) =>
+    const errors = (seat = 1) =>
+      seats[seat]!.frames.flatMap((frame) =>
         frame.type === 'error' ? [frame] : [],
       );
     await chatter(250); // passes the block and takes the ninth and last one
     expect(errors()).toEqual([]);
     await lab.evict(room);
     await lab.counts();
-    for (let sent = 0; sent < 300 && errors().length === 0; sent += 50) {
-      await lab.advance(10_000);
-      const frames = seats[1]!.frames.length;
+    for (let sent = 0; sent < 300 && errors(2).length === 0; sent += 50) {
+      await lab.advance(30_000);
+      const frames = seats[2]!.frames.length;
       for (let index = 0; index < 50; index++)
-        seats[1]!.send({ type: 'state', match: null });
+        seats[2]!.send({ type: 'state', match: null });
       await Promise.race([
-        seats[1]!.closed,
-        seats[1]!.when(() => seats[1]!.frames.length >= frames + 50),
+        seats[2]!.closed,
+        seats[2]!.when(() => seats[2]!.frames.length >= frames + 50),
       ]);
     }
-    expect(errors().at(-1)).toMatchObject({
+    expect(errors(2).at(-1)).toMatchObject({
       code: 'quota',
       lane: 'room',
       reason: 'daily',
     });
     // It went on after that, so it was cut off.
-    expect((await seats[1]!.closed).code).toBe(4008);
+    expect((await seats[2]!.closed).code).toBe(4008);
     // The budget was asked once, not once per message.
     expect((await lab.counts()).budgetRequests).toBe(1);
     const next = token();
     const refused = await lab.post('/v1/resume', {
       room,
-      current: seats[1]!.resume,
+      current: seats[2]!.resume,
       next: hashOf(next),
     });
     expect(refused.body.error).toBe('quota');
     // The relay has its own budget and goes on.
-    await lab.advance(10_000);
-    seats[2]!.send(frameTo(0));
+    await lab.advance(30_000);
+    seats[1]!.send(frameTo(0));
     await arrived(seats[0]!, 1);
     // Tomorrow the same token still works.
     await lab.advance(DAY - (lab.now() % DAY));
-    expect((await seats[1]!.reconnect()).seat).toBe(1);
+    expect((await seats[2]!.reconnect()).seat).toBe(2);
     await lab.stop();
   });
 
@@ -256,7 +256,7 @@ describe('quota exhaustion', () => {
     const send = async (count: number, from = 0) => {
       const [host, sender] = table.seats as [Client, Client];
       for (let sent = 0; sent < count; sent += 50) {
-        await lab.advance(10_000);
+        await lab.advance(30_000);
         for (let index = 0; index < 50; index++) sender.send(frameTo(0));
         await arrived(host, from + sent + 50);
       }
@@ -281,7 +281,7 @@ describe('quota exhaustion', () => {
     );
     await send(4 * 300, 14 * 300);
     expect(await leasesOf(lab)).toBe(18);
-    await lab.advance(10_000);
+    await lab.advance(30_000);
     const error = await table.seats[1]!.ask(frameTo(0), 'error');
     expect(error).toMatchObject({ code: 'quota', lane: 'relay' });
     // Signaling is not affected.
