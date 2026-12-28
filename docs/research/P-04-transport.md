@@ -21,7 +21,7 @@ await session.resume();                         // after a reload; false if ther
 session.admit(knock, true); session.removeSeat(seat); session.lock(true); session.rotateInvite();
 session.setGame(terms); session.setReady(true);
 session.startMatch(); session.rematch();        // null, or why not
-await session.act(payload);                     // false: not stored and not sent
+await session.act(payload);                     // false: not stored and not sent, also if too large
 session.continueWithoutSeat();                  // only after the player chose it
 session.retryConnection(); await session.leaveRoom(); session.close();
 ```
@@ -36,8 +36,12 @@ Differences from `apps/web`'s `ConnectionAdapter`:
 | `waitingForSeatName`, `removeSeat(seatId)` | seat numbers; a seat also has `id` |
 | `errorCode`, `quota` | rejected promises, `service` (state of the room connection) and `obstacle {reason, resetAt, ways}` |
 | `lastResult`, `finishMatch` | `match.result` comes from the signed log. Nobody can declare a result |
-| nothing | `knocks`, `knockUntil`, `match.removal {seat, from, possible, asked, chosen}`, `match.deadline`, `match.watching`, `match.problem` |
+| nothing | `knocks`, `knockUntil`, `match.removal {seat, from, possible, asked, chosen}`, `match.deadline`, `match.stalled {seats, since}`, `match.watching`, `match.problem` |
 | `addBot`, `startLocalMatch`, manual codes, `simulateMode` | not here: P-06, P-09 and the fake adapter |
+
+**`match.stalled`** is set when a connected seat still owes its step after the last question of rule 8 (124 s), and is null again after any progress. The match does not end by itself, nothing more is sent, and no seat is judged (ADR-0003: any seat can stall). Show who is awaited and offer: ask again (`retryConnection()`), for the owner `removeSeat(seat)`, and `leaveRoom()`. A guest sees only its hub, so it names the hub also when that waits for another guest.
+
+`joinByCode` and `joinByInvite` first take a stored seat of that room back, so a member does not knock again. If the room cannot answer at that moment they reject, for example with `unreachable`, and the seat stays stored. `leaveRoom()` changes the snapshot at once and resolves when the room has heard it, after 2 s at most.
 
 `mode` never is `manual` or `local`. All times in the snapshot are local clock times.
 
@@ -50,13 +54,16 @@ Differences from `apps/web`'s `ConnectionAdapter`:
 5. The rules of the game are checked before `gameChecked: true`.
 6. A lost seat pauses the match. It can come back for the first 30 s without any alternative. Then the players may choose to go on, and the room closes the way back only when all of them have. After 120 s, or 30 s of missing agreement, the match ends without a result. All timers are one-shot.
 7. A failed write stops the step before any signature. The problem `storage` stays until a write works again. A retry writes first, and only then asks others.
-8. **Against standing still:** while the match is unfinished and a linked seat, or the own disk, owes this page its next step, it sends one SYNC after 4, 8, 16, 32 and 64 s and then stops. Progress or a new link starts anew. Nobody owes anything while a player thinks, so thinking costs nothing. A page that should have a match but has no START asks for it by the same rule.
+8. **Against standing still:** while the match is unfinished and a linked seat, or the own disk, owes this page its next step, it sends one SYNC after 4, 8, 16, 32 and 64 s and then stops. Progress or a new link starts anew. Nobody owes anything while a player thinks, so thinking costs nothing. A page that should have a match but has no START asks for it by the same rule. After the last question `match.stalled` names the seats.
 9. A proposal and its detail are one item. An item longer than a packet or relay frame goes in numbered parts, up to 65,535 bytes. A detail above that ends in `game-failed` at the host, before anything is stored.
 10. Times of an absence and of a change of members are stored with the state. A reload does not start a deadline again.
-11. Only seats in the START get anything of a match: no proposal, detail, SYNC or certificate goes to a later visitor.
+11. Only players of the START get anything of a match: no proposal, detail, SYNC or certificate goes to a later visitor. A player is a seat number with the signing key and session of the START roster, compared with the room's newest roster, so a visitor on a freed number is none.
 12. A guest signs a START only for the terms and the authority it saw when its player pressed ready. The vote is stored first, one for each match id and roster. Changed terms need a new ready. If an unfinished start with other terms was signed already, the host registers new relay keys once, which gives a new roster.
 13. A player's choice to go on belongs to one absence (`away.since`).
-14. A hostile guest is bounded: one BASE per seat, 16 pieces of evidence, the log at most every 2 s per link, the START certificate at most every 2 s, and only the authority can cause `entry-refused`.
+14. A hostile guest is bounded: one BASE per seat, 16 pieces of evidence, ten answered offers a minute, and only the authority can cause `entry-refused`. For repeated questions see rule 15.
+15. **A guest that asks too much slows only itself.** Log rows and what follows them are sent when nothing else waits. There is one answer at a time for each seat, from the row it names. Questions without progress are answered after 2, 4, 8, 16 and then every 32 s, which is sooner than an honest seat asks; 64 calm seconds start anew. Over the relay all answers together take at most 40 of the 120 messages a minute, the seats in turn. Three refused moves are answered at once, more of them at the same growing distances. The START certificate follows the same distances. At most 131,070 bytes wait for one seat; with more the queue is dropped and the seat gets the state once.
+16. A move is checked for size inside a PROPOSAL before it is stored. If it does not fit, `act()` returns false; the host refuses such a move of a guest.
+17. A stored seat is replaced only after the room has confirmed another one.
 
 ### Fence
 
@@ -115,13 +122,23 @@ MEASURED, `MEASURE=1 corepack pnpm vitest run packages/network/src/cost.test.ts 
 
 - A move writes no text message, so it costs no signaling. A direct move costs the room nothing. `experiments/r06-cost/model.mjs` stays valid and slightly pessimistic.
 - The largest frame was 3,771 of 4,096 bytes (four seats, toy game with one number per move). A broadcast to three guests has 1,333 bytes per seat. An entry with larger facts goes out as three frames instead of one, which makes a move cost `n + 4` (calculated). A detail above about 4,000 bytes adds one frame per guest and further 4,000 bytes.
-- **Rule 8** adds nothing to a move without a loss: the table above did not change. After one lost frame a move cost 1, 2 and 2 more messages (lost proposal; 2, 3 and 4 seats) and 3, 5 and 7 more (lost vote), MEASURED once each in the same test. One round is `4(n - 1) + 1` at most and there are five, so a seat that never answers costs at most 65 frames for one move at four seats (calculated). `model.mjs` has no row for lost frames and none is needed for its normal case.
+- **Rule 8** adds nothing to a move without a loss: the table above did not change. After one lost frame a move cost 1, 2 and 2 more messages (lost proposal; 2, 3 and 4 seats) and 3, 6 and 8 more (lost vote), MEASURED once each in the same test. One round is `4(n - 1) + 1` at most and there are five, so a seat that never answers costs at most 65 frames for one move at four seats (calculated). `model.mjs` has no row for lost frames and none is needed for its normal case.
+- **One dice roll** (ADR-0002, not built yet, so all of this is calculated). The commitment travels with the entry before, the nonce with the roller's ACTION, the opened secret with the PROPOSAL. A guest's roll then costs `n + 2`, like a move. When the host rolls, it has to ask the next seat for a nonce: `n + 3`. On average that is 4.5 messages with two seats and 6.25 with four. With four seats a signed nonce and the secret do not fit (ASSUMED) into the 1,333 bytes of a broadcast (the toy game nearly fills them already), so a roll takes two frames more: 8.25.
+- **Kızma Birader fits into the 40 leases of a room, but only about twice.** With the numbers of `docs/rules/race-board.md`:
+
+| Match, all over the relay | Rolls | Entries | Messages | Leases of 300 |
+|---|---:|---:|---:|---:|
+| 2 seats, median | 152 | 281 | 1,100 | 4 |
+| 4 seats, median | 450 | 800 | 4,800 to 5,700 | 17 to 20 |
+| 4 seats, longest of 10,000 | 906 | 1,583 (ASSUMED, same share of moves) | 9,600 to 11,400 | 32 to 38 |
+
+  A third four-seat match in the same room would stop with `used-up`. The host sends about six messages for a roll with a move, so with 120 a minute the table can do at most 20 of these a minute.
 - A second start with other terms, after one that did not finish, costs one `register`.
 - **Setup of one direct link: two messages from each side**, one description and one `candidates`. Candidates wait for the end of gathering, at most 500 ms. MEASURED in Chromium and Firefox for a first setup, a guest reload and a host reload (`table.spec.ts`, three repeats), and with ten trickled candidates in the fake network (`transport.test.ts`). A STUN answer that takes longer than 500 ms costs one more; how often is BLOCKED until G1.
 - A new socket of the hub or of a guest costs no signaling while the direct link stands. An ICE restart costs one setup again.
 - P-03 counted one setup per guest. START costs one message.
 
-Size, minified and gzipped with esbuild: lobby 5.0 KiB, network 16.1 KiB, together with protocol and engine 25.9 KiB. The first route today has 49.6 of 180 KiB and does not load them yet.
+Size, minified and gzipped with esbuild: lobby 5.3 KiB, network 17.9 KiB, together with protocol and engine 28.1 KiB. The first route today has 49.6 of 180 KiB and does not load them yet.
 
 ## Deviations
 
@@ -134,7 +151,7 @@ Size, minified and gzipped with esbuild: lobby 5.0 KiB, network 16.1 KiB, togeth
 ## Needs from others
 
 - **Protocol:** START has no offer message. The client uses an unsigned note between hub and guest; the votes under it are signed and checked. Proof that the authority signed two entries reaches only the guest that saw them, because guests have no link to each other.
-- **P-05/UI:** the differences above. `setReady(true)` does nothing before the table is there (`gameId`), and `ready` falls back to false when the owner changes the game. A removal needs a clear question to every remaining player (`asked`), and `used-up` needs "open a new room". An invite can be used up too: visitors then get `refused` until the owner calls `rotateInvite()`.
+- **P-05/UI:** the differences above, `match.stalled` among them. `setReady(true)` does nothing before the table is there (`gameId`), and `ready` falls back to false when the owner changes the game. A removal needs a clear question to every remaining player (`asked`), and `used-up` needs "open a new room". An invite can be used up too: visitors then get `refused` until the owner calls `rotateInvite()`.
 - **P-06:** a `Game` port (`decide, detail, check, apply`). `packages/network/test/toy.ts` is a template on the real engine. Hidden games need another detail for each viewer, so they cannot use one broadcast.
 - **Hosting:** the site needs `connect-src` for the room service, and `ALLOWED_ORIGINS` if it has another origin.
 - **P-09:** `packages/network/src/manual` is untouched.
@@ -152,7 +169,11 @@ The first CI runs on a small machine failed in places that were never seen here.
 
 After the fixes of the independent review, load runs failed in four more places, all of them tests: a wait for a state that lasted a moment, a bound for lost frames that was guessed and is now derived, a loss of a seat before the room had the START (it takes no report then), and one test that was too long for the slow cores and is now two.
 
-MEASURED after that: both packages 40 of 40 runs clean with 10 at once plus 6 busy loops, 5 of 5 on the slow cores only (`taskpolicy -b`). Session tests alone: 58 of 58. The two-tab check alone: 22 of 22 on the slow cores. Browser: 121 Chromium tests with `THROTTLE=12` (each page 1 to 12 times slower, 77 of them next to 8 busy loops), and 22 in Chromium and Firefox on the slow cores.
+After the second review two more tests failed under load, again not the product: one moved the clock before a timer was set, and one looked for three letters in encrypted bytes, which random bytes sometimes contain.
+
+MEASURED after the first review: both packages 40 of 40 runs clean with 10 at once plus 6 busy loops, 5 of 5 on the slow cores only (`taskpolicy -b`). Session tests alone: 58 of 58. The two-tab check alone: 22 of 22 on the slow cores. Browser: 121 Chromium tests with `THROTTLE=12` (each page 1 to 12 times slower, 77 of them next to 8 busy loops), and 22 in Chromium and Firefox on the slow cores.
+
+MEASURED on the final code of the second review: 18 of 18 runs of both packages with 6 at once plus 4 busy loops, 42 of 42 of the session tests with 5 at once, and 22 of 22 Chromium tests with `THROTTLE=12`.
 
 ## Running the browser tests on macOS
 
