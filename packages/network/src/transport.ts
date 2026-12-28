@@ -100,6 +100,8 @@ type Peer = {
   later: Source | null;
   /** Times of the last offers that were answered. */
   offers: number[];
+  pendingOffer: { signal: Signal; candidates: Signal[] } | null;
+  cancelOffer: () => void;
   cancel: () => void;
 };
 
@@ -188,7 +190,9 @@ export class Transport {
     const { view } = this.options.room;
     if (!peer || !view || !this.options.rtc) return;
     if (signal.type === 'candidates') {
-      if (peer.current) peer.link?.accept(signal, 0);
+      if (peer.pendingOffer && peer.pendingOffer.candidates.length < 16)
+        peer.pendingOffer.candidates.push(signal);
+      else if (peer.current) peer.link?.accept(signal, 0);
       return;
     }
     const tag = readTag(signal.sdp);
@@ -203,7 +207,24 @@ export class Transport {
     }
     const { clock } = this.options;
     peer.offers = peer.offers.filter((at) => clock.now() - at < OFFERS.ms);
-    if (peer.offers.length >= OFFERS.limit) return;
+    if (peer.offers.length >= OFFERS.limit) {
+      peer.pendingOffer = { signal, candidates: [] };
+      peer.cancelOffer();
+      peer.cancelOffer = clock.after(
+        OFFERS.ms - (clock.now() - peer.offers[0]!),
+        () => {
+          const pending = peer.pendingOffer;
+          peer.pendingOffer = null;
+          if (!pending) return;
+          this.signal(from, pending.signal);
+          for (const candidate of pending.candidates)
+            this.signal(from, candidate);
+        },
+      );
+      return;
+    }
+    peer.cancelOffer();
+    peer.pendingOffer = null;
     peer.offers.push(clock.now());
     if (tag.id !== peer.link?.id) {
       // A restart of a link that this page no longer has. The guest gives it up by itself.
@@ -414,6 +435,8 @@ export class Transport {
         overrun: false,
         later: null,
         offers: [],
+        pendingOffer: null,
+        cancelOffer: () => {},
         cancel: () => {},
       };
       this.peers.set(seat, peer);
@@ -424,6 +447,8 @@ export class Transport {
   private drop(peer: Peer): void {
     this.peers.delete(peer.seat);
     peer.cancel();
+    peer.cancelOffer();
+    peer.pendingOffer = null;
     const { link } = peer;
     peer.link = null;
     link?.close();
