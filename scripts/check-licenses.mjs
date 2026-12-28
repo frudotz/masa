@@ -10,7 +10,9 @@ const productionLicenses = new Set([
 const toolingLicenses = new Set([
   ...productionLicenses,
   'BlueOak-1.0.0',
+  'CC0-1.0',
   'GPL-3.0-only',
+  'MIT OR Apache-2.0',
   'MPL-2.0',
   'PSF-2.0',
 ]);

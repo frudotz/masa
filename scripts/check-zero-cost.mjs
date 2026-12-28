@@ -12,6 +12,8 @@ import {
 
 // Entries require a reviewed cost measurement. Keys are repo-relative config paths.
 const approvedCron = new Map();
+// Plain settings of the budget guard. Vars never hold secrets, and other names need a review.
+const approvedVars = ['ACCOUNT_SHARE', 'ALLOWED_ORIGINS', 'RELAY'];
 const blockedPackages = [
   '@100mslive/',
   '@agoraio/',
@@ -142,6 +144,8 @@ export function validateWrangler(config, file, cronAllowlist = approvedCron) {
       'migrations',
       'ratelimits',
       'triggers',
+      'vars',
+      'observability',
       '$schema',
     ],
     'wrangler',
@@ -174,6 +178,21 @@ export function validateWrangler(config, file, cronAllowlist = approvedCron) {
       if (!cronAllowlist.get(file)?.includes(cron))
         throw new Error('Cron is outside the allowlist');
     }
+  }
+  if (Object.hasOwn(config, 'vars')) {
+    allowKeys(config.vars, approvedVars, 'vars');
+    if (Object.values(config.vars).some((value) => typeof value !== 'string'))
+      throw new Error('vars must be strings');
+    if (
+      Object.hasOwn(config.vars, 'ACCOUNT_SHARE') &&
+      !/^(?:0\.\d+|1)$/.test(config.vars.ACCOUNT_SHARE)
+    )
+      throw new Error('vars.ACCOUNT_SHARE must be above 0 and at most 1');
+  }
+  if (Object.hasOwn(config, 'observability')) {
+    allowKeys(config.observability, ['enabled'], 'observability');
+    if (config.observability.enabled !== false)
+      throw new Error('observability must be off');
   }
   for (const binding of entries(config.ratelimits ?? [], 'ratelimits')) {
     allowKeys(

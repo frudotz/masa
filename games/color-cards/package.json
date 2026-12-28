@@ -1,0 +1,19 @@
+{
+  "name": "@masa/game-color-cards",
+  "version": "0.0.0",
+  "type": "module",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "check:types": "tsc -p tsconfig.json",
+    "simulate": "node scripts/simulate.mjs"
+  },
+  "dependencies": {
+    "@masa/game-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@masa/game-engine": "workspace:*",
+    "@masa/test-fixtures": "workspace:*"
+  }
+}

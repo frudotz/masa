@@ -20,14 +20,14 @@ NOT STATED in the pages read: that Workers Free never needs a payment method.
 
 ### Budget: protects availability, not money
 - `ACCOUNT_SHARE`, default 50%, is the part of the daily account quota this project may plan with. Other projects use the rest.
-- One Budget Durable Object **reserves the worst case in advance**: a fixed block per created room, and relay leases of **300 messages** per room and UTC day. It is asked only on room creation and lease, never per message. Unused reservations are not returned that day. Each call costs one DO request and one row, included below.
+- One Budget Durable Object **reserves the worst case in advance**: a fixed block per created room, and relay leases of **300 messages** per room and UTC day. It is asked only on room creation and lease, never per message. Unused reservations are not returned that day. Each call costs one DO request and one row, and a lease one more row in the room, included below. One room may use at most 12 blocks and 40 leases, and one guest a third of that, in its whole life, so a hostile guest cannot spend the day's budget (P-03).
 - The four resources are tracked separately and split by who needs them. Relay can never use up signaling.
 
 | | Worker requests | DO requests | Rows written | Active time |
 |---|---:|---:|---:|---:|
 | Rooms / relay / reserve | 90 / 0 / 10% | 60 / 30 / 10% | 85 / 5 / 10% | 30 / 60 / 10% |
 | Charge per room | 36 | 55 | 94 | 20 s ASSUMED |
-| Charge per lease | 0 | 16 | 1 | 15.1 s ASSUMED |
+| Charge per lease | 0 | 16 | 2 | 15.1 s ASSUMED |
 
 - Refused and malformed requests cost quota too and are counted against the reserve.
 - If the Budget DO fails or the count is unknown: no new rooms, no new relay leases.
