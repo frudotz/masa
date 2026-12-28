@@ -340,6 +340,15 @@ export class RoomClient {
     return true;
   }
 
+  /** How long the next message would have to wait for its turn, in milliseconds. */
+  get delay(): number {
+    const now = this.deps.clock.now();
+    const recent = this.sent.filter((at) => now - at < PACE.ms);
+    const ahead = recent.length + this.backlog.length - PACE.limit;
+    if (ahead < 0) return 0;
+    return recent[Math.min(ahead, recent.length - 1)]! + PACE.ms - now;
+  }
+
   sendWire(wire: Uint8Array): boolean {
     return this.send(decoder.decode(wire));
   }
