@@ -248,6 +248,8 @@ describe('the lifetime cap of a room', () => {
   });
 
   test('a kick and a leave work when nothing is left', async () => {
+    // A room lives for 12 hours, so it has to be created shortly before the new day.
+    await lab.advance(86_400_000 - (lab.now() % 86_400_000) - 60_000);
     const { room, seats } = await lab.table(3);
     const [host, hostile, other] = seats as [Client, Client, Client];
     await lab.advance(86_400_000 - (lab.now() % 86_400_000)); // a block for a new day is due
