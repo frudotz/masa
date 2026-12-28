@@ -8,7 +8,8 @@ Phase 1, wave 2; started 2026-12-28 under the binding zero-cost constraint (mast
 | P-01 monorepo and CI | merged; check, 62 tests, build, bundle and three browser engines re-run by the orchestrator; 10 planted violations rejected. GitHub Actions enabled on 2026-12-28 after the owner made the repository public and approved it |
 | P-02 SDK, engine, protocol | merged after two independent reviews (`docs/research/P-02-review.md`); 145 tests and three browser engines pass |
 | P-03 room service | merged after three review rounds; 280 tests on local workerd, nothing deployed. Real Cloudflare behaviour stays BLOCKED until the first approved deploy |
-| P-04 transport and recovery | in progress on top of P-03 |
+| P-04 transport and recovery | PR #7; 373 tests pass locally, independent review running. Loopback only, real networks wait for G1 |
+| G-02, G-03 draughts and chess rules | in progress, rule modules only |
 | P-05 UI shell and design system | merged; the connection behind it is still a fake adapter. CI browser jobs now use the pinned Playwright image |
 | P-10 visual identity | three directions ready on branch `feat/P-10-directions`; waiting for the owner's choice |
 | R-07 WebSocket Relay and budget guard | merged; 12/12 tests re-run by the orchestrator, constants corrected in ADR-0007 |
