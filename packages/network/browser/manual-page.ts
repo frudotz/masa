@@ -52,6 +52,7 @@ export const manual = {
     errorOf(() => session.acceptAnswer(seat, code)),
   checkInvite: (invite: string) =>
     errorOf(() => ManualSession.guest(options, invite)),
+  confirm: () => session.confirmAnswerEntered(),
   start: () => session.start(terms),
   acceptStart: () => session.acceptStart(),
   close: () => session.close(),

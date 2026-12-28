@@ -241,7 +241,10 @@ function extract(description: RTCSessionDescriptionInit): Fields {
   };
 }
 
-function rebuild(fields: Fields): RTCSessionDescriptionInit {
+function rebuild(
+  fields: Fields,
+  includeCandidates: boolean,
+): RTCSessionDescriptionInit {
   const {
     setup,
     ufrag,
@@ -269,8 +272,9 @@ function rebuild(fields: Fields): RTCSessionDescriptionInit {
       `a=setup:${setup}`,
       `a=sctp-port:${sctpPort}`,
       `a=max-message-size:${maxMessageSize}`,
-      ...candidates.map(candidateLine),
-      'a=end-of-candidates',
+      ...(includeCandidates
+        ? [...candidates.map(candidateLine), 'a=end-of-candidates']
+        : []),
       '',
     ].join('\r\n'),
   };
@@ -512,6 +516,11 @@ export function decode(input: string) {
   return {
     session,
     expires,
-    description: rebuild(fields),
+    description: rebuild(fields, true),
+    pendingOffer: rebuild(fields, false),
+    candidates: candidates.map((candidate) => ({
+      candidate: candidateLine(candidate).slice(2),
+      sdpMLineIndex: 0,
+    })),
   };
 }

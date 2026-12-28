@@ -56,6 +56,7 @@ async function setup(browser: Browser, size: number) {
       seat,
       answer,
     ] as const);
+    await guest.evaluate(() => manual.confirm());
     expect(
       await host.evaluate(([slot, code]) => manual.checkAnswer(slot, code), [
         seat,

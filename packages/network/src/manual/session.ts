@@ -275,6 +275,14 @@ export class ManualSession {
     await link.accept(answer);
   }
 
+  /** A guest releases ICE candidates once the host has applied the answer. */
+  async confirmAnswerEntered(): Promise<void> {
+    if (this.host) throw new ManualError('invalid-state');
+    const link = this.links.get(HOST);
+    if (!link) throw new ManualError('invalid-state');
+    await link.confirmAnswerEntered();
+  }
+
   async start(terms: Terms): Promise<void> {
     const { host } = this;
     if (

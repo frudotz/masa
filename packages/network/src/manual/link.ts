@@ -16,6 +16,7 @@ const QUEUE_LIMIT = 2 * 1_048_576;
 export type ManualLinkState =
   | 'preparing'
   | 'awaiting-answer'
+  | 'awaiting-confirmation'
   | 'connecting'
   | 'connected'
   | 'interrupted'
@@ -94,6 +95,7 @@ export class ManualLink {
   private readonly parts = new Parts();
   private readonly queue: Item[] = [];
   private readonly host: boolean;
+  private candidates: RTCIceCandidateInit[] = [];
   private source: Source | null = null;
   private queued = 0;
   private cancelDeadline = () => {};
@@ -150,7 +152,8 @@ export class ManualLink {
   async create(invitation?: ExchangeCode): Promise<string> {
     try {
       if (invitation) {
-        await this.peer.setRemoteDescription(invitation.description);
+        this.candidates = invitation.candidates;
+        await this.peer.setRemoteDescription(invitation.pendingOffer);
       }
       const description = this.host
         ? await this.peer.createOffer()
@@ -167,12 +170,10 @@ export class ManualLink {
           issued.delete(this.session),
         );
       }
-      if (this.host) {
-        this.state = 'awaiting-answer';
-        this.deadline(this.expires * 1000 - this.clock.now(), 'code-expired');
-      } else this.connecting();
+      this.state = this.host ? 'awaiting-answer' : 'awaiting-confirmation';
+      this.deadline(this.expires * 1000 - this.clock.now(), 'code-expired');
       this.check();
-      if (this.state === 'ended') throw new ManualError(this.error ?? 'closed');
+      if (this.error) throw new ManualError(this.error);
       this.on.changed();
       return code;
     } catch (error) {
@@ -194,6 +195,24 @@ export class ManualLink {
     this.connecting();
     try {
       await this.peer.setRemoteDescription(answer.description);
+      if (this.error) throw new ManualError(this.error);
+    } catch (error) {
+      throw this.failure(error);
+    }
+  }
+
+  async confirmAnswerEntered(): Promise<void> {
+    if (!this.host && this.state === 'connected') return;
+    if (this.state !== 'awaiting-confirmation')
+      throw new ManualError(this.error ?? 'invalid-state');
+    if (this.expires <= nowSeconds(this.clock))
+      throw new ManualError('code-expired');
+    const candidates = this.candidates;
+    this.candidates = [];
+    this.connecting();
+    try {
+      for (const candidate of candidates)
+        await this.peer.addIceCandidate(candidate);
       if (this.error) throw new ManualError(this.error);
     } catch (error) {
       throw this.failure(error);
@@ -225,6 +244,7 @@ export class ManualLink {
     this.error = error;
     this.cancelDeadline();
     this.cancelGather?.();
+    this.candidates = [];
     this.queue.length = 0;
     this.queued = 0;
     this.source = null;
@@ -274,6 +294,7 @@ export class ManualLink {
     ) {
       this.state = 'connected';
       this.cancelDeadline();
+      this.candidates = [];
       this.on.changed();
       this.drain();
     }
