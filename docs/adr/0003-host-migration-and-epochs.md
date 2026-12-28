@@ -18,7 +18,7 @@ Every seat must sign. Safety then needs one honest seat, no majority arithmetic 
 4. Remaining seats exchange their signed tips and take the longest. A pending move that anyone voted for is kept, because it may have been committed. The previous base is the minimum tip.
 5. **Two different entry hashes signed by one authority for the same START, epoch and revision prove a cheating host [N4]. The match ends, nothing is rolled back.** For a signer that is already out, or whose removal a seat has sealed with its own BASE signature, that seat only records the proof.
 6. Each remaining seat checks the evidence, **stores the base, then signs it**, one base per GRANT [N1]. The full signature set also commits a pending move inside the base. This is a recovery step, not a game move. Play resumes only when all signatures exist. The evidence goes to the DO; every seat also keeps the certificate of the current epoch, so the DO can still get it before the next removal.
-7. The removed seat may watch but not vote in this match. Every log row is stored with its certificate, so it can catch up from any member. Its turns are skipped as the game's rules define.
+7. The removed seat may watch but not vote in this match. Every log row is stored with its certificate, so it can catch up from one member's log and the GRANTs and older BASE certificates that the DO keeps. Its turns are skipped as the game's rules define.
 
 If anything fails, for example a second seat that does not return within the limit, a lost vote store or no agreement in time: controlled end, "no result".
 

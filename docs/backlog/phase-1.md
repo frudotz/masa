@@ -78,6 +78,7 @@ G1, P-02 ile aynı anda da yürüyebilir. G1 beklenen relay oranını verir; rel
     - S-01..S-06, S-09..S-11, M-09, A-01, A-02 yerel workerd üzerinde geçer
     - Gerçek eviction sonrası oda, koltuk ve dönem korunur
     - Üye çıkarmada önce geri dönüş yolu kalıcı olarak kapanır, sonra koltuklara onay izni gider; ters sıra bir koltuğu kilitler (P-02 incelemesi M2)
+    - Çıkarma sürerken oda durumu yeniden bağlanana ve henüz onaylamamış koltuğun iletisine yanıt olarak yeniden gönderilir (zamanlayıcı yok); bütün GRANT ve BASE belgeleri oda bitene kadar saklanır
     - Katılan her istemci güncel maç kimliğini odadan alır; oda kimliği büyük harfli base32, en çok 24 karakter
     - Dört kota (Worker isteği, DO isteği, DO aktif süresi, yazılan satır) ayrı ölçülür; R-06 tablosu güncellenir
     - Budget DO %70/85/95 eşiklerini ve sayaç bilinmiyorsa kapalı kalmayı uygular
