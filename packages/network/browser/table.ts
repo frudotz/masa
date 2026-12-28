@@ -33,9 +33,9 @@ export function launchOptions(browserName: string): LaunchOptions {
 }
 
 /** The page on its own origin, and the real Worker on another one, both on this computer. */
-export async function startSite() {
+export async function startSite(entry = 'page.ts') {
   const { outputFiles } = await build({
-    entryPoints: [fileURLToPath(new URL('page.ts', import.meta.url))],
+    entryPoints: [fileURLToPath(new URL(entry, import.meta.url))],
     bundle: true,
     format: 'esm',
     write: false,
