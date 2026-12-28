@@ -387,7 +387,10 @@ test('restart after the draft with the die, before sending the opening', async (
   const sent = vi.spyOn(peers, 'send');
   let die = 0;
   let delivered = 0;
-  const crash = Promise.withResolvers<void>();
+  let crash!: () => void;
+  const crashed = new Promise<void>((resolve) => {
+    crash = resolve;
+  });
   store.save = async (start, version, change) => {
     const saved = await save(start, version, change);
     const draft = change.secret?.value as
@@ -396,13 +399,13 @@ test('restart after the draft with the die, before sending the opening', async (
       die = draft.die;
       delivered = sent.mock.calls.length;
       host.client.close();
-      crash.resolve();
+      crash();
       throw new Error('Page gone before signing');
     }
     return saved;
   };
   expect(await host.client.act({ type: 'roll' })).toBe('accepted');
-  await crash.promise;
+  await crashed;
   expect(die >= 1 && die <= 6).toBe(true);
   const disk = await store.load(match.start, 0);
   expect(disk?.record.localVote?.authorityDraft).toBe(true);
@@ -434,7 +437,7 @@ function watchPublic(p: Browser) {
 
 test('fleet stays on its owner through reload. A false miss and resignation award the rival', async () => {
   const players = await table('fleet');
-  const [host, guest] = players as [Browser, Browser];
+  const [, guest] = players as [Browser, Browser];
 
   const outgoing = players.map(watchPublic);
   for (const p of players) {
