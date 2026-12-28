@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { expect } from '@playwright/test';
 import type { Browser, LaunchOptions, Page } from '@playwright/test';
 import { build } from 'esbuild';
 import { startLab } from '../../../workers/signaling/test/lab';
@@ -186,9 +187,24 @@ export async function sitDown(
   return { lab, players };
 }
 
-/** One move by whoever has the turn, seen by everybody. */
+/** Waits until everybody has the same committed state, and returns its revision. */
+export async function settled(players: readonly Player[]): Promise<number> {
+  let revision = 0;
+  await expect(async () => {
+    const all = await Promise.all(players.map((player) => player.now()));
+    revision = all[0]!.match!.revision;
+    for (const { match } of all)
+      expect(match).toMatchObject({ revision, pending: false });
+  }).toPass({ timeout: 15_000, intervals: [20, 50, 100] });
+  return revision;
+}
+
+/**
+ * One move by whoever has the turn, seen by everybody. A seat that still waits for the last move
+ * does not know that it has the turn, so all must be level first.
+ */
 export async function move(players: readonly Player[]): Promise<void> {
-  const revision = (await players[0]!.now()).match!.revision + 1;
+  const revision = (await settled(players)) + 1;
   await Promise.all(players.map(({ page }) => page.evaluate(tryToMove)));
   await Promise.all(players.map((player) => player.until({ revision })));
 }

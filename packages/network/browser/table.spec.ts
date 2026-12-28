@@ -4,6 +4,7 @@ import {
   finish,
   launchOptions,
   move,
+  settled,
   sitDown,
   startSite,
   tryToMove,
@@ -90,10 +91,10 @@ test('a direct setup costs each side two signaling messages', async ({
   const players = await start(browser, 2, 'direct');
   const [host, guest] = players as [Player, Player];
   // Longer than candidates are held back.
-  const settled = () => new Promise((resolve) => setTimeout(resolve, 800));
+  const quiet = () => new Promise((resolve) => setTimeout(resolve, 800));
   const once = ['candidates', 'description'];
   for (let setup = 1; setup <= 3; setup++) {
-    await settled();
+    await quiet();
     for (const { signals } of players)
       expect(signals.splice(0).sort()).toEqual(once);
     await (setup % 2 ? guest : host).reload();
@@ -164,12 +165,11 @@ for (const way of ['direct', 'relay'] as const)
       await move(players);
       for (const player of players) await player.until({ mode: way });
     }
-    const all = await Promise.all(players.map((player) => player.now()));
-    const revisions = all.map(({ match }) => match!.revision);
-    expect(new Set(revisions).size).toBe(1);
-    // Two moves in each round, at most. A move the host lost before storing it is not repeated.
-    expect(revisions[0]).toBeGreaterThanOrEqual(3);
-    expect(revisions[0]).toBeLessThanOrEqual(6);
+    const revision = await settled(players);
+    // Each round has one sure move. Before it, every seat may get one in while the host reloads.
+    // A move the host lost before storing it is not repeated.
+    expect(revision).toBeGreaterThanOrEqual(3);
+    expect(revision).toBeLessThanOrEqual(3 * (players.length + 1));
   });
 
 for (const way of ['direct', 'relay'] as const)
