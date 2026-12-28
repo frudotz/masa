@@ -18,6 +18,7 @@
   import RaceBoard, { type Target } from '../../art/RaceBoard.svelte';
   import { tLocale } from '../../lib/i18n';
   import { preferences } from '../../lib/preferences/preferences';
+  import { playSound } from '../../lib/sound';
   import { offerFocus } from '../hands';
   import { pause, Playback } from '../playback.svelte';
   import type { TableProps } from '../types';
@@ -84,6 +85,7 @@
     const player = names[owner]!;
     if (action.type === 'roll' && rolled !== null) {
       remark = '';
+      playSound('die');
       await die.roll(rolled);
       top = rolled;
       note(t('raceRolled', { player, value: rolled }));
@@ -118,15 +120,19 @@
         put(pawn.id, at);
         await pause(150);
         lifted = false;
+        playSound('step');
         await pause(50);
       }
       for (const victim of hit) {
+        playSound('knock');
         put(victim.id, 0);
         note(t('raceHit', { player, other: names[victim.seat]! }));
         await pause(520);
       }
-      if (to > trackLength && action.from <= trackLength)
+      if (to > trackLength && action.from <= trackLength) {
+        playSound('home');
         note(t('raceHome', { player }));
+      }
       moving = null;
       return;
     }

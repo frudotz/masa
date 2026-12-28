@@ -17,6 +17,7 @@
   import { piecesOf, squareName, type Piece } from '../../art/squares';
   import { tLocale } from '../../lib/i18n';
   import { preferences } from '../../lib/preferences/preferences';
+  import { playSound } from '../../lib/sound';
   import DrawOffer from '../DrawOffer.svelte';
   import DuelLayout from '../DuelLayout.svelte';
   import { offerFocus } from '../hands';
@@ -96,6 +97,7 @@
     const runner = pieces.find(({ square }) => square === from)!;
     moving = runner.id;
     await pause(140);
+    playSound(gone.length > 0 ? 'capture' : 'piece', 0.18);
     pieces = piecesOf(after.board, pieces, moves);
     gone = [];
     await pause(240);
