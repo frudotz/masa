@@ -36,6 +36,7 @@
     <input
       {id}
       type="checkbox"
+      role="switch"
       {checked}
       {disabled}
       data-testid={testId}
@@ -53,46 +54,56 @@
 </div>
 
 <style>
-  .ui-toggle-wrap {
-    min-width: 0;
-  }
-
   .ui-toggle-row {
     display: flex;
-    align-items: flex-start;
-    gap: 0.75rem;
-    min-height: 44px;
-    padding: 0.5rem 0.65rem;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border-subtle);
-    background-color: var(--bg-subtle);
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 54px;
     cursor: pointer;
   }
-
-  .ui-toggle-input {
-    width: 1.25rem;
-    height: 1.25rem;
-    margin-top: 0.15rem;
-    flex-shrink: 0;
-    accent-color: var(--accent-primary);
-    cursor: pointer;
-  }
-
   .ui-toggle-copy {
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
-    min-width: 0;
+    order: -1;
   }
-
   .ui-toggle-label {
     font-weight: 600;
-    font-size: 0.9375rem;
-    color: var(--text-primary);
+    font-size: 18px;
   }
-
   .ui-toggle-hint {
-    font-size: 0.85rem;
-    color: var(--text-secondary);
+    font-size: 16px;
+  }
+  .ui-toggle-input {
+    appearance: none;
+    flex: none;
+    position: relative;
+    width: 54px;
+    height: 30px;
+    margin: 0;
+    border: 2px solid var(--ink);
+    border-radius: 15px;
+    background: #fff;
+    cursor: pointer;
+  }
+  .ui-toggle-input::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 2px solid var(--ink);
+    background: #fff;
+  }
+  .ui-toggle-input:checked {
+    background: var(--ink);
+  }
+  .ui-toggle-input:checked::after {
+    left: 27px;
+  }
+  .ui-toggle-input:focus-visible {
+    border-radius: 15px;
   }
 </style>
