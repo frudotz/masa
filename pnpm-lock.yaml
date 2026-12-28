@@ -91,6 +91,19 @@ importers:
         specifier: 8.4.6
         version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(yaml@2.9.0)
 
+  games/checkers:
+    dependencies:
+      '@masa/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+    devDependencies:
+      '@masa/game-engine':
+        specifier: workspace:*
+        version: link:../../packages/game-engine
+      '@masa/test-fixtures':
+        specifier: workspace:*
+        version: link:../../packages/test-fixtures
+
   packages/game-engine:
     dependencies:
       '@masa/game-sdk':
