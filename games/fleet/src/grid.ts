@@ -1,15 +1,13 @@
-export const size = 8;
-/** The lighthouse island in the middle: no vessel and no shot goes there. */
-export const island: readonly number[] = [27, 28, 35, 36];
-/** Every cell that can hold a vessel or take a shot, ascending. */
+export const size = 10;
+/** Every cell of a sea, ascending: 0 is A1, 9 is J1, 99 is J10. */
 export const water: readonly number[] = Array.from(
   { length: size * size },
   (_, cell) => cell,
-).filter((cell) => !island.includes(cell));
+);
 
 /** Column letter and row number, for example `C5`. */
 export const cellName = (cell: number): string =>
-  'ABCDEFGH'[cell % size]! + String(Math.floor(cell / size) + 1);
+  'ABCDEFGHIJ'[cell % size]! + String(Math.floor(cell / size) + 1);
 
 /** Cells that share a side with this one. */
 export const neighbours: readonly (readonly number[])[] = Array.from(
@@ -22,45 +20,38 @@ export const neighbours: readonly (readonly number[])[] = Array.from(
   ],
 );
 
-export type Vessel = {
-  readonly name: string;
-  /** Column and row steps from the top left corner of the shape. */
-  readonly shape: readonly (readonly [number, number])[];
-};
-// prettier-ignore
+export type Vessel = { readonly name: string; readonly length: number };
+/** The corvette and the minelayer have the same length, so nobody can tell them apart at sea. */
 export const vessels: readonly Vessel[] = [
-  { name: 'raft', shape: [[0, 0], [1, 0]] },
-  { name: 'tug', shape: [[0, 0], [0, 1], [1, 1]] },
-  { name: 'barge', shape: [[0, 0], [1, 0], [0, 1], [1, 1]] },
-  { name: 'trawler', shape: [[0, 0], [1, 0], [2, 0], [1, 1]] },
-  { name: 'catamaran', shape: [[0, 0], [2, 0], [0, 1], [1, 1], [2, 1]] },
+  { name: 'flagship', length: 5 },
+  { name: 'frigate', length: 4 },
+  { name: 'corvette', length: 3 },
+  { name: 'minelayer', length: 3 },
+  { name: 'cutter', length: 2 },
 ];
 
-/** `at` is the top left cell of the box around the vessel after `turn` quarter turns clockwise. */
-export type Placement = { readonly at: number; readonly turn: number };
+export type Direction = 'across' | 'down';
+/** The left or top cell of a vessel, and where the others follow. */
+export type Placement = { readonly at: number; readonly direction: Direction };
 /** One placement per vessel, in the order of `vessels`. */
 export type Layout = readonly Placement[];
 
-function turned(shape: Vessel['shape'], turn: number): Vessel['shape'] {
-  let cells = shape;
-  for (let step = 0; step < turn; step++)
-    cells = cells.map(([x, y]) => [-y, x] as const);
-  const left = Math.min(...cells.map(([x]) => x));
-  const top = Math.min(...cells.map(([, y]) => y));
-  return cells.map(([x, y]) => [x - left, y - top] as const);
+function line(length: number, at: number, step: number, room: number) {
+  return Array.from(
+    { length: Math.min(length, room) },
+    (_, index) => at + index * step,
+  );
 }
-const shapes = vessels.map(({ shape }) =>
-  [0, 1, 2, 3].map((turn) => turned(shape, turn)),
-);
+const covered = vessels.map(({ length }) => ({
+  across: water.map((at) => line(length, at, 1, size - (at % size))),
+  down: water.map((at) => line(length, at, size, size - Math.floor(at / size))),
+}));
 
-/** The water cells a vessel covers. Parts on the island or outside the grid are left out. */
-export function cellsOf(vessel: number, { at, turn }: Placement): number[] {
-  return shapes[vessel]![turn]!.flatMap(([x, y]) => {
-    const column = (at % size) + x;
-    const cell = at + x + y * size;
-    return column < size && water.includes(cell) ? [cell] : [];
-  }).sort((a, b) => a - b);
-}
+/** The cells a vessel covers, ascending. Parts outside the grid are left out. */
+export const cellsOf = (
+  vessel: number,
+  { at, direction }: Placement,
+): readonly number[] => covered[vessel]![direction][at]!;
 
 /** Right form only: one placement per vessel. A layout of this form can still be illegal. */
 export function isLayout(value: unknown): value is Layout {
@@ -77,10 +68,8 @@ export function isLayout(value: unknown): value is Layout {
         Number.isInteger(item.at) &&
         Number(item.at) >= 0 &&
         Number(item.at) < size * size &&
-        'turn' in item &&
-        Number.isInteger(item.turn) &&
-        Number(item.turn) >= 0 &&
-        Number(item.turn) < 4,
+        'direction' in item &&
+        (item.direction === 'across' || item.direction === 'down'),
     )
   );
 }
@@ -92,13 +81,13 @@ export const isFree = (cells: readonly number[], taken: ReadonlySet<number>) =>
       taken.has(cell) || neighbours[cell]!.some((next) => taken.has(next)),
   );
 
-/** Every vessel wholly on water, none overlapping or sharing a side. Corners may touch. */
+/** Every vessel wholly on the grid, none overlapping or sharing a side. Corners may touch. */
 export function isLegalLayout(layout: Layout): boolean {
   const taken = new Set<number>();
   return layout.every((placement, vessel) => {
     const cells = cellsOf(vessel, placement);
     const fits =
-      cells.length === vessels[vessel]!.shape.length && isFree(cells, taken);
+      cells.length === vessels[vessel]!.length && isFree(cells, taken);
     cells.forEach((cell) => taken.add(cell));
     return fits;
   });
@@ -121,23 +110,20 @@ export function trueClaim(
     : 'hit';
 }
 
-/** All places a vessel has on an empty grid, without turns that cover the same cells. */
+/** All places a vessel has on an empty grid. */
 export const placements: readonly (readonly {
   readonly placement: Placement;
   readonly cells: readonly number[];
   /** The cells as text, to compare whole vessels. */
   readonly key: string;
-}[])[] = vessels.map(({ shape }, vessel) => {
-  const seen = new Set<string>();
-  return [0, 1, 2, 3].flatMap((turn) =>
-    Array.from({ length: size * size }, (_, at) => {
-      const placement = { at, turn };
-      const cells = cellsOf(vessel, placement);
-      return { placement, cells, key: cells.join() };
-    }).filter(({ cells, key }) => {
-      if (cells.length !== shape.length || seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    }),
-  );
-});
+}[])[] = vessels.map(({ length }, vessel) =>
+  (['across', 'down'] as const).flatMap((direction) =>
+    water
+      .map((at) => {
+        const placement = { at, direction };
+        const cells = cellsOf(vessel, placement);
+        return { placement, cells, key: cells.join() };
+      })
+      .filter(({ cells }) => cells.length === length),
+  ),
+);

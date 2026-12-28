@@ -7,7 +7,7 @@ import {
   water,
 } from './grid';
 import type { Layout, Placement } from './grid';
-import { answerFrom, duty, targets } from './game';
+import { answerFrom, duty, matchOf, targets } from './game';
 import type { FleetAction, FleetView } from './game';
 import type { Match } from './verdict';
 
@@ -20,13 +20,11 @@ export function placeFleet(random: (sides: number) => number): Layout {
   for (let attempt = 0; attempt < 1000; attempt++) {
     const taken = new Set<number>();
     const layout: Placement[] = [];
-    for (let vessel = vessels.length - 1; vessel >= 0; vessel--) {
-      const free = placements[vessel]!.filter(({ cells }) =>
-        isFree(cells, taken),
-      );
+    for (const places of placements) {
+      const free = places.filter(({ cells }) => isFree(cells, taken));
       if (free.length === 0) break;
       const { placement, cells } = free[random(free.length)]!;
-      layout.unshift(placement);
+      layout.push(placement);
       cells.forEach((cell) => taken.add(cell));
     }
     if (layout.length === vessels.length && isLegalLayout(layout))
@@ -63,9 +61,11 @@ export function chooseShot(match: Match, seat: number): number | null {
     const cells = cluster(hits, cell);
     cells.forEach((item) => wounded.delete(item));
     const key = [...cells].sort((a, b) => a - b).join();
-    for (const vessel of left)
-      if (placements[vessel]!.some((item) => item.key === key))
-        left.delete(vessel);
+    // Two vessels have the same length: cross off only one of them.
+    const found = [...left].find((vessel) =>
+      placements[vessel]!.some((item) => item.key === key),
+    );
+    if (found !== undefined) left.delete(found);
   }
 
   const possible = new Set([...open, ...wounded]);
@@ -105,14 +105,15 @@ export function chooseAction(
   playerId: string,
 ): FleetAction | null {
   const seat = view.players.indexOf(playerId);
-  const { phase, seats } = duty(view);
+  const match = matchOf(view);
+  const { phase, seats } = duty(match);
   if (!seats.includes(seat)) return null;
   if (phase === 'fire') {
-    const cell = chooseShot(view, seat);
+    const cell = chooseShot(match, seat);
     return cell === null ? null : { type: 'fire', cell };
   }
   if (!view.own || view.seat !== seat) return null;
   if (phase === 'answer')
-    return { type: 'answer', claim: answerFrom(view, view.own.layout)! };
+    return { type: 'answer', claim: answerFrom(match, view.own.layout)! };
   return phase === 'opening' ? { type: 'reveal', ...view.own } : null;
 }

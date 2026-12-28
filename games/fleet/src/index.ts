@@ -1,5 +1,5 @@
 export { chooseAction, chooseShot, placeFleet } from './bot';
-export { answerFrom, duty, entryLimit, fleet, targets } from './game';
+export { answerFrom, duty, entryLimit, fleet, matchOf, targets } from './game';
 export type {
   Duty,
   FleetAction,
@@ -13,14 +13,13 @@ export type {
 export {
   cellName,
   cellsOf,
-  island,
   isLegalLayout,
   placements,
   size,
   vessels,
   water,
 } from './grid';
-export type { Claim, Layout, Placement, Vessel } from './grid';
+export type { Claim, Direction, Layout, Placement, Vessel } from './grid';
 export { opens, verifyMatch } from './verdict';
 export type {
   CommitmentOf,

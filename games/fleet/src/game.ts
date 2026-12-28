@@ -42,13 +42,44 @@ export type FleetEvent = {
 /** On a player's device `secrets` holds only that player's own. Against a bot it holds both. */
 export type FleetState = Match &
   FullState & { readonly secrets: readonly (Secret | null)[] };
-export type FleetView = Match &
+export type FleetView = Omit<Match, 'shots'> &
   ViewState & {
+    /**
+     * `Match.shots` as one text per seat, three characters a shot: the cell in two digits, then `m`,
+     * `h`, `s`, or `?` while the answer is due. As objects, 200 shots break the wire limits for
+     * list length and relay frames. Read it with `matchOf`.
+     */
+    readonly shots: readonly string[];
     /** The viewer's seat, null for a spectator. */
     readonly seat: number | null;
     /** The viewer's own secret, null if the authority does not hold it. */
     readonly own: Secret | null;
   };
+
+const claimOf = { m: 'miss', h: 'hit', s: 'sunk', '?': null } as const;
+
+const packShots = (shots: Match['shots']): string[] =>
+  shots.map((list) =>
+    list
+      .map(
+        ({ cell, claim }) =>
+          String(cell).padStart(2, '0') + (claim?.[0] ?? '?'),
+      )
+      .join(''),
+  );
+
+/** The public match in a view, for `duty`, `targets`, `chooseShot`, `verifyMatch` and the others. */
+export function matchOf(view: FleetView): Match {
+  const { players, commitments, end, openings, withheld, verdict } = view;
+  const shots = view.shots.map((text) => {
+    if (!/^(?:\d\d[mhs?])*$/.test(text)) throw new Error('Invalid fleet view');
+    return (text.match(/.../g) ?? []).map((shot) => ({
+      cell: Number(shot.slice(0, 2)),
+      claim: claimOf[shot[2] as keyof typeof claimOf],
+    }));
+  });
+  return { players, commitments, shots, end, openings, withheld, verdict };
+}
 
 export type Duty = {
   readonly phase: 'placing' | 'fire' | 'answer' | 'opening' | 'over';
@@ -88,7 +119,8 @@ export function answerFrom(match: Match, layout: Layout): Claim | null {
 
 const commitmentPattern = /^masa-json-i1-sha256-v1:[0-9a-f]{64}$/;
 const saltPattern = /^[0-9a-f]{64}$/;
-const seatOf = (match: Match, actor: string) => match.players.indexOf(actor);
+const seatOf = (match: Pick<Match, 'players'>, actor: string) =>
+  match.players.indexOf(actor);
 const isSalt = (value: unknown): value is string =>
   typeof value === 'string' && saltPattern.test(value);
 const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
@@ -349,7 +381,7 @@ export const fleet: GameModule<
       kind: 'view',
       players: state.players,
       commitments: state.commitments,
-      shots: state.shots,
+      shots: packShots(state.shots),
       end: state.end,
       openings: state.openings,
       withheld: state.withheld,
@@ -367,8 +399,14 @@ export const fleet: GameModule<
 
   reduceView(view, event) {
     const owner = seatOf(view, event.actor) === view.seat;
-    const next = apply(view, event, owner ? view.own : null);
-    return owner && event.secret ? { ...next, own: event.secret } : next;
+    const next = apply(matchOf(view), event, owner ? view.own : null);
+    return {
+      ...next,
+      kind: 'view',
+      shots: packShots(next.shots),
+      seat: view.seat,
+      own: owner && event.secret ? event.secret : view.own,
+    };
   },
 
   result: ({ verdict, players }) =>

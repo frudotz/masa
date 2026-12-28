@@ -6,6 +6,7 @@ import {
   parseCanonical,
 } from '@masa/game-engine';
 import type { AuthorityEntry } from '@masa/game-engine';
+import { encodeWire, relayPayloadLimit } from '@masa/protocol';
 import { gameConformance, gameSecrecy } from '@masa/test-fixtures';
 import type { GameTrace } from '@masa/test-fixtures';
 import * as fc from 'fast-check';
@@ -18,6 +19,8 @@ import {
   cells,
   commitmentOf,
   east,
+  eastCells,
+  eastSwapped,
   generator,
   names,
   opaque,
@@ -29,7 +32,7 @@ import {
   spectator,
   west,
 } from './fleet.test-helper';
-import { answerFrom, duty, entryLimit, fleet, targets } from './game';
+import { answerFrom, duty, entryLimit, fleet, matchOf, targets } from './game';
 import type { FleetConfig, FleetEvent, FleetFacts, FleetState } from './game';
 import { isLegalLayout, trueClaim, water } from './grid';
 import type { Layout } from './grid';
@@ -88,7 +91,7 @@ describe('matches', () => {
     const entries: AuthorityEntry<FleetEvent>[] = [];
     while (!live.result()) {
       const { view: open } = await live.snapshot(spectator);
-      const { phase, seats } = duty(open);
+      const { phase, seats } = duty(matchOf(open));
       const seat = seats[0]!;
       const { view } = await live.snapshot(player(names[seat]!));
       const { layout, salt } = secrets[seat]!;
@@ -230,7 +233,7 @@ describe('secrecy', () => {
     const rival = 1 - hidden;
     const steps: Step[] = [];
     const fired: number[][] = [[], []];
-    for (let turn = 0; turn < 80; turn++) {
+    for (let turn = 0; turn < 2 * water.length; turn++) {
       const seat = turn % 2;
       const cellsLeft = water.filter((at) => {
         if (fired[seat]!.includes(at)) return false;
@@ -291,6 +294,36 @@ describe('secrecy', () => {
       );
     },
   );
+
+  it('nobody learns which of the two vessels of three cells is which', () => {
+    // A whole match: every cell of the fleet is found, then its owner refuses to open it.
+    const steps = eastCells.flatMap((target, round): Step[] => [
+      [0, { type: 'fire', cell: target }],
+      [
+        1,
+        {
+          type: 'answer',
+          claim: trueClaim(east, eastCells.slice(0, round), target),
+        },
+      ],
+      [1, { type: 'fire', cell: water.at(-1 - round)! }],
+      [0, { type: 'answer', claim: 'miss' }],
+    ]);
+    const make = (layout: Layout, salt: string) =>
+      trace([
+        commit(1, layout, salt),
+        commit(0, west, salts[0]),
+        ...steps,
+        [0, { type: 'reveal', layout: west, salt: salts[0] }, true],
+        [1, { type: 'withhold', seat: 1 }],
+      ]);
+    gameSecrecy(
+      fleet,
+      make(east, 'c3'.repeat(32)),
+      make(eastSwapped, 'd4'.repeat(32)),
+      [spectator, player(names[0])],
+    );
+  });
 
   it('notices a planted leak in a view, an event, and the owner himself', () => {
     const { left, right, unaware, owner } = twins(3, 0);
@@ -364,6 +397,53 @@ describe('secrecy', () => {
       }),
     );
     expect(seen[0]).toBe(seen[1]);
+  });
+
+  it('sends the largest view in one relay frame', async () => {
+    const digest = opaque;
+    const ids = ['a', 'b'].map((letter) => letter.repeat(64));
+    const secrets = [west, east].map((layout, seat) => ({
+      layout,
+      salt: salts[seat]!,
+    }));
+    let state = fleet.create({ players: ids }, null);
+    for (const seat of [0, 1])
+      state = act(state, seat, { type: 'commit', commitment: opaque });
+    while (!state.end)
+      state = shoot(
+        state,
+        targets(state, duty(state).seats[0]!)[0]!,
+        [],
+        'hit',
+      );
+    for (const seat of [0, 1])
+      state = act(state, seat, { type: 'reveal', ...secrets[seat]! }, true);
+    // Both lied, so the verdict is as long as it gets; the host's own view adds its secret.
+    expect(state.verdict!.faults).toHaveLength(2);
+    const view = fleet.project({ ...state, secrets }, player(ids[0]!));
+    expect(matchOf(view)).toEqual(matchOf(fleet.project(state, spectator)));
+    expect(matchOf(view).shots).toEqual(state.shots);
+    const bytes = encodeWire({
+      kind: 'VIEW',
+      room: 'r'.repeat(64),
+      start: digest,
+      epoch: 1,
+      tip: { revision: entryLimit, hash: digest },
+      viewer: 'spectator',
+      viewHash: digest,
+      payload: view,
+      format: 'snapshot',
+    }).length;
+    expect([canonicalBytes(view).length, bytes]).toEqual([2004, 2498]);
+    expect(bytes).toBeLessThanOrEqual(relayPayloadLimit(1));
+  });
+
+  it('refuses a damaged view', () => {
+    const view = fleet.project(begin(), spectator);
+    for (const text of ['0', '00', '00x', '00m1', ' 0m'])
+      expect(() => matchOf({ ...view, shots: [text, ''] })).toThrow(
+        /^Invalid fleet view$/,
+      );
   });
 
   it('two devices agree in public while neither holds the layout of the other', async () => {
@@ -508,11 +588,35 @@ describe('bot', () => {
     state = shoot(state, cell('A1'), [west, east]);
     state = shoot(state, cell('A3'), [west, east]);
     const views = [spectator, ...names.map(player)].map((viewer) =>
-      chooseShot(fleet.project(state, viewer), 0),
+      chooseShot(matchOf(fleet.project(state, viewer)), 0),
     );
     expect(new Set(views).size).toBe(1);
     // A1 was a hit, so the next shot is beside it.
     expect(cells('B1 A2')).toContain(views[0]);
+  });
+
+  it('still looks for the second vessel of three cells', async () => {
+    let state = await placed();
+    for (const target of cells('G5 G6 G7')) {
+      state = shoot(state, target, [west, east]);
+      state = shoot(state, chooseShot(state, 1)!, [west, east]);
+    }
+    // Leave only A8 B8 C8 and scattered single cells: no other vessel fits there.
+    const single = (at: number) =>
+      (at % 10) % 2 === 0 && at < 60 && at % 20 < 10;
+    const keep = cells('A8 B8 C8');
+    const tried = water.filter(
+      (at) =>
+        !keep.includes(at) && !single(at) && !cells('G5 G6 G7').includes(at),
+    );
+    const shots = [
+      ...cells('G5 G6').map((at) => ({ cell: at, claim: 'hit' as const })),
+      { cell: cell('G7'), claim: 'sunk' as const },
+      ...tried.map((at) => ({ cell: at, claim: 'miss' as const })),
+    ];
+    expect(chooseShot({ ...state, shots: [shots, state.shots[1]!] }, 0)).toBe(
+      cell('B8'),
+    );
   });
 
   it('waits for its turn and leaves alone what it cannot do', async () => {
@@ -551,7 +655,7 @@ describe('bot', () => {
         const open = targets(state, seat);
         const target =
           seat === botSeat
-            ? chooseShot(fleet.project(state, spectator), seat)!
+            ? chooseShot(matchOf(fleet.project(state, spectator)), seat)!
             : open[random(open.length)]!;
         state = shoot(state, target, layouts);
       }
@@ -581,8 +685,7 @@ describe('hostile input', () => {
     {},
     { type: 'nope' },
     { type: 'fire' },
-    { type: 'fire', cell: 27 },
-    { type: 'fire', cell: 64 },
+    { type: 'fire', cell: 100 },
     { type: 'fire', cell: -1 },
     { type: 'fire', cell: 0.5 },
     { type: 'fire', cell: '0' },
@@ -598,8 +701,8 @@ describe('hostile input', () => {
     { ...good, layout: [...west, west[0]] },
     { ...good, layout: 'west' },
     { ...good, layout: west.map(({ at }) => ({ at })) },
-    { ...good, layout: west.map((item) => ({ ...item, turn: 4 })) },
-    { ...good, layout: west.map((item) => ({ ...item, at: 64 })) },
+    { ...good, layout: west.map((item) => ({ ...item, direction: 'up' })) },
+    { ...good, layout: west.map((item) => ({ ...item, at: 100 })) },
     { ...good, layout: west.map((item) => ({ ...item, extra: 1 })) },
     { type: 'withhold' },
     { type: 'withhold', seat: 2 },
@@ -650,7 +753,7 @@ describe('hostile input', () => {
   it('takes facts from the authority only', () => {
     const decide = (action: object, facts: unknown, state = begin()) =>
       fleet.decide(state, action as never, { actor: 'ada' }, facts).ok;
-    const illegal = [{ at: 7, turn: 0 }, ...west.slice(1)];
+    const illegal = [{ at: 9, direction: 'across' }, ...west.slice(1)];
     expect(decide(commitment, secret)).toBe(true);
     expect(decide(commitment, null)).toBe(true);
     for (const facts of [

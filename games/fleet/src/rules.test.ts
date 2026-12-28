@@ -7,6 +7,7 @@ import {
   commitmentOf,
   east,
   eastCells,
+  eastSwapped,
   layout,
   names,
   opaque,
@@ -24,6 +25,7 @@ import {
   cellName,
   cellsOf,
   isLegalLayout,
+  placements,
   trueClaim,
   vessels,
   water,
@@ -37,8 +39,8 @@ const code = (state: FleetState, seat: number, input: unknown) => {
   return checked.ok ? 'ok' : checked.code;
 };
 const sorted = (list: readonly number[]) => [...list].sort((a, b) => a - b);
-/** One harmless shot per round: 18 cells without a vessel in the west layout. */
-const calm = cells('A3 B3 C3 D3 E3 F3 G3 H3 A6 B6 C6 D6 E6 F6 G6 H6 G8 H8');
+/** One harmless shot per round: 17 cells without a vessel in the west layout. */
+const calm = cells('A8 B8 C8 D8 E8 F8 G8 H8 I8 J8 A9 B9 C9 D9 E9 F9 G9');
 
 /** Seat 0 sinks the whole east fleet; seat 1 shoots `replies`, then calm water. */
 function sweep(state: FleetState, replies: readonly number[] = calm) {
@@ -51,10 +53,12 @@ function sweep(state: FleetState, replies: readonly number[] = calm) {
 }
 
 describe('grid', () => {
-  it('has 60 water cells and names them', () => {
-    expect(water).toHaveLength(60);
-    expect(cells('D4 E4 D5 E5').some((at) => water.includes(at))).toBe(false);
-    expect([0, 7, 34, 63].map(cellName)).toEqual(['A1', 'H1', 'C5', 'H8']);
+  it('names 100 cells', () => {
+    expect(water).toHaveLength(100);
+    expect([0, 9, 42, 99].map(cellName)).toEqual(['A1', 'J1', 'C5', 'J10']);
+    expect([0, 9, 42, 99].map((at) => cell(cellName(at)))).toEqual([
+      0, 9, 42, 99,
+    ]);
   });
 
   it('places the hand-drawn fleets on the drawn cells', () => {
@@ -68,36 +72,47 @@ describe('grid', () => {
       );
       expect(sorted(covered)).toEqual(sorted(drawn));
     }
-    expect(vessels.flatMap(({ shape }) => shape)).toHaveLength(18);
+    expect(vessels.map(({ length }) => length)).toEqual([5, 4, 3, 3, 2]);
   });
 
   it.each([
-    ['raft over the right edge', 'H1 D1 A2 A4 A7'],
-    ['catamaran over the bottom edge', 'A1 D1 G1 A4 A8'],
-    ['trawler on the island', 'A1 D1 G1 B4 A7'],
-    ['raft on the tug', 'D1 D1 G1 A4 A7'],
-    ['raft beside the tug', 'B1 D1 G1 A4 A7'],
-    ['raft above the trawler', 'A3 D1 G1 A4 A7'],
+    ['flagship over the right edge', 'G8 G1/d A3 J1/d F5/d'],
+    ['frigate over the bottom edge', 'A1 G8/d A3 J1/d F5/d'],
+    ['corvette on the flagship', 'A1 G1/d A1 J1/d F5/d'],
+    ['corvette below the flagship', 'A1 G1/d A2 J1/d F5/d'],
+    ['corvette and minelayer side by side', 'A1 G1/d A3 A4 F5/d'],
+    ['cutter in line with the frigate', 'A1 G1/d A3 J1/d G5/d'],
   ])('refuses %s', (_, list) => {
     expect(isLegalLayout(layout(list))).toBe(false);
   });
 
-  it('allows corners to touch and rafts next to the island', () => {
-    expect(isLegalLayout(layout('B2 D3/0 G1 A4 A7'))).toBe(false);
-    // Raft F3 G3 meets the barge H1 G1 H2 G2 with a side; F3/1 meets it with the corner F3-G2.
-    expect(isLegalLayout(layout('F3 D1 G1 A4 A7'))).toBe(false);
-    expect(isLegalLayout(layout('F3/1 A1 G1 A4 A7'))).toBe(true);
+  it('cuts a vessel off at the edge instead of wrapping it', () => {
+    expect(cellsOf(0, layout('I2')[0]!)).toEqual(cells('I2 J2'));
+    expect(cellsOf(0, layout('B9/d')[0]!)).toEqual(cells('B9 B10'));
+  });
+
+  it('counts the places by hand', () => {
+    // Lines of 10 hold 11 - length places; there are 20 lines.
+    expect(placements.map((items) => items.length)).toEqual([
+      120, 140, 160, 160, 180,
+    ]);
+  });
+
+  it('allows corners to touch', () => {
+    // The cutter F5 F6 meets the frigate G1 to G4 only at the corner of F5 and G4.
+    expect(isLegalLayout(west)).toBe(true);
+    expect(cells('F5 G4').every((at) => westCells.includes(at))).toBe(true);
   });
 
   it('answers miss, hit and sunk', () => {
     const shots: [string, Claim][] = [
-      ['C1', 'miss'],
-      ['A1', 'hit'],
-      ['D2', 'hit'],
-      ['B1', 'sunk'],
-      ['D1', 'hit'],
-      ['E2', 'sunk'],
-      ['B7', 'miss'],
+      ['F1', 'miss'],
+      ['A3', 'hit'],
+      ['F5', 'hit'],
+      ['F6', 'sunk'],
+      ['C3', 'hit'],
+      ['G5', 'miss'],
+      ['B3', 'sunk'],
     ];
     shots.forEach(([name, claim], index) =>
       expect(
@@ -143,10 +158,8 @@ describe('play', () => {
     expect(code(state, 0, { type: 'fire', cell: cell('A1') })).toBe(
       'illegal-action',
     );
-    expect(code(state, 0, { type: 'fire', cell: cell('D4') })).toBe(
-      'invalid-action',
-    );
-    expect(targets(state, 0)).toHaveLength(59);
+    expect(code(state, 0, { type: 'fire', cell: 100 })).toBe('invalid-action');
+    expect(targets(state, 0)).toHaveLength(99);
   });
 
   it('plays the round to its end, then opens both fleets', async () => {
@@ -154,9 +167,9 @@ describe('play', () => {
     for (const [round, target] of eastCells.entries()) {
       state = shoot(state, target, both);
       expect(state.end).toBeNull();
-      if (round < 17) state = shoot(state, water[round]!, both);
+      if (round < 16) state = shoot(state, water[round]!, both);
     }
-    state = shoot(state, cell('H8'), both);
+    state = shoot(state, cell('J10'), both);
     expect(state.end).toEqual({ reason: 'sunk', seat: null });
     expect(duty(state)).toEqual({ phase: 'opening', seats: [0, 1] });
     expect(code(state, 0, { type: 'resign' })).toBe('illegal-action');
@@ -230,7 +243,7 @@ describe('check after the match', () => {
   it('finds a denied last hit, and gives the win to the one it was hidden from', async () => {
     let state = await placed();
     eastCells.forEach((target, round) => {
-      state = shoot(state, target, both, round === 17 ? 'miss' : undefined);
+      state = shoot(state, target, both, round === 16 ? 'miss' : undefined);
       state = shoot(state, calm[round]!, both);
     });
     expect(state.end).toBeNull();
@@ -243,7 +256,7 @@ describe('check after the match', () => {
         {
           seat: 1,
           kind: 'false-answer',
-          shot: 17,
+          shot: 16,
           claim: 'miss',
           truth: 'sunk',
         },
@@ -286,7 +299,7 @@ describe('check after the match', () => {
         round === 0 ? 'miss' : undefined,
       );
     });
-    // Seat 0 hid its first hit. Seat 1 has hit all 18 cells too, so its win is proven.
+    // Seat 0 hid its first hit. Seat 1 has hit all 17 cells too, so its win is proven.
     state = await revealBoth(state);
     expect(await verdict(state)).toMatchObject({
       status: 'awarded',
@@ -310,7 +323,7 @@ describe('check after the match', () => {
   it('gives no win for vessels that were only said to be sunk', async () => {
     let state = await placed();
     // Five shots into open water, and seat 1 calls each of them a sunk vessel.
-    for (const target of cells('A3 B3 C3 D3 E3')) {
+    for (const target of cells('A5 B5 C5 D5 E5')) {
       state = shoot(state, target, both, 'sunk');
       state = shoot(state, target, both);
     }
@@ -347,6 +360,7 @@ describe('check after the match', () => {
     expect(state.end.reason).toBe('no-targets');
     state = await revealBoth(state);
     expect(entries + 2).toBe(entryLimit);
+    expect(entryLimit).toBe(404);
     expect(await verdict(state)).toMatchObject({
       status: 'no-result',
       claimed: [],
@@ -358,8 +372,8 @@ describe('check after the match', () => {
     ['the salt of the other seat', east, salts[0]],
     ['a swapped layout', west, salts[1]],
     [
-      'one moved raft',
-      [{ at: cell('H3'), turn: 1 }, ...east.slice(1)],
+      'one moved flagship',
+      [{ at: cell('J5'), direction: 'down' }, ...east.slice(1)],
       salts[1],
     ],
   ])('finds %s', async (_, opened, salt) => {
@@ -369,6 +383,30 @@ describe('check after the match', () => {
       status: 'not-verified',
       winners: [],
       claimed: [0],
+      faults: [{ seat: 1, kind: 'commitment-mismatch' }],
+    });
+  });
+
+  it('treats the two vessels of three cells alike, except in the commitment', async () => {
+    expect(isLegalLayout(eastSwapped)).toBe(true);
+    for (const at of water)
+      expect(trueClaim(eastSwapped, eastCells.slice(0, 14), at)).toBe(
+        trueClaim(east, eastCells.slice(0, 14), at),
+      );
+    // Committed and opened the same way round: an ordinary match.
+    const layouts = [west, eastSwapped];
+    let state = await placed(layouts);
+    eastCells.forEach((target, round) => {
+      state = shoot(state, target, layouts);
+      state = shoot(state, calm[round]!, layouts);
+    });
+    expect(await verdict(await revealBoth(state, layouts))).toMatchObject({
+      status: 'confirmed',
+      winners: [0],
+    });
+    // Same cells, but not the text that was committed. A device opens exactly what it stored.
+    expect(await verdict(await revealBoth(state))).toMatchObject({
+      status: 'not-verified',
       faults: [{ seat: 1, kind: 'commitment-mismatch' }],
     });
   });
@@ -402,8 +440,8 @@ describe('check after the match', () => {
   });
 
   it('handles a layout that was never legal', async () => {
-    // The raft lies on the tug, so two cells fewer have to be found.
-    const illegal = layout('D1 D1 G1 A4 A7');
+    // The minelayer lies on the corvette, so three cells fewer have to be found.
+    const illegal = layout('A1 G1/d A3 A3 F5/d');
     const layouts = [west, illegal];
     const open = async (state: FleetState) =>
       verdict(await revealBoth(state, layouts));
@@ -416,7 +454,7 @@ describe('check after the match', () => {
       claimed: [1],
       faults: [fault],
     });
-    const all = cells('E1 D2 E2 G1 H1 G2 H2 A4 B4 C4 B5 A7 C7 A8 B8 C8 D1');
+    const all = cells('B1 C1 D1 E1 G1 G2 G3 G4 A3 B3 C3 F5 F6');
     for (const [round, target] of all.entries()) {
       state = shoot(state, calm[round]!, layouts);
       state = shoot(state, target, layouts, 'miss');

@@ -24,22 +24,24 @@ export const cell = (name: string) =>
   name.charCodeAt(0) - 65 + (Number(name.slice(1)) - 1) * size;
 export const cells = (list: string) => list.split(' ').map(cell);
 
-/** Placements as `'A1 D1 G1 A4 A7'`, each with an optional turn: `H4/1`. */
+/** Placements as `'A1 G1/d A3 J1/d F5/d'`: `/d` for down, otherwise across. */
 export const layout = (list: string): Layout =>
   list.split(' ').map((item) => {
-    const [at, turn] = item.split('/');
-    return { at: cell(at!), turn: Number(turn ?? 0) };
+    const [at, down] = item.split('/');
+    return { at: cell(at!), direction: down ? 'down' : 'across' };
   });
 
 /** Drawn by hand; see the pictures in docs/rules/fleet.md. */
-export const west = layout('A1 D1 G1 A4 A7');
+export const west = layout('A1 G1/d A3 J1/d F5/d');
 export const westCells = cells(
-  'A1 B1 D1 D2 E2 G1 H1 G2 H2 A4 B4 C4 B5 A7 C7 A8 B8 C8',
+  'A1 B1 C1 D1 E1 G1 G2 G3 G4 A3 B3 C3 J1 J2 J3 F5 F6',
 );
-export const east = layout('H4/1 F7 A1 D1/2 B5/1');
+export const east = layout('J6/d B3 G5/d A8 A1');
 export const eastCells = cells(
-  'H4 H5 F7 F8 G8 A1 B1 A2 B2 E1 D2 E2 F2 B5 C5 B6 B7 C7',
+  'J6 J7 J8 J9 J10 B3 C3 D3 E3 G5 G6 G7 A8 B8 C8 A1 B1',
 );
+/** The east fleet with corvette and minelayer in each other's place. */
+export const eastSwapped = layout('J6/d B3 A8 G5/d A1');
 
 export function act(
   state: FleetState,

@@ -8,7 +8,7 @@ registerHooks({
   resolve: (specifier, context, next) =>
     next(/^\.\/\w+$/.test(specifier) ? `${specifier}.ts` : specifier, context),
 });
-const { chooseAction, chooseShot, duty, fleet, placeFleet, targets } =
+const { chooseAction, chooseShot, duty, fleet, placeFleet, targets, matchOf } =
   await import('../src/index.ts');
 
 const games = Number(process.argv[2] ?? 2000);
@@ -54,7 +54,7 @@ function play(kinds, seed) {
       const open = targets(state, seat);
       const cell =
         kinds[seat] === 'bot'
-          ? chooseShot(fleet.project(state, spectator), seat)
+          ? chooseShot(matchOf(fleet.project(state, spectator)), seat)
           : open[random(open.length)];
       act(seat, { type: 'fire', cell });
     } else {
