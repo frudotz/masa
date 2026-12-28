@@ -3,8 +3,19 @@
   "version": "0.0.0",
   "type": "module",
   "private": true,
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./components": "./src/components/index.ts",
+    "./tokens.css": "./src/styles/tokens.css",
+    "./base.css": "./src/styles/base.css"
+  },
   "scripts": {
-    "check:types": "tsc -p tsconfig.json"
+    "check:types": "svelte-check --tsconfig ./tsconfig.json"
+  },
+  "dependencies": {
+    "svelte": "5.63.0"
+  },
+  "devDependencies": {
+    "svelte-check": "4.8.2"
   }
 }
