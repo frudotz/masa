@@ -1,0 +1,74 @@
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
+import { expect, test } from 'vitest';
+import type { Json } from '@masa/game-sdk';
+import type { Position } from '@masa/network';
+import { Storage } from '@masa/storage';
+import type { Intent, Proposal, Table } from './port';
+import { Replay } from './replay';
+import { terms } from './rules';
+
+const start = 'masa-json-i1-sha256-v1:' + '0'.repeat(64);
+test('two members leave before the first removal is committed, then the dice go on', async () => {
+  const order = [0, 1, 2, 3];
+  const ports = order.map(
+    (me) =>
+      new Replay({
+        game: 'race-board',
+        me,
+        order,
+        first: 0,
+        storage: new Storage(new IDBFactory()),
+        start: {
+          ...terms('race-board'),
+          match: 'm',
+          room: 'r',
+          authority: 0,
+        } as unknown as Table['start'],
+      }),
+  );
+  const epochs = [
+    { number: 1, members: order, authority: 0 },
+    { number: 2, members: [1, 2, 3], authority: 1 },
+    { number: 3, members: [2, 3], authority: 2 },
+  ];
+  let revision = 0;
+  const commit = async (
+    epoch: number,
+    intent: Intent = null,
+    asked: number | null = null,
+  ) => {
+    const { members, authority } = epochs[epoch - 1]!;
+    const at = {
+      start,
+      epoch,
+      revision: ++revision,
+      at: 1,
+      members,
+      epochs: epochs.slice(0, epoch),
+    } as unknown as Position;
+    const hub = ports[authority]!;
+    const decision = (await hub.decide(at, intent, undefined, asked))!;
+    const body = decision as unknown as Proposal;
+    const detail = hub.detail(decision.secret);
+    for (const seat of members) {
+      const port = ports[seat]!;
+      expect(await port.check(at, body, intent, detail)).toBe(true);
+      const secret: Json = port === hub ? decision.secret : detail;
+      await port.apply(at, body, intent, secret);
+    }
+  };
+  await commit(1);
+  await commit(3);
+  await commit(3);
+  const { view } = ports[2]!;
+  if (!view || !('pawns' in view)) throw new Error('Missing race');
+  expect(view.status.slice(0, 2)).toEqual(['removed', 'removed']);
+  expect(view.turn).toBe(2);
+  const roll = { type: 'roll' };
+  const ask = { start, epoch: 3, seat: 2, payload: roll } as Intent;
+  expect(ports[3]!.request(ask!)).toBe(3);
+  const payload = await ports[3]!.reply(ask!);
+  await commit(3, { ...ask!, seat: 3, payload }, 3);
+  expect(ports[3]!.events[0]).toMatchObject({ rolled: expect.any(Number) });
+});

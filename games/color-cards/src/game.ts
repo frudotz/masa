@@ -3,7 +3,11 @@ import { cards, colours, isOrder, points } from './cards';
 import type { Colour } from './cards';
 
 export const turnLimit = 1000;
-export type CardConfig = { readonly players: readonly string[] };
+export type CardConfig = {
+  readonly players: readonly string[];
+  /** Rematches rotate the first turn without moving the dealer from seat zero. */
+  readonly first?: number;
+};
 export type CardAction =
   | {
       readonly type: 'play';
@@ -19,7 +23,7 @@ type End = {
   readonly winners: readonly number[];
   readonly score: number | null;
 };
-type Table = CardConfig & {
+type Table = Pick<CardConfig, 'players'> & {
   readonly status: readonly ('playing' | 'resigned' | 'removed')[];
   readonly sizes: readonly number[];
   readonly top: number;
@@ -383,8 +387,11 @@ export const colorCards: GameModule<
   readonly number[]
 > = {
   manifest: { id: 'color-cards', version: 1, information: 'hidden' },
-  create({ players }, order) {
+  create({ players, first = 0 }, order) {
     if (
+      !Number.isInteger(first) ||
+      first < 0 ||
+      first >= players.length ||
       players.length < 2 ||
       players.length > 6 ||
       new Set(players).size !== players.length ||
@@ -412,7 +419,7 @@ export const colorCards: GameModule<
         top,
         colour: cards[top]!.colour!,
         direction: 1,
-        turn: 0,
+        turn: first,
         turns: 0,
         afterDraw: false,
         catchable: null,

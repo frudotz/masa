@@ -1,0 +1,695 @@
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
+import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest';
+import { Storage } from '@masa/storage';
+import { Database } from '@masa/lobby';
+import { startLab } from '../../../../workers/signaling/test/lab';
+import type { Lab } from '../../../../workers/signaling/test/lab';
+import { network } from '../../../../packages/network/test/service';
+import { Locks, TestClock } from '../../../../packages/lobby/test/clock';
+import { Runtime } from './index';
+import type { GameId, Snapshot, Action } from './index';
+import { readPair, unpack } from '../../../../packages/network/src/packet';
+import { placeFleet, vessels } from '@masa/game-fleet';
+import { parseWire, sealAction } from '@masa/protocol';
+import { expandProposal } from '../../../../packages/network/src/proposal';
+import { choose, random, sha } from './rules';
+
+let lab: Lab;
+beforeAll(async () => {
+  lab = await startLab();
+});
+afterAll(() => lab.stop());
+const clients = new Set<Runtime>();
+afterEach(() => {
+  for (const client of clients) client.close();
+  clients.clear();
+});
+
+function until(
+  client: Runtime,
+  check: (s: Snapshot) => boolean,
+  label: string,
+): Promise<Snapshot> {
+  return new Promise((resolve, reject) => {
+    let stop = () => {};
+    const timer = setTimeout(() => {
+      const { revision, game, turn, seat, busy, waiting, room } =
+        client.getSnapshot();
+      stop();
+      reject(
+        new Error(
+          JSON.stringify({
+            label,
+            revision,
+            game,
+            turn,
+            seat,
+            busy,
+            waiting,
+            status: room?.matchStatus,
+            problem: room?.match?.problem,
+            refused: room?.match?.refusals,
+          }),
+        ),
+      );
+    }, 10000);
+    stop = client.subscribe((s) => {
+      if (!check(s)) return;
+      clearTimeout(timer);
+      queueMicrotask(() => stop());
+      resolve(s);
+    });
+  });
+}
+const games: GameId[] = [
+  'chess',
+  'checkers',
+  'fleet',
+  'color-cards',
+  'race-board',
+];
+test.each(games)(
+  'local %s finishes with only projected bot inputs',
+  async (game) => {
+    const storage = new Storage(new IDBFactory());
+    const client = new Runtime({ storage, thinkMs: 0 });
+    clients.add(client);
+    await client.startLocal(game, [
+      { name: 'A', bot: true },
+      { name: 'B', bot: true },
+    ]);
+    const end = await until(client, (s) => !!s.result, 'bots finish');
+    expect(end.revision).toBeGreaterThan(1);
+    expect(end.room).toBeNull();
+    expect(end.seat).toBeNull();
+    await client.rematch();
+    const next = client.getSnapshot();
+    expect(next.order[next.turn!]).toBe(1);
+    expect(next.result).toBeNull();
+  },
+);
+
+test('hotseat cards close between hands and after reload', async () => {
+  const storage = new Storage(new IDBFactory());
+  const client = new Runtime({ storage });
+  await client.startLocal('color-cards', [{ name: 'A' }, { name: 'B' }]);
+  expect(client.getSnapshot().handoff).toBe(true);
+  client.reveal();
+  expect(await client.act({ type: 'draw' })).toBe('accepted');
+  const before = client.getSnapshot();
+  client.close();
+  const restored = new Runtime({ storage });
+  expect(await restored.restoreLocal()).toBe(true);
+  expect(restored.getSnapshot().handoff).toBe(true);
+  restored.reveal();
+  expect(
+    JSON.stringify(restored.getSnapshot().view) === JSON.stringify(before.view),
+  ).toBe(true);
+  expect(await restored.act({ type: 'pass' })).toBe('accepted');
+  expect(restored.getSnapshot().view).toMatchObject({ hand: [] });
+  expect(restored.getSnapshot().handoff).toBe(true);
+  await restored.leave();
+  expect(await restored.restoreLocal()).toBe(false);
+});
+
+class Browser {
+  readonly net = network(lab);
+  readonly clock = new TestClock();
+  readonly locks = new Locks();
+  readonly factory = new IDBFactory();
+  client = this.open();
+  open() {
+    const client = new Runtime({
+      ...this.net.options,
+      clock: this.clock,
+      locks: this.locks,
+      rtc: null,
+      storage: new Storage(this.factory),
+      database: new Database(this.factory),
+    });
+    clients.add(client);
+    return client;
+  }
+  get now() {
+    return this.client.getSnapshot();
+  }
+  until(check: (s: Snapshot) => boolean, label: string) {
+    return until(this.client, check, label);
+  }
+  async reload() {
+    this.client.close();
+    this.client = this.open();
+    expect(await this.client.resume()).toBe(true);
+  }
+}
+
+const stable = (s: Snapshot) =>
+  !!s.result || (!s.busy && !!s.view && !s.room?.match?.pending);
+async function begin(players: Browser[], game: GameId) {
+  const [host, ...guests] = players as [Browser, ...Browser[]];
+  for (const guest of guests) {
+    await guest.until(
+      (s) => s.game === game && s.room?.matchStatus === 'lobby',
+      'new table',
+    );
+    guest.client.setReady();
+  }
+  await host.until(
+    (s) =>
+      s.room?.seats.length === players.length &&
+      s.room.seats.every((seat) => seat.ready && seat.connected),
+    'ready',
+  );
+  expect(host.client.startMatch()).toBeNull();
+  await Promise.all(players.map((p) => p.until(stable, 'start')));
+  await vi.waitFor(() =>
+    expect(
+      players.every((p) => !!p.client['session']?.['view']?.match.start),
+    ).toBe(true),
+  );
+}
+async function table(game: GameId, size = 2) {
+  const host = new Browser();
+  const players = [host];
+  const { secret } = await host.client.createRoom(game, 'A');
+  while (players.length < size) {
+    const guest = new Browser();
+    players.push(guest);
+    await guest.client.joinByInvite({
+      roomId: host.now.room!.room!,
+      secret,
+      playerName: 'P' + players.length,
+    });
+    await guest.until((s) => s.game === game, 'join');
+  }
+  await begin(players, game);
+  return players;
+}
+
+async function move(players: Browser[], action?: Action) {
+  const first = players[0]!.now;
+  const actor = players.find((p) => p.now.seat === first.turn)!;
+  const choice = action ?? choose(actor.now.view!, actor.now.seat!)!;
+  const answer = await actor.client.act(choice);
+  if (answer !== 'accepted')
+    throw new Error('Move failed: ' + answer + ' ' + choice.type);
+  await Promise.all(
+    players.map((p) =>
+      p.until(
+        (s) => s.revision > first.revision && stable(s),
+        'commit ' + choice.type,
+      ),
+    ),
+  );
+  return choice.type;
+}
+/** Count inbound frames at the last plaintext boundary, keeping only message kinds. */
+function meter(players: Browser[]) {
+  const counts: Record<string, number> = {};
+  let phase = 'other';
+  for (const p of players) {
+    const transport = p.client['session']!['transport']!;
+    const send = transport['sendFrame'].bind(transport);
+    transport['sendFrame'] = async (to, packets) => {
+      const kinds = new Set<string>();
+      for (const [, packet] of packets)
+        for (const item of unpack(packet) ?? []) {
+          const wire = readPair(item)?.[0] ?? item;
+          const value =
+            parseWire(wire)?.payload ??
+            parseWire(expandProposal(wire) ?? new Uint8Array())?.payload;
+          kinds.add(
+            value ? ('kind' in value ? value.kind : value.body.kind) : 'other',
+          );
+        }
+      const key = phase + ' ' + [...kinds].sort().join('+');
+      counts[key] = (counts[key] ?? 0) + 1;
+      return send(to, packets);
+    };
+  }
+  return {
+    counts,
+    set: (action: Action) => {
+      phase = action.type;
+    },
+  };
+}
+
+async function play(players: Browser[]) {
+  const stats = meter(players);
+  let forced = 0;
+  let count = 0,
+    rolls = 0;
+  while (!players[0]!.now.result) {
+    if (count % 12 === 11) {
+      await lab.advance(61000);
+      for (const p of players) p.clock.skip(61000);
+    }
+    const actor = players.find((p) => p.now.seat === players[0]!.now.turn)!;
+    const choice = choose(actor.now.view!, actor.now.seat!)!;
+    stats.set(choice);
+    if ((await move(players, choice)) === 'roll') rolls++;
+    if (players[0]!.now.events.length === 2) forced++;
+    count++;
+  }
+  const result = players[0]!.now.result;
+  for (const p of players) {
+    expect(p.now.result).toEqual(result);
+    expect(p.net.state.errors.filter((code) => code !== 'offline')).toEqual([]);
+  }
+  const frames = players.reduce((sum, p) => sum + p.net.state.frames.length, 0);
+  if (players.length === 4 && players[0]!.now.game === 'race-board') {
+    // Including setup, still one proposal and one certificate per player decision.
+    expect(stats.counts['roll PROPOSAL']).toBe(rolls);
+    expect(stats.counts['roll VOTE']).toBe(3 * rolls);
+    expect(stats.counts['roll VOTE_CERTIFICATE']).toBe(rolls);
+    expect(stats.counts['move PROPOSAL']).toBe(count - rolls);
+  }
+  if (process.env['MEASURE'])
+    console.log({
+      game: players[0]!.now.game,
+      seats: players.length,
+      count,
+      rolls,
+      forced,
+      frames,
+      kinds: stats.counts,
+      revision: players[0]!.now.revision,
+    });
+  return frames;
+}
+test.each([
+  ...games.map((game) => [game, 2] as const),
+  ...[3, 4].flatMap((n) =>
+    (['color-cards', 'race-board'] as const).map((game) => [game, n] as const),
+  ),
+])(
+  'workerd %s %i',
+  async (game, n) => {
+    const players = await table(game, n);
+    expect(await play(players)).toBeLessThan(40 * 300);
+  },
+  120000,
+);
+
+test('two seats reload, rematch, rotate while keeping the dealer, and switch games', async () => {
+  const players = await table('color-cards');
+  const [host, guest] = players as [Browser, Browser];
+  await move(players);
+  for (const p of players) {
+    const before = p.now;
+    await p.reload();
+    for (const other of players)
+      await other.until(
+        (s) => stable(s) && s.revision === before.revision,
+        'resume',
+      );
+    expect(p.now.seat).toBe(before.seat);
+    expect(JSON.stringify(p.now.view) === JSON.stringify(before.view)).toBe(
+      true,
+    );
+  }
+  await play(players);
+  const wins = host.now.wins;
+  expect(host.now.suggestNewRoom).toBe(true);
+  expect(await host.client.rematch()).toBeNull();
+  await begin(players, 'color-cards');
+  expect(host.now.seat).toBe(0);
+  expect(guest.now.turn).toBe(1);
+  expect(guest.now.wins).toEqual(wins);
+  await move(players, { type: 'resign' });
+  expect(await host.client.changeGame('checkers')).toBeNull();
+  await begin(players, 'checkers');
+  await play(players);
+});
+
+test('only a granted departure removes a race player and changes the host', async () => {
+  const players = await table('race-board', 3);
+  const [host, heir, other] = players as [Browser, Browser, Browser];
+  const revision = host.now.revision;
+  expect(await host.client.act({ type: 'remove-seat', seat: 1 })).toBe(
+    'illegal-action',
+  );
+  await host.client['session']!.act({
+    type: 'remove-seat',
+    seat: 1,
+    removed: 1,
+  });
+  expect(host.now.revision).toBe(revision);
+  expect(host.now.room?.match?.refusals).toBe(1);
+  host.client.close();
+  await heir.until((s) => s.room?.matchStatus === 'paused', 'paused');
+  heir.clock.skip(8000);
+  await other.until((s) => !!s.room?.match?.removal, 'removal');
+  await vi.waitFor(() =>
+    expect(heir.client['session']?.['view']?.match.away.length).toBe(1),
+  );
+  expect(heir.client.continueWithoutSeat()).toBe(false);
+  await lab.advance(31000);
+  other.net.cut();
+  other.clock.skip(1000);
+  await heir.until((s) => !!s.room?.match?.removal?.possible, 'choice');
+  expect(heir.client.continueWithoutSeat()).toBe(true);
+  await other.until((s) => !!s.room?.match?.removal?.asked, 'consent');
+  expect(other.client.continueWithoutSeat()).toBe(true);
+  for (const p of [heir, other])
+    await p.until(
+      (s) =>
+        stable(s) &&
+        s.view !== null &&
+        'pawns' in s.view &&
+        s.view.status[0] === 'removed',
+      'certified removal',
+    );
+  await move([heir, other]);
+  await play([heir, other]);
+}, 60000);
+
+test('a guest leaves a hidden table without passing the deal', async () => {
+  const [host, guest, other] = (await table('color-cards', 3)) as [
+    Browser,
+    Browser,
+    Browser,
+  ];
+  await guest.client.leave();
+  for (const p of [host, other]) {
+    await p.until((s) => !!s.room?.match?.ended, 'left');
+    expect(p.now.room?.match?.removal).toBeNull();
+    expect(p.now.result).toBeNull();
+  }
+});
+
+test('restart after the draft with the die, before sending the opening', async () => {
+  const [host, guest] = (await table('race-board')) as [Browser, Browser];
+  const match = host.client['session']!.match!;
+  const { store, peers } = match['options'];
+  const save = store.save.bind(store);
+  const sent = vi.spyOn(peers, 'send');
+  let die = 0;
+  let delivered = 0;
+  let crash!: () => void;
+  const crashed = new Promise<void>((resolve) => {
+    crash = resolve;
+  });
+  store.save = async (start, version, change) => {
+    const saved = await save(start, version, change);
+    const draft = change.secret?.value as
+      { die: number; public: { s?: string } } | undefined;
+    if (saved && draft?.public.s) {
+      die = draft.die;
+      delivered = sent.mock.calls.length;
+      host.client.close();
+      crash();
+      throw new Error('Page gone before signing');
+    }
+    return saved;
+  };
+  expect(await host.client.act({ type: 'roll' })).toBe('accepted');
+  await crashed;
+  expect(die >= 1 && die <= 6).toBe(true);
+  const disk = await store.load(match.start, 0);
+  expect(disk?.record.localVote?.authorityDraft).toBe(true);
+  expect(disk?.record.head.revision).toBe(1);
+  expect(sent.mock.calls.length).toBe(delivered);
+  expect(guest.now.revision).toBeLessThan(2);
+  await host.reload();
+  for (const p of [host, guest]) {
+    await p.until((s) => stable(s) && s.revision === 2, 'same roll');
+    expect(p.now.events[0]).toMatchObject({ rolled: die });
+  }
+});
+
+async function stored(p: Browser) {
+  const match = p.client['session']!.match!;
+  return (await match['options'].store.load(match.start, 0))!;
+}
+function watchPublic(p: Browser) {
+  const frames: string[] = [];
+  const transport = p.client['session']!['transport']!;
+  const send = transport['sendFrame'].bind(transport);
+  transport['sendFrame'] = async (to, packets) => {
+    for (const [, packet] of packets)
+      frames.push(new TextDecoder().decode(packet));
+    return send(to, packets);
+  };
+  return frames;
+}
+
+test('fleet stays on its owner through reload. A false miss and resignation award the rival', async () => {
+  const players = await table('fleet');
+  const [, guest] = players as [Browser, Browser];
+
+  const outgoing = players.map(watchPublic);
+  for (const p of players) {
+    const match = p.client['session']!.match!;
+    const { port } = match['options'];
+    const sign = port.sign.bind(port);
+    let storedBeforeSigning = false;
+    port.sign = async (bytes) => {
+      const body = JSON.parse(new TextDecoder().decode(bytes))[2];
+      if (body.kind === 'ACTION' && body.payload.type === 'commit')
+        storedBeforeSigning = !!(await new Storage(p.factory).update(
+          'fleet:' + match.start,
+        ));
+      return sign(bytes);
+    };
+    await move(players);
+    expect(storedBeforeSigning).toBe(true);
+  }
+  for (const [i, p] of players.entries()) {
+    const rival = players[1 - i]!;
+    const view = p.now.view!;
+    if (!('shots' in view) || !view.own) throw new Error('Missing fleet');
+    const disk = await stored(rival);
+
+    for (const value of [
+      JSON.stringify(disk),
+      JSON.stringify(rival.now),
+      ...outgoing.flat(),
+    ])
+      expect(value.includes(view.own.salt)).toBe(false);
+    expect(
+      await new Storage(rival.factory).update('fleet:' + disk.start),
+    ).not.toBeUndefined();
+    expect(
+      JSON.stringify(disk).includes('"secrets":[') &&
+        disk.secrets.every(
+          (s) =>
+            JSON.stringify(s.value) === '{}' ||
+            JSON.stringify(s.value).includes('"public":{}'),
+        ),
+    ).toBe(true);
+  }
+  const view = guest.now.view!;
+  if (!('shots' in view) || !view.own) throw new Error('Missing secret');
+  const original = view.own;
+  await guest.reload();
+  await guest.until((s) => stable(s) && s.revision === 2, 'own fleet restored');
+  expect(
+    'shots' in guest.now.view! && guest.now.view.own?.salt === original.salt,
+  ).toBe(true);
+  // A modified guest discards its own layout to bypass its local truth check.
+  await new Storage(guest.factory).update(
+    'fleet:' + guest.now.room!.match!.start,
+    () => undefined,
+  );
+  await guest.reload();
+  for (const p of players)
+    await p.until((s) => stable(s) && s.revision === 2, 'restored');
+  await move(players, { type: 'fire', cell: original.layout[0]!.at });
+  expect(guest.now.waiting).toContain('lost-layout');
+  const dishonest = async (payload: Action) => {
+    const revision = guest.now.revision;
+    expect(await guest.client['session']!.act(payload)).toBe(true);
+    for (const p of players)
+      await p.until((s) => s.revision > revision && stable(s), 'signed claim');
+  };
+  await dishonest({ type: 'answer', claim: 'miss' });
+  await move(players, { type: 'resign' });
+  await move(players);
+  await dishonest({ type: 'reveal', ...original });
+  for (const p of players) {
+    expect(p.now.verdict?.status).toBe('awarded');
+    expect(p.now.verdict?.faults[0]?.kind).toBe('false-answer');
+    expect(p.now.result?.winners).toEqual([0]);
+  }
+});
+
+test('card openings are dealer-only, projections and stored tails are recipient-only', async () => {
+  const players = await table('color-cards', 3);
+  const [host, guest, other] = players as [Browser, Browser, Browser];
+  const projected = watchPublic(host);
+  const toDealer = watchPublic(guest);
+  await move(players, { type: 'draw' });
+  await move(players, { type: 'pass' });
+  await move(players, { type: 'draw' });
+  const action = (await stored(other)).rows.at(-1)!.action!.body;
+  expect(Object.keys(action.payload!)).toEqual(['sealed']);
+  expect(toDealer.some((item) => item.includes('"salt"'))).toBe(true);
+  expect(projected.some((item) => item.includes('"salt"'))).toBe(false);
+  for (const p of [guest, other]) {
+    const disk = await stored(p);
+    const storedText = JSON.stringify(disk);
+    expect(
+      /"(stock|hands|salt|deal|deliveries|stateHash|entryHash|recycled)":/.test(
+        storedText,
+      ),
+    ).toBe(false);
+    for (const row of disk.secrets) {
+      const data = row.value as {
+        view: { seat: number; hand: number[] };
+        event: { drawn: number[]; recipient: number } | null;
+      };
+      expect(data.view.seat === p.now.seat).toBe(true);
+      if (data.event?.recipient !== p.now.seat)
+        expect(data.event?.drawn.length ?? 0).toBe(0);
+    }
+    for (const rival of players.filter((other) => other !== p)) {
+      const view = rival.now.view!;
+      if (!('hand' in view)) throw new Error('Missing view');
+      const hand = JSON.stringify(view.hand);
+      expect(
+        storedText.includes(hand) || JSON.stringify(p.now).includes(hand),
+      ).toBe(false);
+    }
+  }
+});
+
+test('a guest refuses a swapped move, directly and by SYNC after a reload', async () => {
+  const players = await table('color-cards');
+  const [host, guest] = players as [Browser, Browser];
+  await move(players, { type: 'draw' });
+  await move(players, { type: 'pass' });
+  const port = host.client['session']!.match!.gamePort;
+  const decide = port.decide.bind(port);
+  port.decide = async (at, action) => {
+    if (!action) return decide(at, action);
+    const swapped = { type: 'resign' } as const;
+    const salt = 'a'.repeat(64);
+    const payload = await sealAction(sha, at, swapped, salt);
+    return decide(at, { ...action, payload }, { action: swapped, salt });
+  };
+  const { revision } = guest.now;
+  // The direct proposal gets lost, so the first one comes as an answer to the reloaded page.
+  host.net.state.lose = 1;
+  expect(await guest.client.act({ type: 'draw' })).toBe('accepted');
+  await vi.waitFor(() => expect(host.net.state.lose).toBe(0));
+  await guest.reload();
+  const refused = (s: Snapshot) => s.room?.match?.problem === 'entry-refused';
+  await guest.until(refused, 'refused after a reload');
+  for (const p of players) {
+    expect(p.now.revision).toBe(revision);
+    expect(p.now.result).toBeNull();
+  }
+});
+
+test('a member who leaves after the first turn moved on does not block the table', async () => {
+  const players = await table('color-cards', 3);
+  const [host, guest, other] = players as [Browser, Browser, Browser];
+  for (const again of [true, false]) {
+    await move(players, { type: 'resign' });
+    await move(players, { type: 'resign' });
+    expect(await host.client.rematch()).toBeNull();
+    if (again) await begin(players, 'color-cards');
+  }
+  await guest.until(
+    (s) => JSON.stringify(s.room?.settings) === '{"first":2}',
+    'third game',
+  );
+  await other.client.leave();
+  await host.until((s) => s.room?.seats.length === 2, 'two seats');
+  guest.client.setReady();
+  await host.until((s) => s.room!.seats.every((seat) => seat.ready), 'ready');
+  expect(host.client.startMatch()).toBe('not-ready');
+  await guest.until(
+    (s) => JSON.stringify(s.room?.settings) === '{"first":0}',
+    'new terms',
+  );
+  await begin([host, guest], 'color-cards');
+  expect(host.now.turn).toBe(0);
+});
+
+test('a rival who vanishes before any opening is not held against the other seat', async () => {
+  const players = await table('fleet');
+  const [host, guest] = players as [Browser, Browser];
+  await move(players);
+  await move(players);
+  expect(await guest.client.act({ type: 'resign' })).toBe('accepted');
+  for (const p of players)
+    await p.until(
+      (s) => stable(s) && s.view !== null && 'shots' in s.view && !!s.view.end,
+      'resigned',
+    );
+  guest.client.close();
+  await host.until((s) => s.room?.matchStatus === 'paused', 'paused');
+  host.clock.skip(4000);
+  await vi.waitFor(() =>
+    expect(host.client['session']?.['view']?.match.away.length).toBe(1),
+  );
+  await lab.advance(121000);
+  host.clock.skip(121000);
+  await host.until((s) => !!s.room?.match?.ended, 'ended');
+  // Once with the score of this match already stored, and once more.
+  for (let page = 0; page < 3; page++) {
+    const { verdict } = await host.until((s) => !!s.verdict, 'verdict ' + page);
+    expect(verdict).toMatchObject({ status: 'not-verified', faults: [] });
+    await host.reload();
+  }
+});
+
+test('an illegal layout or one failed write does not stop a local match', async () => {
+  const storage = new Storage(new IDBFactory());
+  const client = new Runtime({ storage, thinkMs: 0 });
+  clients.add(client);
+  await client.startLocal('fleet', [{ name: 'A' }, { name: 'B', bot: true }]);
+  const ship = { at: 0, direction: 'across' } as const;
+  const layout = vessels.map(() => ship);
+  expect(await client.act({ type: 'place', layout })).toBe('illegal-action');
+  expect(client.getSnapshot().waiting).not.toContain('storage');
+  const update = storage.update.bind(storage);
+  let writes = 0;
+  storage.update = (key, change) =>
+    change && ++writes === 2
+      ? Promise.reject(new Error('Disk'))
+      : update(key, change);
+  expect(await client.act({ type: 'place' })).toBe('accepted');
+  await until(client, (s) => s.waiting.includes('storage'), 'bot write fails');
+  client.retryConnection();
+  const after = await until(client, (s) => s.revision === 2, 'bot goes on');
+  expect(after.waiting).not.toContain('storage');
+});
+
+test('storage opens again after a failure and after the browser closed it', async () => {
+  const factory = new IDBFactory();
+  const open = factory.open.bind(factory);
+  let fails = 1;
+  factory.open = (name, version) => {
+    if (fails-- > 0) throw new Error('No disk');
+    return open(name, version);
+  };
+  const storage = new Storage(factory);
+  await expect(storage.update('key', () => 1)).rejects.toThrow();
+  expect(await storage.update('key', () => 2)).toBe(2);
+  // Closes every open connection, as another version of the page would.
+  await new Promise((resolve) => {
+    factory.deleteDatabase('masa-runtime').onsuccess = resolve;
+  });
+  expect(await storage.update('key', () => 3)).toBe(3);
+});
+
+test('two fleets placed at the same time both arrive as chosen', async () => {
+  const players = await table('fleet');
+  const chosen = players.map(() => placeFleet(random));
+  await Promise.all(
+    players.map((p, i) => p.client.act({ type: 'place', layout: chosen[i]! })),
+  );
+  for (const [i, p] of players.entries()) {
+    const { view } = await p.until(
+      (s) => stable(s) && s.revision === 2,
+      'both placed',
+    );
+    if (!view || !('shots' in view)) throw new Error('Missing fleet');
+    expect(view.own?.layout).toEqual(chosen[i]);
+  }
+});

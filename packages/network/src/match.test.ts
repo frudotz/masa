@@ -124,3 +124,15 @@ describe('a page that ends at any await', () => {
     60_000,
   );
 });
+
+test('open games refuse private openings and stale submissions', async () => {
+  const table = await Table.playing(3);
+  await table.play(1);
+  const match = table.match(1);
+  const at = { epoch: 1, revision: 2, opening: 'private-marker' };
+  const move = { type: 'roll' };
+  expect(await match.act(move, { epoch: 1, revision: 1 })).toBe(false);
+  // Open games allow migrations so cannot have private openings.
+  expect(await match.act(move, at)).toBe(false);
+  expect(match.action).toBeNull();
+});
