@@ -81,6 +81,11 @@ jobs:
     if: vars.MASA_ACTIONS_ZERO_COST == 'verified'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # Browsers and Linux libraries come with the image. Slow package mirrors timed out before.
+    # Keep the tag equal to the @playwright/test version, or the browsers will not be found.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+      options: --ipc=host
     strategy:
       fail-fast: false
       matrix:
@@ -91,16 +96,9 @@ jobs:
       - *store
       - *pnpm_cache
       - *install
-      - name: Cache Playwright browser
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-${{ runner.arch }}-playwright-${{ matrix.engine }}-${{ hashFiles('pnpm-lock.yaml') }}
-      - name: Install selected browser and Linux libraries
-        env:
-          ENGINE: ${{ matrix.engine }}
-        run: corepack pnpm exec playwright install --with-deps "$ENGINE"
       - name: Run browser smoke test
         env:
           ENGINE: ${{ matrix.engine }}
+          # Firefox refuses to start when HOME belongs to another user.
+          HOME: /root
         run: corepack pnpm test:e2e --project "$ENGINE"

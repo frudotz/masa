@@ -1,3 +1,5 @@
+import '@masa/ui/tokens.css';
+import '@masa/ui/base.css';
 import { mount } from 'svelte';
 import App from './App.svelte';
 
