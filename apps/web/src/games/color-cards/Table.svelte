@@ -275,6 +275,7 @@
       Math.min(0.26 * W, 0.135 * H, 180, (left - (tight ? 250 : 310)) / 1.6),
     );
   });
+  const hasRemoval = $derived(table.status.includes('removed'));
   const rivals = $derived(
     names.length < 2
       ? []
@@ -337,7 +338,8 @@
     style:--all={rivals.length}
   >
     {#each rivals as rival (rival)}
-      {const left = $derived(table.sizes[rival]!)}
+      {const removed = $derived(table.status[rival] === 'removed')}
+      {const left = $derived(removed ? 0 : table.sizes[rival]!)}
       {const out = $derived(table.status[rival] !== 'playing')}
       <li
         class={{ turn: table.turn === rival && !table.end, out }}
@@ -346,7 +348,11 @@
       >
         <span class="fan" data-place={rival}><CardFan count={left} /></span>
         <span class="who">
-          <span class="name">{shortName(names[rival]!, 16)}</span>
+          <span class="name">
+            {#if hasRemoval && !out}<span aria-hidden="true">
+                {table.direction > 0 ? '↻' : '↺'}
+              </span>{/if}{shortName(names[rival]!, 16)}
+          </span>
           {#if catchable === rival}
             <button
               type="button"
@@ -359,11 +365,13 @@
             </button>
           {:else}
             <span class="count">
-              {out
-                ? t('cardsOut')
-                : left === 1 && table.catchable !== rival
-                  ? t('cardsOnlyOne')
-                  : t('cardsCount', { count: left })}
+              {removed
+                ? t('cardsRemoved')
+                : out
+                  ? t('cardsOut')
+                  : left === 1 && table.catchable !== rival
+                    ? t('cardsOnlyOne')
+                    : t('cardsCount', { count: left })}
             </span>
           {/if}
         </span>
@@ -372,26 +380,28 @@
   </ul>
 
   <div class="middle">
-    <svg
-      class={['way', { back: table.direction < 0 }]}
-      viewBox="-100 -56 200 112"
-      preserveAspectRatio="none"
-      aria-hidden="true"
-    >
-      <g
-        fill="none"
-        stroke="#a65c68"
-        stroke-width="2.2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
+    {#if !hasRemoval}
+      <svg
+        class={['way', { back: table.direction < 0 }]}
+        viewBox="-100 -56 200 112"
+        preserveAspectRatio="none"
+        aria-hidden="true"
       >
-        <path
-          stroke-dasharray="5 4.5"
-          d="M-62-44C-108-22-108 22-62 44M62 44C108 22 108-22 62-44"
-        />
-        <path d="M-72-47L-60-45L-66-34M72 47L60 45L66 34" />
-      </g>
-    </svg>
+        <g
+          fill="none"
+          stroke="#a65c68"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path
+            stroke-dasharray="5 4.5"
+            d="M-62-44C-108-22-108 22-62 44M62 44C108 22 108-22 62-44"
+          />
+          <path d="M-72-47L-60-45L-66-34M72 47L60 45L66 34" />
+        </g>
+      </svg>
+    {/if}
     <button
       type="button"
       class={['deck', { ready: canDraw && playable.size === 0 }]}
