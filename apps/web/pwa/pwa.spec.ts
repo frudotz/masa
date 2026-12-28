@@ -59,8 +59,8 @@ async function controlled(page: Page) {
     .toBe('activated');
 }
 
-async function home(page: Page, release: Release) {
-  await page.goto(site.origin + release.base);
+async function home(page: Page, release: Release, origin = site.origin) {
+  await page.goto(origin + release.base);
   await expect(page.getByTestId('screen-home')).toBeVisible();
   await expect(page.locator('meta[name="test-release"]')).toHaveAttribute(
     'content',
@@ -253,56 +253,63 @@ for (const base of ['/', '/masa/'] as const satisfies readonly Base[]) {
       page: old,
       browser,
     }) => {
-      const a = await site.release(base, 'A');
-      const b = await site.release(base, 'B');
-      site.publish(a);
-      await home(old, a);
-      await controlled(old);
-      await warm(old, a);
-      await old.context().close();
-      site.publish(b);
+      // Give the sample its own origin so background updates from other cases
+      // cannot appear in this visit's request count.
+      const visit = await startSite();
       const visitor = await browser.newContext({ reducedMotion: 'reduce' });
-      const page = await visitor.newPage();
-      await seedRandom(page, 7);
-      site.requests.length = 0;
-      await home(page, b);
-      await warm(page, b);
-      await controlled(page);
-      // Browsers can schedule their own startup refresh after installing a worker.
-      // Include it in the visit budget before observing an idle window.
-      await delay(1_000);
-      const requests = [...site.requests];
-      const allowed = new Set([
-        base,
-        base + 'index.html',
-        base + 'sw.js',
-        '/favicon.ico',
-        base + 'manifest.webmanifest',
-        ...b.all.map((path) => base + path),
-      ]);
-      expect(requests.filter((request) => !allowed.has(request))).toEqual([]);
-      expect(requests.length).toBeLessThanOrEqual(
-        b.all.length + 2 * b.shell.length + 8,
-      );
-      await delay(4_000);
-      expect(site.requests).toEqual(requests);
+      try {
+        const a = await visit.release(base, 'A');
+        const b = await visit.release(base, 'B');
+        visit.publish(a);
+        await home(old, a, visit.origin);
+        await controlled(old);
+        await warm(old, a);
+        await old.context().close();
+        visit.publish(b);
+        const page = await visitor.newPage();
+        await seedRandom(page, 7);
+        visit.requests.length = 0;
+        await home(page, b, visit.origin);
+        await warm(page, b);
+        await controlled(page);
+        // Browsers can schedule their own startup refresh after installing a worker.
+        // Include it in the visit budget before observing an idle window.
+        await delay(1_000);
+        const requests = [...visit.requests];
+        const allowed = new Set([
+          base,
+          base + 'index.html',
+          base + 'sw.js',
+          '/favicon.ico',
+          base + 'manifest.webmanifest',
+          ...b.all.map((path) => base + path),
+        ]);
+        expect(requests.filter((request) => !allowed.has(request))).toEqual([]);
+        expect(requests.length).toBeLessThanOrEqual(
+          b.all.length + 2 * b.shell.length + 8,
+        );
+        await delay(4_000);
+        expect(visit.requests).toEqual(requests);
 
-      site.goOffline();
-      await home(page, b);
-      for (const game of games) {
-        await begin(page, game);
-        await move(page, game);
-        await page.goto(site.origin + base + 'rules/' + game[0]);
-        await expect(page.getByTestId('rules-text')).toBeVisible();
-        await home(page, b);
+        visit.goOffline();
+        await home(page, b, visit.origin);
+        for (const game of games) {
+          await begin(page, game);
+          await move(page, game);
+          await page.goto(visit.origin + base + 'rules/' + game[0]);
+          await expect(page.getByTestId('rules-text')).toBeVisible();
+          await home(page, b, visit.origin);
+        }
+        await page.goto(visit.origin + base + 'settings');
+        await expect(page.getByTestId('screen-settings')).toBeVisible();
+        await page.getByTestId('settings-locale').selectOption('en');
+        await page.reload();
+        await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+        await expect(page.getByTestId('screen-settings')).toBeVisible();
+      } finally {
+        await visitor.close();
+        await visit.stop();
       }
-      await page.goto(site.origin + base + 'settings');
-      await expect(page.getByTestId('screen-settings')).toBeVisible();
-      await page.getByTestId('settings-locale').selectOption('en');
-      await page.reload();
-      await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-      await expect(page.getByTestId('screen-settings')).toBeVisible();
-      await visitor.close();
     });
 
     test('a game that has not been warmed offers a localized reload', async ({
