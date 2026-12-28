@@ -96,7 +96,12 @@ const hashOf = async (token: string) =>
 const rawKey = async (key: CryptoKey) =>
   bytesToHex(new Uint8Array(await subtle.exportKey('raw', key)));
 
-async function newRecord(room: string, token: string, now: number) {
+async function newRecord(
+  room: string,
+  token: string,
+  now: number,
+  code?: string,
+) {
   const keys = await generateRoomKey(subtle);
   return {
     room,
@@ -106,6 +111,7 @@ async function newRecord(room: string, token: string, now: number) {
     signingKey: await rawKey(keys.publicKey),
     roomKey: null,
     savedAt: now,
+    ...(code === undefined ? {} : { code }),
   } satisfies SeatRecord;
 }
 
@@ -131,7 +137,6 @@ type Entered = { readonly room: string; readonly ticket: string };
 export class RoomClient {
   view: RoomView | null = null;
   roster: Roster | null = null;
-  private rosterGeneration = 0;
   /** Known to the owner until the page is reloaded. Then only `rotate` brings a new one. */
   invite: Invite | null = null;
   /** End of the wait for the owner's answer, for a visitor who came with a code. */
@@ -209,10 +214,24 @@ export class RoomClient {
       );
     if ('code' in invite) {
       // Only the answer names the room. This visitor may have a seat there already.
-      const { room, ticket } = await enter(token);
+      const { room, ticket } = await enter(token).catch(async (error) => {
+        const { code } = error as RoomError;
+        const last = await deps.seats.latest().catch(() => null);
+        // A full or locked table refuses its own members too, if they come with the code.
+        if (code !== 'refused' || last?.code !== invite.code) throw error;
+        return { room: last.room, ticket: null };
+      });
       const known = await RoomClient.known(deps, room, listener);
       if (known && (await known.takeBack())) return known;
-      const client = await RoomClient.seated(deps, room, token, listener);
+      if (ticket === null) throw new RoomError('refused');
+      const client = await RoomClient.seated(
+        deps,
+        room,
+        token,
+        listener,
+        'keep',
+        invite.code,
+      );
       void client.connect(ticket);
       return client;
     }
@@ -270,8 +289,9 @@ export class RoomClient {
     token: string,
     listener: (event: RoomEvent) => void,
     known: 'take' | 'keep' = 'keep',
+    code?: string,
   ): Promise<RoomClient> {
-    const fresh = await newRecord(room, token, deps.clock.now());
+    const fresh = await newRecord(room, token, deps.clock.now(), code);
     return withSeat(deps, room, async () => {
       try {
         const old = await RoomClient.known(deps, room, listener);
@@ -673,21 +693,11 @@ export class RoomClient {
     if (view.room !== this.room) return;
     if (this.record.roomKey === null) await this.pin(view.roomKey);
     if (view.roomKey !== this.record.roomKey) return;
-    const previous = this.view;
-    if (
-      previous &&
-      (previous.seats.length !== view.seats.length ||
-        previous.seats.some(
-          (old) =>
-            !view.seats.some(
-              (seat) =>
-                seat.seat === old.seat && seat.connection === old.connection,
-            ),
-        ))
-    ) {
-      this.roster = null;
-      this.rosterGeneration++;
-    }
+    // It names a seat that left. Whoever sits there next may have the same numbers. A roster that
+    // came before its view stays, because the room sends it only once.
+    const isGone = ({ seat }: { readonly seat: number }) =>
+      !view.seats.some((item) => item.seat === seat);
+    if (this.roster?.body.members.some(isGone)) this.roster = null;
     this.view = view;
     this.offset = view.now - this.deps.clock.now();
     this.knockUntil = null;
@@ -720,7 +730,7 @@ export class RoomClient {
 
   private async wire(wire: Uint8Array): Promise<void> {
     if (!this.view || !this.record.roomKey) return;
-    const { room, record, view, rosterGeneration } = this;
+    const { room, record, view } = this;
     const packet = await authenticate(wire, webCryptoP256(subtle), {
       room,
       roomKey: record.roomKey!,
@@ -728,11 +738,7 @@ export class RoomClient {
     });
     const message = packet?.message;
     if (message && 'body' in message) {
-      if (
-        message.body.kind !== 'ROSTER' ||
-        rosterGeneration !== this.rosterGeneration
-      )
-        return;
+      if (message.body.kind !== 'ROSTER') return;
       this.roster = { body: message.body, sig: message.sig };
       return this.listener({ type: 'roster' });
     }
