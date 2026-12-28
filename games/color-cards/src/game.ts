@@ -53,8 +53,11 @@ type Change = {
   readonly recipient: number | null;
   readonly drawn: readonly number[];
 };
-export type CardEvent = Change & { readonly recycled: readonly number[] };
-export type CardViewEvent = Change;
+export type CardEvent = Change & {
+  readonly kind: 'full';
+  readonly recycled: readonly number[];
+};
+export type CardViewEvent = Change & { readonly kind: 'view' };
 
 function audience(table: Table, viewer: Viewer): number | null {
   if (viewer.kind === 'spectator') return null;
@@ -358,7 +361,15 @@ function decide(
   };
   return {
     ok: true,
-    value: { table: updated, actor, action, recipient, drawn, recycled },
+    value: {
+      kind: 'full',
+      table: updated,
+      actor,
+      action,
+      recipient,
+      drawn,
+      recycled,
+    },
   };
 }
 
@@ -438,6 +449,7 @@ export const colorCards: GameModule<
   project,
   projectEvent({ table, action, actor, recipient, drawn }, viewer) {
     return {
+      kind: 'view',
       table,
       action,
       actor,
