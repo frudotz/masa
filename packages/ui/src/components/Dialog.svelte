@@ -16,6 +16,8 @@
     title: string;
     description?: string | undefined;
     closeLabel: string;
+    /** For something to read instead of a question. */
+    wide?: boolean;
     testId?: string | undefined;
     onclose: () => void;
     children: Snippet;
@@ -27,6 +29,7 @@
     title,
     description = undefined,
     closeLabel,
+    wide = false,
     testId = undefined,
     onclose,
     children,
@@ -108,7 +111,7 @@
   >
     <div
       bind:this={panelEl}
-      class="ui-dialog-panel"
+      class={['ui-dialog-panel', { wide }]}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -179,6 +182,9 @@
     border-radius: 12px;
     background: var(--paper);
     color: var(--ink);
+  }
+  .wide {
+    width: min(660px, 100%);
   }
   .ui-dialog-panel:focus-visible {
     border-radius: 12px;

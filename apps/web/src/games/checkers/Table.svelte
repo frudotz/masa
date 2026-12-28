@@ -14,6 +14,7 @@
   import { piecesOf, squareName, type Piece } from '../../art/squares';
   import { tLocale } from '../../lib/i18n';
   import { preferences } from '../../lib/preferences/preferences';
+  import { playSound } from '../../lib/sound';
   import DrawOffer from '../DrawOffer.svelte';
   import DuelLayout from '../DuelLayout.svelte';
   import { offerFocus } from '../hands';
@@ -79,6 +80,8 @@
       );
       const victim = jumped(before.board, from, to);
       if (victim !== null) taken = [...taken, victim];
+      // It lands at the end of its glide.
+      playSound(victim === null ? 'piece' : 'capture', 0.22);
       at = to;
       await pause(300);
     }

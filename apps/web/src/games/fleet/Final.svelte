@@ -1,6 +1,5 @@
 <script lang="ts">
   import { matchOf, type FleetView } from '@masa/game-fleet';
-  import { shortName } from '../../art/draw';
   import { cellSize, pen } from '../../art/notebook';
   import Sea from '../../art/Sea.svelte';
   import { tLocale } from '../../lib/i18n';
@@ -9,6 +8,14 @@
   import { hullsOf, sunkHulls } from './sea';
 
   let { view, seat, names }: FinalProps<FleetView> = $props();
+
+  /** A page is 400 wide; this many letters of the handwriting fit. */
+  const seaTitle = (player: string) =>
+    player.length <= 20
+      ? tLocale($preferences.locale, 'fleetSea', { player })
+      : seat === null
+        ? player
+        : tLocale($preferences.locale, 'fleetTheirs');
 
   const near = $derived(seat ?? 0);
   /* Both layouts are public once they are open. */
@@ -24,9 +31,7 @@
         title:
           owner === seat
             ? tLocale($preferences.locale, 'fleetMine')
-            : tLocale($preferences.locale, 'fleetSea', {
-                player: shortName(names[owner]!, 12),
-              }),
+            : seaTitle(names[owner]!),
         ships: layout ? hullsOf(layout) : [],
         sunk: sunkHulls(shots),
         shots: shots.map(({ cell, claim }) => ({

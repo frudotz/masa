@@ -139,6 +139,7 @@
     >
       {t('homeLanguage')}
     </button>
+    <Link to="/rules" testId="home-rules">{t('navRules')}</Link>
     <Link to="/settings" testId="home-settings">{t('navSettings')}</Link>
     <Link to="/about" testId="home-about">{t('navAbout')}</Link>
     <a class="plain" href={SOURCE_REPOSITORY_URL} data-testid="home-source">

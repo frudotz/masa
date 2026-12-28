@@ -31,6 +31,7 @@
   import Sea from '../../art/Sea.svelte';
   import { tLocale } from '../../lib/i18n';
   import { preferences } from '../../lib/preferences/preferences';
+  import { playSound } from '../../lib/sound';
   import { pause, Playback } from '../playback.svelte';
   import { randomBelow } from '../random';
   import type { TableProps } from '../types';
@@ -88,6 +89,7 @@
         hit: mine ? 'fleetHit' : 'fleetTheirHit',
         sunk: mine ? 'fleetSunk' : 'fleetTheirSunk',
       } as const;
+      playSound(action.claim);
       note = t(key[action.claim], { cell, player: names[1 - owner]! });
       await pause(action.claim === 'sunk' ? 900 : 450);
     }
@@ -246,10 +248,24 @@
   /* ---- words ---- */
 
   const near = $derived(seat ?? 0);
-  const seaOf = (owner: number) =>
-    owner === seat
-      ? t('fleetMine')
-      : t('fleetSea', { player: shortName(names[owner]!, 9) });
+  /** Whether a text on the paper has room, measured in the real handwriting. */
+  const ruler = document.createElement('canvas').getContext('2d');
+  let fonts = $state(0);
+  $effect(() => void document.fonts.ready.then(() => fonts++));
+  function roomFor(text: string, size: number, width: number): boolean {
+    // Read on purpose: measured again once the handwriting has arrived.
+    if (!ruler || fonts < 0) return text.length <= 14;
+    ruler.font = `${size}px "Patrick Hand"`;
+    return ruler.measureText(text).width <= width;
+  }
+  /** "Sıra sende" beside a title takes this much. */
+  const turnWidth = 132;
+  const seaOf = (owner: number) => {
+    if (owner === seat) return t('fleetMine');
+    const full = t('fleetSea', { player: names[owner]! });
+    if (roomFor(full, 36, (space.upright ? 368 : 400) - turnWidth)) return full;
+    return seat === null ? shortName(names[owner]!, 14) : t('fleetTheirs');
+  };
   const headline = $derived.by(() => {
     if (mustPlace) return t('fleetPlace');
     if (placing)
@@ -257,9 +273,11 @@
     if (now.phase === 'opening' || now.phase === 'over') return '';
     // The answer belongs to the shot; the turn has not moved on yet.
     const turn = now.phase === 'answer' ? 1 - now.seats[0]! : now.seats[0]!;
-    return turn === seat
-      ? t('turnYou')
-      : t('turnOf', { player: shortName(names[turn]!, 9) });
+    if (turn === seat) return t('turnYou');
+    const full = t('turnOf', { player: names[turn]! });
+    // It stands beside "Benim denizim".
+    if (roomFor(full, 32, space.upright ? 200 : 158)) return full;
+    return seat === null ? shortName(names[turn]!, 9) : t('fleetTurnTheirs');
   });
   const line = $derived(
     now.phase === 'opening' || now.phase === 'over'
@@ -470,6 +488,7 @@
       {const { target, own, upright, top } = $derived(space)}
       <text
         class="title"
+        data-testid="target-title"
         x={target.x + (upright ? 32 : 0)}
         y={target.y - (upright ? 62 : 45)}
       >
