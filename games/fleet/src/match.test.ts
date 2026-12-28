@@ -316,7 +316,7 @@ describe('secrecy', () => {
   it('gives a rival the same errors, snapshots and digests for two layouts', async () => {
     const { left, right } = twins(5, 0);
     const probes = [
-      { type: 'fire', cell: 0 },
+      ...water.map((at) => ({ type: 'fire', cell: at })),
       { type: 'answer', claim: 'hit' },
       { type: 'answer', claim: 'miss' },
       { type: 'commit', commitment: opaque },

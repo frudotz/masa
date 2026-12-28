@@ -51,7 +51,7 @@ west  A B C D E F G H       east  A B C D E F G H
 3. **Answers.** The owner says `miss`, `hit` or `sunk`. `sunk` means that this shot found the last cell
    of a vessel. The kind of vessel is not said, but the shape shows it.
 4. **End of play.** At the end of a round, when the answers say that a whole fleet is sunk
-   (`sunk`), or after all 60 cells of both bays (`no-targets`, impossible without a false answer). If both
+   (`sunk`), or after all 60 cells of both bays (`no-targets`, impossible unless somebody broke a rule). If both
    fleets go down in one round, the players share the win.
 5. **Resigning** is possible at any time during play, also out of turn. The check still follows.
    Leaving before both fleets are placed ends the match at once without a result.
@@ -75,7 +75,7 @@ Both devices replay every shot against the opened layouts (ADR-0002, section 4).
 | `no-result` | A rule was broken and no win of an honest player is proven | Nobody |
 | `not-verified` | A layout was not opened, or layout and salt do not give the commitment | Nobody |
 
-The verdict names each `fault`: `false-answer` with the shot, the answer and the truth, `illegal-layout`,
+The verdict names one `fault` per seat, the first in this check: `false-answer` with the shot, the answer and the truth, `illegal-layout`,
 `commitment-mismatch` or `withheld`. `claimed` says who won according to the answers alone; the UI must
 never show it as the result.
 

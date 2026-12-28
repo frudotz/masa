@@ -189,6 +189,30 @@ describe('play', () => {
     expect(state.verdict).toMatchObject({ status: 'confirmed', winners: [1] });
   });
 
+  it('opens or closes nothing before play has ended', async () => {
+    const opening = (seat: number) => ({
+      type: 'reveal',
+      layout: both[seat],
+      salt: salts[seat],
+    });
+    const ready = await placed();
+    const phases = {
+      placing: begin(),
+      fire: ready,
+      answer: act(ready, 0, { type: 'fire', cell: cell('A1') }),
+    };
+    for (const [phase, state] of Object.entries(phases)) {
+      expect(duty(state).phase).toBe(phase);
+      for (const seat of [0, 1]) {
+        expect(code(state, seat, opening(seat))).toBe('illegal-action');
+        for (const absent of [0, 1])
+          expect(code(state, seat, { type: 'withhold', seat: absent })).toBe(
+            'illegal-action',
+          );
+      }
+    }
+  });
+
   it('has no result when somebody leaves before both fleets are placed', async () => {
     const state = act(begin(), 1, { type: 'resign' });
     expect(state.verdict).toMatchObject({ status: 'no-result', winners: [] });
@@ -283,6 +307,22 @@ describe('check after the match', () => {
     });
   });
 
+  it('gives no win for vessels that were only said to be sunk', async () => {
+    let state = await placed();
+    // Five shots into open water, and seat 1 calls each of them a sunk vessel.
+    for (const target of cells('A3 B3 C3 D3 E3')) {
+      state = shoot(state, target, both, 'sunk');
+      state = shoot(state, target, both);
+    }
+    expect(state.end).toEqual({ reason: 'sunk', seat: null });
+    expect((await revealBoth(state)).verdict).toMatchObject({
+      status: 'no-result',
+      winners: [],
+      claimed: [0],
+      faults: [{ seat: 1, kind: 'false-answer', shot: 0 }],
+    });
+  });
+
   it('has no result when both lied', async () => {
     let state = shoot(await placed(), cell('A1'), both, 'miss');
     state = shoot(state, cell('A1'), both, 'miss');
@@ -292,7 +332,7 @@ describe('check after the match', () => {
     expect(faults.map(({ seat }) => seat)).toEqual([0, 1]);
   });
 
-  it('ends when every cell is shot, which cannot happen without a lie', async () => {
+  it('ends when every cell is shot, which cannot happen between honest players', async () => {
     let state = await placed();
     let entries = 2;
     while (!state.end) {
