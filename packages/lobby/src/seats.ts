@@ -12,6 +12,8 @@ export type SeatRecord = {
   /** Signing key of the room, pinned at first sight. */
   readonly roomKey: string | null;
   readonly savedAt: number;
+  /** The code this visitor came with, if any. */
+  readonly code?: string;
 };
 
 export interface SeatStore {
