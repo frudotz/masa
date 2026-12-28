@@ -102,6 +102,7 @@ G1, P-02 ile aynı anda da yürüyebilir. G1 beklenen relay oranını verir; rel
   neden: Arayüz çalışıyor ama yapay zekâ üretimi bir yönetim paneli gibi duruyor; oyun masası hissi yok
   acceptance:
     - Önce birbirinden gerçekten farklı üç yön, katalog ve masa ekranı olarak; proje sahibi birini seçer, sonra bütün ekranlara uygulanır
+    - Ek istek (28 Aralık 2026): genel sayfaların kendi teması olur; her oyunun tasarımı o oyunun yapısından gelir, tek kaplama bütün oyunlara giydirilmez; insanların gerçekten oyun oynadığı siteler incelenir ama kopyalanmaz; tahtalar bilinen klasik hâlindedir
     - Kaçınılacaklar: her şeyi aynı yuvarlak kartlara koymak, rozet ve bilgi kutusu yığını, tek vurgu renkli koyu panel, mor degrade, geliştirici diliyle yazılmış metin
     - Her oyunun kendi sahnesi, malzemesi ve parçaları var; katalogda oyunun kendisi görünür, simge ve etiket listesi değil
     - Özgün çizimler kod veya SVG ile; ticari oyunlardan ad, tahta, kart tasarımı yok; dış istek yok; yazı tipi gömülüyse lisansı açık
@@ -126,6 +127,9 @@ G1, P-02 ile aynı anda da yürüyebilir. G1 beklenen relay oranını verir; rel
     - Aynı test oyunu hotseat, bot ve çevrimiçi modda aynı motorla çalışır
     - Zar sırrı, sonucu içeren taslak kalıcı yazıldıktan sonra açılır (ADR-0002 madde 3); yeniden başlatmalı test bunu gösterir
     - race-board `remove-seat` girdisinin kanıtı yalnızca doğrulanmış GRANT'tan gelir ve her koltuk bunu denetler; sahte kanıtla koltuk çıkarma reddedilir
+    - fleet: her cihaz kendi kopyasını yürütür; yerleşim ve tuz taahhüt imzalanmadan önce yalnızca kendi cihazına yazılır, girdi ve motor özetleri karşıya gitmez, ortak karşılaştırma izleyici görünümüyle yapılır
+    - fleet: açılışın taahhüde uyduğu bilgisi her cihazda `opens` ile hesaplanır, kurucunun sözü alınmaz; 120 sn sınırını oda doğrular; `FLEET_*` mesajları ile imzalı `ACTION` arasından tek yol seçilir
+    - Ekran, sonucu `verdict` alanından gösterir; "sonuç yok" ile "doğrulanamadı" ayrı yazılır
     - İki bağlamda oda, tam maç, rövanş, oyun değiştirme; yenileme sonrası aynı koltuk
   suggested_agent: Codex veya Antigravity
 - id: P-09
