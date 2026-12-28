@@ -12,7 +12,12 @@ export {
   type ConnectionStatusKind,
 } from './tokens';
 
-export { getFocusableElements, getNextFocusTarget } from './focus-trap';
+export {
+  getFocusableElements,
+  getNextFocusTarget,
+  type DomKeyboardEvent,
+  type DomMouseEvent,
+} from './focus-trap';
 
 export {
   createToastController,

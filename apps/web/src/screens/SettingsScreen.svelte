@@ -190,6 +190,8 @@
     flex-direction: column;
     gap: var(--space-4);
     max-width: 46rem;
+    width: 100%;
+    margin-inline: auto;
   }
 
   .settings-header h1 {

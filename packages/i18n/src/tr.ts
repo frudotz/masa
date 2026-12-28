@@ -15,7 +15,7 @@ export const tr = {
   quickThemeToLight: 'Açık temaya geç',
   quickThemeToDark: 'Koyu temaya geç',
   quickLocaleSwitch: 'EN',
-  quickLocaleLabel: 'Dili İngilizce yap',
+  quickLocaleLabel: 'EN — Dili İngilizce yap',
 
   // Demo banner
   demoBannerTitle: 'Yerel önizleme bağdaştırıcısı etkin',

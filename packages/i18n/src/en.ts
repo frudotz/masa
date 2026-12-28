@@ -16,7 +16,7 @@ export const en: Record<keyof typeof tr, string> = {
   quickThemeToLight: 'Switch to light theme',
   quickThemeToDark: 'Switch to dark theme',
   quickLocaleSwitch: 'TR',
-  quickLocaleLabel: 'Switch language to Turkish',
+  quickLocaleLabel: 'TR — Switch language to Turkish',
 
   // Demo banner
   demoBannerTitle: 'Local preview adapter active',

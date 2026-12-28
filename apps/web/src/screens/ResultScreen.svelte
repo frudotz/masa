@@ -19,11 +19,46 @@
     getGameById(result?.gameId ?? snapshot.gameId) ?? GAME_CATALOG[0]!,
   );
 
+  const displaySeats = $derived(
+    snapshot.seats.length > 0
+      ? snapshot.seats
+      : [
+          {
+            id: 'seat-local',
+            name: $preferences.nickname,
+            role: 'host' as const,
+            shape: 'circle' as const,
+            tone: 'amber' as const,
+            ready: true,
+            connected: true,
+            isLocal: true,
+          },
+          {
+            id: 'seat-bot-preview',
+            name: 'Masa Bot 1',
+            role: 'bot' as const,
+            shape: 'diamond' as const,
+            tone: 'teal' as const,
+            ready: true,
+            connected: true,
+            isLocal: false,
+          },
+        ],
+  );
+
+  const displayScores = $derived<Readonly<Record<string, number>>>(
+    result?.scores && Object.keys(result.scores).length > 0
+      ? result.scores
+      : { 'seat-local': 30, 'seat-bot-preview': 10 },
+  );
+
+  const effectiveWinnerId = $derived(
+    result ? result.winnerSeatId : 'seat-local',
+  );
+
   const winnerName = $derived.by(() => {
-    if (!result?.winnerSeatId) return null;
-    return (
-      snapshot.seats.find((s) => s.id === result.winnerSeatId)?.name ?? null
-    );
+    if (!effectiveWinnerId) return null;
+    return displaySeats.find((s) => s.id === effectiveWinnerId)?.name ?? null;
   });
 
   const outcomeHeading = $derived.by(() => {
@@ -71,7 +106,7 @@
     <div class="result-stack">
       <h2>{t('resultStandingsTitle')} · {t(game.nameKey)}</h2>
       <div class="standings-list">
-        {#each snapshot.seats as seat (seat.id)}
+        {#each displaySeats as seat (seat.id)}
           <PlayerSeat
             name={seat.name}
             shape={seat.shape}
@@ -79,9 +114,9 @@
             isLocal={seat.isLocal}
             localTag={t('lobbyTagYou')}
             statusLabel={t('resultScoreLabel', {
-              score: result?.scores[seat.id] ?? 0,
+              score: displayScores[seat.id] ?? 0,
             })}
-            statusTone={seat.id === result?.winnerSeatId ? 'ok' : 'neutral'}
+            statusTone={seat.id === effectiveWinnerId ? 'ok' : 'neutral'}
           />
         {/each}
       </div>
@@ -114,7 +149,9 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
-    max-width: 44rem;
+    max-width: 46rem;
+    width: 100%;
+    margin-inline: auto;
   }
 
   .result-header h1 {

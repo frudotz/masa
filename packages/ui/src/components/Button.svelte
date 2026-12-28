@@ -89,7 +89,6 @@
     max-width: 100%;
     text-align: center;
     transition:
-      background-color var(--motion-duration) var(--motion-ease),
       border-color var(--motion-duration) var(--motion-ease),
       transform var(--motion-duration) var(--motion-ease);
   }

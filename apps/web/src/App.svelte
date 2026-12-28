@@ -283,9 +283,7 @@
     font-weight: 600;
     font-size: 0.92rem;
     color: var(--text-secondary);
-    transition:
-      background-color var(--motion-duration) var(--motion-ease),
-      color var(--motion-duration) var(--motion-ease);
+    transition: border-color var(--motion-duration) var(--motion-ease);
   }
 
   .nav-link:hover {
@@ -378,8 +376,34 @@
     color: var(--text-primary);
   }
 
-  @media (max-width: 480px) {
-    .header-inner,
+  @media (max-width: 640px) {
+    .header-inner {
+      padding: 0.45rem var(--space-3);
+      gap: 0.35rem;
+    }
+
+    .brand {
+      order: 1;
+    }
+
+    .header-controls {
+      order: 2;
+    }
+
+    .primary-nav {
+      order: 3;
+      flex-basis: 100%;
+      justify-content: space-between;
+      border-top: 1px solid var(--border-subtle);
+      padding-top: 0.25rem;
+      gap: 0.15rem;
+    }
+
+    .nav-link {
+      padding: 0.35rem 0.45rem;
+      font-size: 0.84rem;
+    }
+
     .site-main,
     .footer-inner {
       padding-inline: var(--space-3);
