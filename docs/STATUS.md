@@ -9,7 +9,7 @@ Phase 1, wave 2; started 2026-12-28 under the binding zero-cost constraint (mast
 | P-02 SDK, engine, protocol | merged after two independent reviews (`docs/research/P-02-review.md`); 145 tests and three browser engines pass |
 | P-03 room service | merged after three review rounds; 280 tests on local workerd, nothing deployed. Real Cloudflare behaviour stays BLOCKED until the first approved deploy |
 | P-04 transport and recovery | merged after three review rounds; 744 tests. Follow-ups on seats, rosters and offers after a rejoin merged (176 lobby and network tests). Loopback only, real networks wait for G1 |
-| P-06 game runtime | merged; all five games locally, against bots and online. The review found seven defects, all fixed with regression tests; 603 tests. A relayed race of 4 takes 13 to 14 leases. Not yet connected to the interface |
+| P-06 game runtime | merged; all five games locally, against bots and online. The review found seven defects, all fixed with regression tests; 603 tests. A relayed race of 4 takes 13 to 14 leases. |
 | P-09 manual connection | merged as an experimental mode after an independent review. With default settings and STUN off no browser connected; real phones and WebKit are BLOCKED |
 | G-02, G-03 draughts and chess rules | merged (rules only, no UI, bot or clock); perft and an independent capture search agree |
 | G-01 Kızma Birader | classic rules and bot replace the invented race; merged, 71 tests |
@@ -17,7 +17,10 @@ Phase 1, wave 2; started 2026-12-28 under the binding zero-cost constraint (mast
 | G-05 colour cards | classic rules and bot done, 26 tests; read in full by the orchestrator; merged |
 | P-05 UI shell and design system | merged; its look was replaced by P-10 |
 | P-10 visual identity | approved by the owner on 2026-12-28; merged: all screens, all five games playable against bots, sounds (off by default, not yet judged by ear) and rules pages |
-| P-06c interface on real rooms | in progress on `feat/P-06c-online-ui` |
+| P-06c interface on real rooms | merged; create, join by link or code, knock, whole match, rematch, change of game, reload. The review found five defects, all fixed. Local service only; real phones and networks are not tested |
+| P-06b card match without a lost guest | protocol and runtime reviewed independently, no way to break trust or hidden hands found; interface in progress on `feat/P-06b-ui` |
+| P-08 installable and offline | in progress on `feat/P-08-pwa-2`; recovery from a broken release is not proven yet |
+| P-07 security and quota drill | in progress |
 | R-07 WebSocket Relay and budget guard | merged; 12/12 tests re-run by the orchestrator, constants corrected in ADR-0007 |
 | R-08 manual connection | merged; ADR-0008 amended after a re-run found that a stock Firefox guest gives up in 5 to 11 s. Default browser settings failed between two contexts on this Mac, so real phones are the release gate |
 | G1 real network test | link approved by the owner; needs the owner's devices |
