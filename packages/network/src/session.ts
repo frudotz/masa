@@ -323,6 +323,15 @@ export class Session {
     return null;
   }
 
+  /** Return to the table with fresh terms. A different first player also needs fresh consent. */
+  nextGame(terms: Terms): StartError | null {
+    if (!this.isOwner) return 'not-owner';
+    if (this.match && !this.isOver) return 'match-running';
+    this.setGame(terms);
+    if (this.view?.match.start) this.client?.send({ type: 'next' });
+    return null;
+  }
+
   /** A new match id from the room, then START as before. */
   rematch(): StartError | null {
     if (!this.isOwner) return 'not-owner';
