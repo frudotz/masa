@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import type { Browser, LaunchOptions, Page } from '@playwright/test';
 import { build } from 'esbuild';
 import { startLab } from '../../../workers/signaling/test/lab';
@@ -140,6 +140,16 @@ export class Player {
 }
 type Place = { readonly site: string; readonly service: string };
 
+/** `THROTTLE=12` makes each Chromium page 1 to 12 times slower, like a table of unequal phones. */
+async function slowDown(browser: Browser, page: Page): Promise<void> {
+  const most = Number(process.env['THROTTLE'] ?? 1);
+  if (most <= 1 || browser.browserType().name() !== 'chromium') return;
+  const rate = 1 + Math.random() * (most - 1);
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send('Emulation.setCPUThrottlingRate', { rate });
+  test.info().annotations.push({ type: 'slower', description: String(rate) });
+}
+
 /** A table where everybody has joined by link and the match has started. */
 export async function sitDown(
   browser: Browser,
@@ -152,11 +162,9 @@ export async function sitDown(
   const players = await Promise.all(
     Array.from({ length: size }, async () => {
       const context = await browser.newContext();
-      const player = new Player(
-        await context.newPage(),
-        { site, service },
-        way,
-      );
+      const page = await context.newPage();
+      await slowDown(browser, page);
+      const player = new Player(page, { site, service }, way);
       await player.load();
       return player;
     }),

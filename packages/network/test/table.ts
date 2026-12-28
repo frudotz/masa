@@ -349,6 +349,12 @@ export class Table {
     let last = -1;
     while (quiet < 6) {
       const activity = this.messages.length + this.signed.length;
+      // Also work that a timer has started, and that nobody waits for.
+      await Promise.all(
+        [...this.tabs.values()].map(({ match, dead }) =>
+          Promise.race([match['work'], dead]),
+        ),
+      );
       const busy = this.inFlight.size > 0;
       quiet = busy || activity !== last ? 0 : quiet + 1;
       last = activity;

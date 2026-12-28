@@ -286,9 +286,26 @@ export class Star {
       ...guests.map(({ transport }) => transport.path(0)),
     ];
   }
-  /** WebCrypto works on other threads, so this gives it some real time. */
+  /** Waits until no transport and no link has work left, however long WebCrypto takes. */
   async idle(): Promise<void> {
-    await new Promise((resolve) => setTimeout(resolve, 12));
+    const work = () => [
+      this.signals.length,
+      this.frames.length,
+      ...this.seats.flatMap(({ transport }) => [
+        transport['sealing'],
+        transport['opening'],
+        ...[...transport['peers'].values()].map(({ link }) => link?.['work']),
+      ]),
+    ];
+    for (let last: unknown[] = []; ;) {
+      const now = work();
+      if (now.length === last.length && now.every((x, i) => x === last[i]))
+        return;
+      last = now;
+      await Promise.all(now);
+      // Lets everything run that is due, such as the delivery of a frame.
+      await new Promise((resolve) => setImmediate(resolve));
+    }
   }
 }
 export const item = (value: string): Item => new TextEncoder().encode(value);

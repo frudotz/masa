@@ -13,14 +13,13 @@ afterAll(() => lab.stop());
 test.each([2, 3, 4])('messages of a relayed move, %i seats', async (size) => {
   const players = await playing(lab, size);
   const sent = () => players.flatMap(({ net }) => net.state.sent);
-  const settled = () => new Promise((resolve) => setTimeout(resolve, 30));
   const counts: number[] = [];
   let largest = 0;
-  await settled();
+  // The first round also carries the end of the setup. Once every seat has voted, that is over.
+  await play(players, size);
   for (let move = 0; move < 2 * size; move++) {
     const before = players.map(({ net }) => net.state.sent.length);
     await play(players, 1);
-    await settled();
     const fresh = players.flatMap(({ net }, index) =>
       net.state.sent.slice(before[index]),
     );

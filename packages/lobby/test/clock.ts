@@ -27,8 +27,19 @@ export class FakeClock implements Clock {
 /** Exclusive locks of one browser profile, shared by its tabs. */
 export class Locks {
   private readonly tails = new Map<string, Promise<unknown>>();
+  /** Requests that wait for another holder. */
+  waiting = 0;
+  private readonly held = new Map<string, number>();
   request = (async (name: string, work: () => Promise<unknown>) => {
-    const next = (this.tails.get(name) ?? Promise.resolve()).then(work);
+    const held = this.held.get(name) ?? 0;
+    this.held.set(name, held + 1);
+    if (held > 0) this.waiting++;
+    const next = (this.tails.get(name) ?? Promise.resolve())
+      .then(() => {
+        if (held > 0) this.waiting--;
+        return work();
+      })
+      .finally(() => this.held.set(name, this.held.get(name)! - 1));
     this.tails.set(
       name,
       next.catch(() => undefined),

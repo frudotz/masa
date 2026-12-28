@@ -1,7 +1,7 @@
 import { expect } from 'vitest';
 import type { MatchStore } from '../src/index';
 import { Table } from './table';
-import type { Product } from './table';
+import type { Product, TableOptions } from './table';
 
 /**
  * Rules that must never break. Each check runs against the product and again against builds in
@@ -110,12 +110,14 @@ const oneVotePerRevision: Rule = {
   name: 'two tabs of one seat never sign two different things',
   async check(lib) {
     let rolls = 0;
+    let playing: Table | null = null;
     const table = await Table.playing(2, {
       lib,
       // Each tab of the host would roll another number.
       roll: () => 1 + (rolls++ % 3),
-      wrapStore: differentSpeeds(),
+      wrapStore: bothDecideFirst(() => playing),
     });
+    playing = table;
     const first = table.tabs.get(0)!;
     const second = await table.open(0);
     await Promise.all([
@@ -154,19 +156,45 @@ const oneVotePerRevision: Rule = {
   ],
 };
 
-/** Tabs write at different speeds, so that each could sign before it sees the other's draft. */
-function differentSpeeds() {
-  let tabs = 0;
-  return (store: MatchStore): MatchStore => {
-    const delay = 4 + 9 * (tabs++ % 3);
-    return {
-      ...store,
-      async save(...input) {
-        await new Promise((resolve) => setTimeout(resolve, delay));
-        return store.save(...input);
-      },
-    };
+/**
+ * The worst order for two tabs of the host, whatever the speed of the computer. Both decide on an
+ * entry before either stores it. The second one stores only after the first one has signed, and the
+ * first one stores nothing more until the second has signed too. If the second tab waits for the
+ * lock instead, there is no race and nothing is held back.
+ */
+function bothDecideFirst(
+  current: () => Table | null,
+): NonNullable<TableOptions['wrapStore']> {
+  let first: MatchStore | null = null;
+  let race: 'open' | 'on' | 'none' = 'open';
+  const until = async (test: () => boolean) => {
+    while (!test()) await new Promise((resolve) => setTimeout(resolve, 1));
   };
+  return (store, seat) => ({
+    ...store,
+    async save(...input) {
+      const table = current();
+      const drafts = input[2].record.localVote?.body.kind === 'ENTRY';
+      if (table && seat === 0 && race !== 'none') {
+        const { locks } = table.profiles[0]!;
+        const entries = () =>
+          table.signed.filter(
+            (item) => item.seat === 0 && item.body.kind === 'ENTRY',
+          );
+        if (first === store)
+          await until(() => table.equivocations().length > 0);
+        else if (drafts && first === null) {
+          first = store;
+          await until(() => race === 'on' || locks.waiting > 0);
+          if (race === 'open') race = 'none';
+        } else if (drafts) {
+          race = 'on';
+          await until(() => entries().length > 0);
+        }
+      }
+      return store.save(...input);
+    },
+  });
 }
 
 export const rules = [storedBeforeSigned, oneVotePerRevision];
