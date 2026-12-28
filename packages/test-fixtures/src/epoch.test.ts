@@ -131,6 +131,29 @@ test('hidden guests can leave while the original dealer keeps playing', async ()
   expect(game.states[2]!.head.revision).toBe(1);
 });
 
+test('even a signed grant cannot replace the dealer', async () => {
+  const game = await model(3, 'hidden');
+  for (const seat of [1, 2]) {
+    await game.publish(
+      seat,
+      {
+        kind: 'CONSENT',
+        room: game.trust.room,
+        start: game.start.id,
+        seat,
+        epoch: 1,
+        removed: 0,
+        tip: game.states[seat]!.head,
+      },
+      false,
+    );
+  }
+  await game.grant();
+  expect(game.grants[0]!.grant.body.authority).toBe(1);
+  await game.deliver(0, game.grants[0]!);
+  expect(game.states[0]).toMatchObject({ phase: 'playing', recovery: null });
+});
+
 test('two seats cannot remove a member and hidden games cannot remove the dealer', async () => {
   for (const game of [await model(2), await model(3, 'hidden')]) {
     for (const event of [pause, window, consent]) await game.handle(1, event);
