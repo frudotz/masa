@@ -20,6 +20,9 @@ export const en: Record<keyof typeof tr, string> = {
   homeLanguage: 'Türkçe',
   footerOwner: 'Masa, frudotz',
   navRules: 'How to play',
+  rulesTitle: 'How to play {game}',
+  rulesOthers: 'Other games',
+  rulesMissing: 'The rules of this game are not here yet.',
   navSettings: 'Settings',
   navAbout: 'Licence',
   navOwnTable: 'Set up your own table',
@@ -168,7 +171,7 @@ export const en: Record<keyof typeof tr, string> = {
   settingsLanguageEn: 'English',
   settingsReducedMotionHint:
     'Pieces and dice go to their place without sliding. Follows your device at first.',
-  settingsSoundHint: 'Dice, pieces and cards. Off at first.',
+  settingsSoundHint: 'Dice, pieces, cards and pencil. Off at first.',
   settingsRelay: 'Use the relay when I cannot connect directly',
   settingsRelayHint:
     "In a direct connection the players' devices see each other's network address. The relay has a daily quota.",
@@ -289,6 +292,8 @@ export const en: Record<keyof typeof tr, string> = {
 
   // Sea battle on squared paper
   fleetMine: 'My sea',
+  fleetTheirs: "Your rival's sea",
+  fleetTurnTheirs: "Rival's turn",
   fleetSea: '{player|in} sea',
   fleetPlace: 'Place your ships',
   fleetPlaceHelp:

@@ -19,6 +19,7 @@
   import { shortName } from '../../art/draw';
   import { tLocale } from '../../lib/i18n';
   import { preferences } from '../../lib/preferences/preferences';
+  import { playSound } from '../../lib/sound';
   import { offerFocus } from '../hands';
   import { pause, Playback } from '../playback.svelte';
   import type { TableProps } from '../types';
@@ -74,6 +75,7 @@
 
   async function deal(owner: number, many: number): Promise<void> {
     const path = way(placeOf(owner), '[data-deck]');
+    for (let i = 0; i < Math.min(many, 4); i++) playSound('deal', i * 0.07);
     if (!path || $preferences.reducedMotion) return pause(250);
     dealt = Array.from({ length: Math.min(many, 4) }, () => ({
       key: count++,
@@ -113,6 +115,9 @@
             : t('cardsPlayed', { player, card });
       stage = after;
       lay(after, path && `${path.x} ${path.y}`);
+      playSound('card', path && !$preferences.reducedMotion ? 0.2 : 0);
+      if (after.table.sizes[actor] === 1 && action.announce)
+        playSound('knuckles', 0.45);
       await pause(420);
       if (recipient !== null) {
         note = t('cardsGiven', {
@@ -130,6 +135,7 @@
       await deal(actor, got(actor));
     } else if (action.type === 'pass') note = t('cardsPassed', { player });
     else if (action.type === 'catch') {
+      playSound('knuckles');
       note = t('cardsCaught', { player, other: names[recipient!]! });
       await deal(recipient!, got(recipient!));
       stage = after;

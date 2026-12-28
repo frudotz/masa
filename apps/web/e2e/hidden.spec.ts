@@ -112,6 +112,24 @@ test.describe('Amiral Battı', () => {
     await expect(sea.locator('[data-cell="44"]')).toHaveCount(0);
   });
 
+  test('the title of the other sea never cuts a name and leaves room for the turn', async ({
+    page,
+  }) => {
+    for (const size of [PHONE, { width: 1280, height: 800 }]) {
+      await page.setViewportSize(size);
+      await page.goto('./');
+      await sitDown(page, 'fleet', 1);
+      await page.getByTestId('fleet-ready').click();
+      await runTo(page, '[data-testid="target-sea"] [data-cell]');
+      const title = page.getByTestId('target-title');
+      await expect(title).toHaveText(/denizi$/);
+      await expect(title).not.toContainText('…');
+      const left = (await title.boundingBox())!;
+      const right = (await page.getByTestId('turn').boundingBox())!;
+      expect(left.x + left.width).toBeLessThan(right.x);
+    }
+  });
+
   test('the ships of the other player are nowhere in the page', async ({
     page,
   }) => {
