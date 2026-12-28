@@ -1,8 +1,9 @@
+import { FakeClock, Locks } from '../../lobby/test/clock';
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { canonical } from '@masa/game-engine';
 import type { Json } from '@masa/game-sdk';
-import type { Clock, RoomView, Start } from '@masa/lobby';
+import type { RoomView, Start } from '@masa/lobby';
 import * as lobby from '@masa/lobby';
 import {
   bodyHash,
@@ -33,43 +34,6 @@ const newKey = () =>
   ]) as Promise<CryptoKeyPair>;
 const rawKey = async (pair: CryptoKeyPair) =>
   hex(await subtle.exportKey('raw', pair.publicKey));
-
-export class FakeClock implements Clock {
-  private time = 1_000_000;
-  private timers: { due: number; work: () => void }[] = [];
-  now = () => this.time;
-  after(ms: number, work: () => void) {
-    const timer = { due: this.time + ms, work };
-    this.timers.push(timer);
-    return () => {
-      this.timers = this.timers.filter((item) => item !== timer);
-    };
-  }
-  advance(ms: number): void {
-    const end = this.time + ms;
-    for (;;) {
-      const [next] = this.timers.sort((a, b) => a.due - b.due);
-      if (!next || next.due > end) break;
-      this.timers.shift();
-      this.time = Math.max(this.time, next.due);
-      next.work();
-    }
-    this.time = end;
-  }
-}
-
-/** Exclusive locks of one browser profile, shared by its tabs. */
-export class Locks {
-  private readonly tails = new Map<string, Promise<unknown>>();
-  request = (async (name: string, work: () => Promise<unknown>) => {
-    const next = (this.tails.get(name) ?? Promise.resolve()).then(work);
-    this.tails.set(
-      name,
-      next.catch(() => undefined),
-    );
-    return next;
-  }) as LockManager['request'];
-}
 
 /** What a page does between two awaits. `stop` may end the page there. */
 export type Moment = 'load' | 'save' | 'saved' | 'sign' | 'signed' | 'send';
@@ -491,7 +455,10 @@ export class Table {
     const { away } = this.view.match;
     if (!away.some((item) => item.seat === seat))
       this.tell({
-        away: [...away, { seat, since: this.clock.now(), gone: false }],
+        away: [
+          ...away,
+          { seat, since: this.clock.now(), gone: false, asked: [] },
+        ],
       });
     await this.idle();
   }
@@ -586,3 +553,5 @@ export function agreement(table: Table) {
     applied: game.applied.length,
   }));
 }
+
+export { FakeClock, Locks };

@@ -23,7 +23,9 @@ describe('a lost seat', () => {
   test('a proposal that arrives during a pause gets its vote afterwards', async () => {
     const table = await Table.playing(3);
     await table.play(1);
-    const away = [{ seat: 1, since: table.clock.now(), gone: false }];
+    const away = [
+      { seat: 1, since: table.clock.now(), gone: false, asked: [] },
+    ];
     const view = { ...table.view, you: 2 };
     // Only seat 2 believes that seat 1 is away.
     await table.match(2).observe({

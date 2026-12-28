@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
 import { startLab } from '../../../workers/signaling/test/lab';
 import type { Lab } from '../../../workers/signaling/test/lab';
 import { gather, play, Player, playing, toy } from '../test/service';
@@ -8,6 +8,14 @@ beforeAll(async () => {
   lab = await startLab();
 });
 afterAll(() => lab.stop());
+/** The room cuts off seats that often send what it refuses, so a correct client never does. */
+afterEach(() => {
+  for (const { net, name, session } of Player.all.splice(0)) {
+    session.close();
+    const faults = net.state.errors.filter((code) => code !== 'offline');
+    expect(faults, name).toEqual([]);
+  }
+});
 
 const results = (players: readonly Player[]) =>
   players.map(({ now }) => now.match?.result);
@@ -164,12 +172,55 @@ describe('recovery', () => {
     expect(results([host, other])[0]?.winners).toHaveLength(1);
 
     lost.open();
-    await lost.session.resume();
+    expect(await lost.session.resume()).toBe(true);
     const { match } = await lost.until(
       'watching',
       (now) => now.match?.watching === true,
     );
     expect(match!.ended).toBeNull();
+  });
+
+  test('a wish to go on is told again after a new connection', async () => {
+    const players = await playing(lab, 4);
+    await play(players, 1);
+    const [host, other, third, lost] = players as Player[] &
+      [Player, Player, Player, Player];
+    lost.session.close();
+    await host.until('paused', ({ matchStatus }) => matchStatus === 'paused');
+    host.clock.skip(3_000);
+    await other.until('paused', ({ match }) => match?.removal != null);
+    await lab.advance(31_000);
+    host.session.lock(true);
+    await other.until(
+      'the choice',
+      ({ match }) => match!.removal!.from <= other.clock.now(),
+    );
+    expect(other.session.continueWithoutSeat()).toBe(true);
+    await third.until('a question', ({ match }) => match!.removal!.asked);
+    // The room forgets the wish with the connection, and the client repeats it by itself.
+    other.net.cut();
+    await third.until('no question', ({ match }) => !match!.removal?.asked);
+    other.clock.skip(1_000);
+    await third.until(
+      'a question again',
+      ({ match }) => match!.removal?.asked === true,
+    );
+    // Two of three want it. Nobody decides for the last one.
+    third.session.continueWithoutSeat();
+    const { match } = await host.until(
+      'a question',
+      (now) => now.match!.removal?.asked === true,
+    );
+    expect(match!.removal!.chosen).toBe(false);
+    expect(host.now.matchStatus).toBe('paused');
+
+    // The lost seat is back before that, so the choice is over and the match goes on with four.
+    lost.open();
+    await lost.session.resume();
+    for (const player of players)
+      await player.until('playing', (now) => now.matchStatus === 'playing');
+    await play(players, 2);
+    expect(host.now.match!.removal).toBeNull();
   });
 
   test('three seats lose the host, and the next seat takes over', async () => {

@@ -240,7 +240,7 @@ export class Match {
   }
 
   /** Agrees to go on without the seat whose way back the room has closed. */
-  agree(seat: number): Promise<unknown> {
+  agree(seat: number | null): Promise<unknown> {
     return this.run(async () => {
       this.agreed = seat;
     });

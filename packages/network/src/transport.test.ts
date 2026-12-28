@@ -1,0 +1,318 @@
+import { relayPayloadLimit } from '@masa/protocol';
+import { describe, expect, test } from 'vitest';
+import { item, Star } from '../test/rtc';
+import { pack, PACKET_BYTES, unpack } from './packet';
+import { relayCipher } from './relay';
+import { DIRECT_MS } from './transport';
+
+const quota = (reason: 'daily' | 'room', resetAt: number) =>
+  ({ type: 'error', code: 'quota', lane: 'relay', reason, resetAt }) as const;
+
+describe('direct links', () => {
+  test('connect every guest with the hub and need few signals', async () => {
+    const star = await Star.of(4);
+    expect(star.paths()).toEqual(Array(6).fill('direct'));
+    star.clock.advance(100);
+    // A description and a batch of candidates in each direction, for each guest.
+    expect(star.signals).toHaveLength(3 * 4);
+    star.send(0, [1, 2, 3], 'hello');
+    star.send(2, [0], 'back');
+    await star.idle();
+    expect(star.seats.map(({ got }) => got)).toEqual([
+      ['2:back'],
+      ['0:hello'],
+      ['0:hello'],
+      ['0:hello'],
+    ]);
+    expect(star.frames).toEqual([]);
+  });
+
+  test('go on without the room', async () => {
+    const star = await Star.of(2);
+    for (const { room, transport } of star.seats) {
+      room.open = false;
+      transport.update();
+    }
+    star.clock.advance(3_600_000);
+    star.send(0, [1], 'still here');
+    await star.idle();
+    expect(star.paths()).toEqual(['direct', 'direct']);
+    expect(star.seats[1]!.got).toEqual(['0:still here']);
+  });
+
+  test('are not touched by a used up quota', async () => {
+    const star = await Star.of(2);
+    const later = star.clock.now() + 60_000;
+    for (const { transport } of star.seats)
+      for (const lane of ['room', 'relay'] as const)
+        transport.failed({ ...quota('daily', later), lane });
+    star.send(1, [0], 'move');
+    await star.idle();
+    expect(star.paths()).toEqual(['direct', 'direct']);
+    expect(star.seats[0]!.got).toEqual(['1:move']);
+  });
+
+  test.each([0, 1])('are made again after seat %i reloads', async (seat) => {
+    const star = await Star.of(2);
+    await star.reload(seat);
+    expect(star.paths()).toEqual(['direct', 'direct']);
+    star.send(0, [1], 'one');
+    star.send(1, [0], 'two');
+    await star.idle();
+    expect(star.seats.map(({ got }) => got)).toEqual([['1:two'], ['0:one']]);
+    expect(star.rtc.live).toHaveLength(2);
+  });
+
+  test('survive a new connection of the hub to the room', async () => {
+    const star = await Star.of(2);
+    const before = star.rtc.peers.length;
+    star.change((view) => ({
+      ...view,
+      seats: view.seats.map((seat) => ({ ...seat, connection: 2 })),
+    }));
+    await star.idle();
+    expect(star.paths()).toEqual(['direct', 'direct']);
+    expect(star.rtc.peers).toHaveLength(before);
+    expect(star.seats[1]!.links).toEqual(['+0']);
+  });
+
+  test('restart ICE when the path is lost, and are replaced after 5 s', async () => {
+    const star = await Star.of(2);
+    const [guest] = star.rtc.peers.filter((peer) =>
+      peer.localDescription?.type.includes('offer'),
+    );
+    star.rtc.works = false;
+    guest!.become('disconnected');
+    expect(star.seats[1]!.transport.interrupted(0)).toBe(true);
+    star.clock.advance(1_500);
+    await star.idle();
+    expect(guest!.restarts).toBe(1);
+    star.clock.advance(3_499);
+    expect(guest!.connectionState).not.toBe('closed');
+    star.rtc.works = true;
+    star.clock.advance(1);
+    await star.idle();
+    expect(guest!.connectionState).toBe('closed');
+    expect(star.paths()).toEqual(['direct', 'direct']);
+    expect(star.seats[1]!.links).toEqual(['+0', '-0', '+0']);
+  });
+
+  test('hold back what the other side does not read', async () => {
+    const star = await Star.of(2);
+    star.rtc.drains = false;
+    const { transport } = star.seats[0]!;
+    const large = [item('x'.repeat(8_000))];
+    for (let count = 0; count < 100; count++)
+      transport.send(new Map([[1, large]]));
+    const { channel } = star.rtc.peers.at(-1)!;
+    expect(channel.largest).toBeLessThan(65_536 + PACKET_BYTES);
+    expect(transport.path(1)).toBe('direct');
+    // Nobody can catch up with this queue. The link starts again instead.
+    for (let count = 0; count < 300; count++)
+      transport.send(new Map([[1, large]]));
+    expect(transport.path(1)).not.toBe('direct');
+  });
+});
+
+describe('the relay', () => {
+  test('takes over after 10 s without a direct link', async () => {
+    const star = await failing(3);
+    star.clock.advance(DIRECT_MS - 1);
+    expect(star.paths()).toEqual(Array(4).fill('connecting'));
+    star.send(1, [0], 'too early');
+    await star.idle();
+    expect(star.frames).toEqual([]);
+    star.clock.advance(1);
+    expect(star.paths()).toEqual(Array(4).fill('relay'));
+    star.send(0, [1, 2], 'hello');
+    star.send(2, [0], 'back');
+    await star.idle();
+    // One message for both guests.
+    expect(star.frames.map(({ from, to }) => `${from}>${to}`).sort()).toEqual([
+      '0>255',
+      '2>0',
+    ]);
+    expect(star.seats.map(({ got }) => got)).toEqual([
+      ['2:back'],
+      ['0:hello'],
+      ['0:hello'],
+    ]);
+  });
+
+  test('gives way when a later direct try succeeds', async () => {
+    const star = await failing(2);
+    star.clock.advance(DIRECT_MS);
+    await star.idle();
+    star.rtc.works = true;
+    const tries = star.rtc.peers.length;
+    star.clock.advance(29_999);
+    await star.idle();
+    expect(star.rtc.peers).toHaveLength(tries);
+    star.clock.advance(1);
+    await star.idle();
+    expect(star.paths()).toEqual(['direct', 'direct']);
+  });
+
+  test('tries direct only three times more by itself', async () => {
+    const star = await failing(2);
+    for (let step = 0; step < 60; step++) {
+      star.clock.advance(5_000);
+      await star.idle();
+    }
+    star.clock.advance(3_600_000);
+    await star.idle();
+    const offers = star.signals.filter(
+      ({ signal }) => signal.type === 'description' && signal.kind === 'offer',
+    );
+    expect(offers).toHaveLength(4);
+    expect(star.paths()).toEqual(['relay', 'relay']);
+  });
+
+  test('that is off or used up is reported with its reason', async () => {
+    const star = await Star.of(2, { direct: false });
+    const [hub] = star.seats;
+    const resetAt = star.clock.now() + 60_000;
+    star.failure = quota('daily', resetAt);
+    star.send(0, [1], 'lost');
+    await star.idle();
+    expect(hub!.transport.path(1)).toBe('down');
+    expect(hub!.transport.obstacle(1)).toEqual({ reason: 'quota', resetAt });
+    expect(hub!.links).toEqual(['+1', '-1']);
+    // Nothing is sent before the quota is back, whatever the player presses.
+    const { length } = star.frames;
+    hub!.transport.retry();
+    star.send(0, [1], 'lost');
+    await star.idle();
+    expect(star.frames).toHaveLength(length);
+    star.failure = null;
+    star.clock.advance(60_000);
+    hub!.transport.retry();
+    expect(hub!.transport.path(1)).toBe('relay');
+
+    star.failure = quota('room', star.clock.now() + 1);
+    star.send(0, [1], 'lost');
+    await star.idle();
+    expect(hub!.transport.obstacle(1)).toMatchObject({ reason: 'used-up' });
+    star.change((view) => ({ ...view, relay: 'off' }));
+    star.clock.advance(1);
+    expect(hub!.transport.obstacle(1)).toEqual({ reason: 'relay-off' });
+  });
+
+  test('stays off when the player does not want it', async () => {
+    const star = await Star.of(2, { direct: false, relay: false });
+    expect(star.paths()).toEqual(['down', 'down']);
+    expect(star.seats[1]!.transport.obstacle(0)).toEqual({
+      reason: 'relay-off',
+    });
+  });
+
+  test('sends the state again after a refused frame, three times at most', async () => {
+    const star = await Star.of(2, { direct: false });
+    const [hub] = star.seats;
+    star.failure = { type: 'error', code: 'offline' };
+    star.send(0, [1], 'lost');
+    for (let second = 0; second < 10; second++) {
+      await star.idle();
+      star.clock.advance(1_000);
+      star.send(0, [1], 'lost');
+    }
+    expect(hub!.links).toEqual(['+1', '+1', '+1', '+1']);
+  });
+
+  test('uses one frame also when only some guests get something', async () => {
+    const star = await Star.of(4, { direct: false });
+    star.seats[0]!.transport.send(
+      new Map([
+        [1, [item('one')]],
+        [3, [item('three')]],
+      ]),
+    );
+    await star.idle();
+    expect(star.frames).toHaveLength(1);
+    expect(star.seats.map(({ got }) => got)).toEqual([
+      [],
+      ['0:one'],
+      [],
+      ['0:three'],
+    ]);
+  });
+
+  test('sends large messages to each guest alone', async () => {
+    const star = await Star.of(4, { direct: false });
+    const value = 'x'.repeat(relayPayloadLimit(3));
+    star.send(0, [1, 2, 3], value);
+    await star.idle();
+    expect(star.frames.map(({ to }) => to)).toEqual([1, 2, 3]);
+    expect(star.frames.every(({ bytes }) => bytes <= 4_096)).toBe(true);
+    expect(star.seats[2]!.got).toEqual(['0:' + value]);
+  });
+
+  test('works again after a reload with a new key', async () => {
+    const star = await Star.of(2, { direct: false });
+    star.send(0, [1], 'one');
+    await star.idle();
+    await star.reload(1);
+    star.send(0, [1], 'two');
+    star.send(1, [0], 'three');
+    await star.idle();
+    expect(star.seats[1]!.got).toEqual(['0:two']);
+    expect(star.seats[0]!.got).toEqual(['1:three']);
+  });
+});
+
+describe('relay records', () => {
+  async function pair() {
+    const make = () =>
+      crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, [
+        'deriveBits',
+      ]) as Promise<CryptoKeyPair>;
+    const [one, two] = await Promise.all([make(), make()]);
+    const raw = async ({ publicKey }: CryptoKeyPair) =>
+      Buffer.from(await crypto.subtle.exportKey('raw', publicKey)).toString(
+        'hex',
+      );
+    const context = { room: 'ROOM', epoch: 1, me: 0, peer: 1 };
+    const back = { ...context, me: 1, peer: 0 };
+    return {
+      sender: await relayCipher(context, one, await raw(two)),
+      receiver: (change = {}) =>
+        raw(one).then((key) => relayCipher({ ...back, ...change }, two, key)),
+    };
+  }
+
+  test('open once, in order, unchanged and only in their context', async () => {
+    const { sender, receiver } = await pair();
+    const [first, second] = [
+      await sender.seal(item('one'), false),
+      await sender.seal(item('two'), true),
+    ];
+    const normal = await receiver();
+    expect(await normal.open(second!, false)).toBeNull();
+    const changed = second!.slice();
+    changed[changed.length - 1]! ^= 1;
+    expect(await normal.open(changed, true)).toBeNull();
+    expect(await normal.open(second!, true)).toEqual(item('two'));
+    expect(await normal.open(second!, true)).toBeNull();
+    expect(await normal.open(first!, false)).toBeNull();
+    for (const change of [{ epoch: 2 }, { room: 'OTHER' }, { peer: 2 }])
+      expect(await (await receiver(change)).open(first!, false)).toBeNull();
+  });
+});
+
+describe('packets', () => {
+  test('keep items whole and in order within the limit', () => {
+    const items = ['a', 'bb', 'ccc', 'dddd'].map(item);
+    const packets = pack(items, 9);
+    expect(packets.every(({ length }) => length <= 9)).toBe(true);
+    expect(packets.flatMap((packet) => unpack(packet)!)).toEqual(items);
+    expect(() => pack([item('x'.repeat(8))], 9)).toThrow(RangeError);
+  });
+
+  test.each([[[0]], [[0, 0]], [[0, 2, 1]], [[0, 1, 1, 9]]])(
+    'refuse wrong lengths: %j',
+    (bytes) => expect(unpack(new Uint8Array(bytes))).toBeNull(),
+  );
+});
+
+/** A table behind NATs that let nothing through. */
+const failing = (size: number) => Star.of(size, { works: false });

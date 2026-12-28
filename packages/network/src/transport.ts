@@ -30,7 +30,8 @@ export type Path = 'direct' | 'relay' | 'connecting' | 'down';
 /** Why there is no relay for a seat that has no direct link either. */
 export type Obstacle =
   | { readonly reason: 'relay-off' | 'peer-offline' | 'room-offline' }
-  | { readonly reason: 'quota'; readonly resetAt: number };
+  /** `used-up`: this room may not use the relay again, a new one may. */
+  | { readonly reason: 'quota' | 'used-up'; readonly resetAt: number };
 
 /** What the transport needs from the room client. */
 export interface RoomPort {
@@ -103,12 +104,21 @@ export class Transport {
   obstacle(seat: number): Obstacle | null {
     const { view, open } = this.options.room;
     if (!view || !open) return { reason: 'room-offline' };
-    if (this.blocked) return this.blocked;
+    if (this.isBlocked()) return this.blocked;
     if (view.relay === 'off' || !this.options.relay)
       return { reason: 'relay-off' };
     // Not registered yet: the others could not read a frame from here.
     if (!this.relayKey(view.you)) return { reason: 'room-offline' };
     return this.relayKey(seat) ? null : { reason: 'peer-offline' };
+  }
+
+  /** Only the day's end or the room's word lifts a used up quota. Asking earlier counts as abuse. */
+  private isBlocked(): boolean {
+    const { blocked } = this;
+    return (
+      blocked !== null &&
+      (!('resetAt' in blocked) || this.options.clock.now() < blocked.resetAt)
+    );
   }
 
   /** Call after every change of the room's view, roster or connection. */
@@ -200,10 +210,13 @@ export class Transport {
   }
 
   /** The room refused a frame. It does not say which one. */
-  failed({ code, lane, resetAt }: Failure): void {
+  failed({ code, lane, reason, resetAt }: Failure): void {
     if (code === 'relay-off') this.blocked = { reason: 'relay-off' };
     else if (code === 'quota' && lane === 'relay')
-      this.blocked = { reason: 'quota', resetAt: resetAt ?? 0 };
+      this.blocked = {
+        reason: reason === 'room' ? 'used-up' : 'quota',
+        resetAt: resetAt ?? 0,
+      };
     else if (code === 'offline' || code === 'epoch' || code === 'refused') {
       if (this.repeats >= REPEAT.tries) return;
       this.repeats++;
@@ -220,7 +233,7 @@ export class Transport {
 
   /** The player asks for another try. */
   retry(): void {
-    this.blocked = null;
+    if (this.blocked?.reason === 'relay-off') this.blocked = null;
     for (const peer of this.peers.values()) {
       peer.redials = 0;
       if (!peer.link?.open) peer.dialled = 0;

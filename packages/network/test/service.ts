@@ -1,14 +1,14 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { Database } from '@masa/lobby';
-import type { Clock, Terms } from '@masa/lobby';
+import type { Terms } from '@masa/lobby';
 import { webCryptoP256 } from '@masa/protocol';
 import { ORIGIN } from '../../../workers/signaling/test/lab';
 import type { Lab } from '../../../workers/signaling/test/lab';
 import { Session } from '../src/index';
 import type { SessionOptions, SessionSnapshot } from '../src/index';
 import { ToyGame } from './toy';
-import { Locks } from './table';
+import { Locks, TestClock } from '../../lobby/test/clock';
 
 export const toy: Terms = {
   game: 'toy',
@@ -19,7 +19,12 @@ export const toy: Terms = {
 
 /** `fetch` and `WebSocket` of a browser on the product's origin, wired to local workerd. */
 export function network(lab: Lab) {
-  const state = { down: false, requests: 0, sent: [] as (string | number)[] };
+  const state = {
+    down: false,
+    requests: 0,
+    sent: [] as (string | number)[],
+    errors: [] as string[],
+  };
   const sockets = new Set<LabSocket>();
   const fetcher = async (url: string, init: RequestInit) => {
     if (state.down) throw new TypeError('Failed to fetch');
@@ -51,14 +56,16 @@ export function network(lab: Lab) {
       if (!socket) return this.end(1006);
       this.inner = socket as never;
       this.readyState = 1;
-      socket.addEventListener('message', ({ data }) =>
+      socket.addEventListener('message', ({ data }) => {
+        if (typeof data === 'string' && data.startsWith('{"type":"error"'))
+          state.errors.push((JSON.parse(data) as { code: string }).code);
         this.onmessage?.({
           data:
             typeof data === 'string'
               ? data
               : new Uint8Array(data as ArrayBuffer).slice().buffer,
-        }),
-      );
+        });
+      });
       socket.addEventListener('close', ({ code }) => this.end(code));
       socket.accept();
     }
@@ -99,31 +106,9 @@ export function network(lab: Lab) {
   };
 }
 
-/** Real time, but waits of a second and more end at once when a test asks for it. */
-export class TestClock implements Clock {
-  private readonly timers = new Set<{ ms: number; work: () => void }>();
-  private offset = 0;
-  now = () => Date.now() + this.offset;
-  after(ms: number, work: () => void) {
-    const timer = { ms, work };
-    this.timers.add(timer);
-    const handle = setTimeout(() => {
-      if (this.timers.delete(timer)) work();
-    }, ms);
-    return () => {
-      this.timers.delete(timer);
-      clearTimeout(handle);
-    };
-  }
-  skip(ms: number): void {
-    this.offset += ms;
-    for (const timer of [...this.timers])
-      if (timer.ms <= ms && this.timers.delete(timer)) timer.work();
-  }
-}
-
 /** One browser profile with its page. */
 export class Player {
+  static readonly all: Player[] = [];
   readonly net: ReturnType<typeof network>;
   readonly factory = new IDBFactory();
   readonly locks = new Locks();
@@ -132,11 +117,12 @@ export class Player {
   toy: ToyGame | null = null;
 
   constructor(
-    private readonly lab: Lab,
+    readonly lab: Lab,
     readonly name: string,
     private readonly extra: Partial<SessionOptions> = {},
   ) {
     this.net = network(lab);
+    Player.all.push(this);
     this.open();
   }
 
@@ -252,11 +238,19 @@ export async function play(
     if (match!.result) return;
     const seatOf = (player: Player) =>
       player.now.seats.find(({ isLocal }) => isLocal)!.seat;
-    const mover = players.find((player) => seatOf(player) === first.toy!.turn);
-    if (!mover) throw new Error('Nobody here has the turn');
-    const before = match!.revision;
-    if (!(await mover.session.act({ type: 'roll' })))
-      throw new Error(`${mover.name} cannot move`);
+    // Nobody plays this fast. The room and its client both limit messages per 10 s.
+    if (move % 10 === 9) {
+      await first.lab.advance(10_000);
+      for (const player of players) player.clock.skip(10_000);
+    }
+    const mover = () =>
+      players.find((player) => seatOf(player) === first.toy!.turn);
+    // The turn of a seat that is out is skipped first.
+    await first.until('a turn', (now) => !!now.match!.result || !!mover());
+    if (first.now.match!.result) return;
+    const before = first.now.match!.revision;
+    if (!(await mover()!.session.act({ type: 'roll' })))
+      throw new Error(`${mover()!.name} cannot move`);
     await Promise.all(
       players.map((player) =>
         player.until(

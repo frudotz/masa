@@ -19,7 +19,7 @@ import type {
   RoomErrorCode,
   RoomEvent,
   Start,
-  StopReason,
+  RoomStatus,
   Terms,
 } from '@masa/lobby';
 import { encodeWire, parseWire, webCryptoP256 } from '@masa/protocol';
@@ -93,14 +93,7 @@ export type SessionSnapshot = {
   readonly seats: readonly SessionSeat[];
   readonly waitingForSeat: number | null;
   /** Whether the room service is reachable. A direct match goes on without it. */
-  readonly service:
-    | { readonly state: 'connecting' | 'open' | 'waiting' }
-    | {
-        readonly state: 'stopped';
-        readonly reason: StopReason;
-        readonly resetAt: number | null;
-      }
-    | null;
+  readonly service: RoomStatus | null;
   /** Why a seat cannot be reached, and what is left to do. */
   readonly obstacle: (Obstacle & { readonly ways: readonly Way[] }) | null;
   readonly match: {
@@ -116,12 +109,15 @@ export type SessionSnapshot = {
     readonly problem: MatchProblem | null;
     /** Local time at which the match ends without a result. */
     readonly deadline: number | null;
-    /** The match could go on without this seat. `asked`: the others wait for this player's answer. */
+    /** The match could go on without this seat, if every other player wants that. */
     readonly removal: {
       readonly seat: number;
       /** Local time from which it is possible. */
       readonly from: number;
+      /** Another player wants to go on and waits for this one's answer. */
       readonly asked: boolean;
+      /** This player has chosen to go on. */
+      readonly chosen: boolean;
     } | null;
   } | null;
 };
@@ -161,10 +157,10 @@ export class Session {
   /** Views that a message to the room was based on. Nothing is said twice about the same view. */
   private returned: unknown = null;
   private readonly told = new Map<number, unknown>();
-  /** The player's decision to go on without a seat, and the connection that passed it on. */
+  /** The player's decision to go on without a seat, and the absence and connection it was sent for. */
   private choice: { readonly match: string; readonly seat: number } | null =
     null;
-  private asked = 0;
+  private asked = '';
   private readonly online = () => this.retryConnection();
 
   constructor(private readonly options: SessionOptions) {
@@ -395,7 +391,7 @@ export class Session {
     this.unlinkedSince.clear();
     this.told.clear();
     this.choice = null;
-    this.asked = 0;
+    this.asked = '';
     this.early = [];
   }
 
@@ -428,7 +424,7 @@ export class Session {
         if (client.status.state === 'stopped') {
           const { reason } = client.status;
           // Another tab has the seat now, or it is gone. Playing on here would only disturb.
-          if (reason !== 'quota' && reason !== 'unreachable') {
+          if (!['quota', 'used-up', 'unreachable'].includes(reason)) {
             this.dropMatch();
             transport.close();
           }
@@ -461,8 +457,11 @@ export class Session {
       }
       if (this.starting) this.propose();
       // A choice does not outlive the absence it was about.
-      if (!view.match.away.some(({ seat }) => seat === this.choice?.seat))
+      const { choice } = this;
+      if (choice && !view.match.away.some(({ seat }) => seat === choice.seat)) {
         this.choice = null;
+        void this.match?.agree(null);
+      }
       this.requestRemoval();
     }
     this.publish();
@@ -680,11 +679,10 @@ export class Session {
     if (
       mine &&
       this.returned !== view &&
-      others.some((s) => this.isLinked(s))
-    ) {
+      others.some((s) => this.isLinked(s)) &&
+      client.send({ type: 'return' })
+    )
       this.returned = view;
-      client.send({ type: 'return' });
-    }
     const now = this.clock.now();
     let next = Infinity;
     for (const seat of others) {
@@ -701,8 +699,7 @@ export class Session {
       // The answer is a new view with this seat in `away`.
       if (this.told.get(seat) === view) continue;
       if (due <= now) {
-        this.told.set(seat, view);
-        client.send({ type: 'missing', seat });
+        if (client.send({ type: 'missing', seat })) this.told.set(seat, view);
       } else next = Math.min(next, due);
     }
     if (next < Infinity)
@@ -720,17 +717,19 @@ export class Session {
     const connection = view.seats.find(
       ({ seat }) => seat === view.you,
     )?.connection;
+    const [absent] = away;
     if (
       removal ||
       away.length !== 1 ||
-      away[0]!.seat !== choice.seat ||
-      !epoch?.open ||
-      connection === undefined ||
-      this.asked === connection
+      absent!.seat !== choice.seat ||
+      absent!.asked.includes(view.you) ||
+      !epoch?.open
     )
       return;
-    this.asked = connection;
-    client.send({ type: 'remove', seat: choice.seat });
+    const request = `${connection} ${absent!.since}`;
+    if (this.asked === request) return;
+    if (client.send({ type: 'remove', seat: choice.seat }))
+      this.asked = request;
   }
 
   // --- Snapshot -------------------------------------------------------------------------------
@@ -763,7 +762,11 @@ export class Session {
     const paused = state?.phase === 'paused' || state?.phase === 'recovering';
     const mode =
       obstacle?.reason === 'quota' ||
-      (!this.match && status?.state === 'stopped' && status.reason === 'quota')
+      obstacle?.reason === 'used-up' ||
+      (!this.match &&
+        status !== null &&
+        'reason' in status &&
+        (status.reason === 'quota' || status.reason === 'used-up'))
         ? 'quota-exhausted'
         : obstacle?.reason === 'relay-off'
           ? 'relay-disabled'
@@ -826,7 +829,14 @@ export class Session {
         ? {
             seat: missing,
             from: match.since(missing) + RETURN_ONLY_MS,
-            asked: removable !== null,
+            asked:
+              removable !== null ||
+              (this.view?.match.away.some(
+                ({ seat, asked }) =>
+                  seat === missing && asked.some((s) => s !== this.view!.you),
+              ) ??
+                false),
+            chosen: this.choice?.seat === missing,
           }
         : null;
     return {
