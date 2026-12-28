@@ -1,0 +1,108 @@
+.baseline-shell {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 1rem 0.75rem 2rem;
+}
+
+.baseline-header {
+  margin-bottom: 0.75rem;
+}
+
+.baseline-header h1 {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.table-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (min-width: 900px) {
+  .table-layout {
+    grid-template-columns: minmax(0, 480px) minmax(220px, 1fr);
+    gap: 1.5rem;
+  }
+}
+
+.board-column {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 480px;
+  width: 100%;
+}
+
+.turn-strip {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.board-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-board-dark);
+  touch-action: manipulation;
+}
+
+.cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  background-color: var(--bg-board-light);
+}
+
+.cell-dark {
+  background-color: var(--bg-board-dark);
+}
+
+.cell-selected {
+  background-color: var(--bg-board-selected);
+  box-shadow: inset 0 0 0 2px var(--accent-primary), inset 0 0 0 4px var(--bg-canvas);
+}
+
+.cell-valid {
+  background-color: var(--bg-board-valid);
+  box-shadow: inset 0 0 0 2px var(--accent-secondary);
+}
+
+.piece-svg,
+.target-svg {
+  width: 78%;
+  height: 78%;
+  display: block;
+  pointer-events: none;
+}
+
+.live-status {
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  padding: 0.5rem 0.75rem;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  min-height: 2.5rem;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
