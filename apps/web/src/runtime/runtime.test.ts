@@ -508,6 +508,68 @@ test.each(['own turn', 'off turn', 'draw decision', 'catchable'])(
   60000,
 );
 
+/** Both others may agree now that seat 1 of three is away. */
+async function mayAgree(rest: Browser[]) {
+  const [host] = rest as [Browser];
+  await host.until((s) => s.room?.matchStatus === 'paused', 'pause');
+  host.clock.skip(8000);
+  for (const p of rest)
+    await p.until((s) => s.room?.match?.removal?.seat === 1, 'absent');
+  await lab.advance(31000);
+  for (const p of rest) p.clock.skip(31000);
+  for (const p of rest)
+    await p.until((s) => !!s.room?.match?.removal?.possible, 'may agree');
+}
+
+test('a guest whose page gave up while offline still learns that it was removed', async () => {
+  const [host, lost, other] = (await table('color-cards', 3)) as [
+    Browser,
+    Browser,
+    Browser,
+  ];
+  lost.net.state.down = true;
+  lost.net.cut();
+  await mayAgree([host, other]);
+  for (const p of [host, other])
+    expect(p.client.continueWithoutSeat()).toBe(true);
+  for (const p of [host, other])
+    await p.until((s) => stable(s) && s.revision === 2, 'guest removed');
+  await lost.until((s) => s.room?.matchStatus === 'paused', 'offline');
+  lost.clock.skip(121000);
+  lost.clock.skip(6000);
+  await lost.until((s) => !!s.room?.match?.ended, 'own limit');
+  expect(lost.now.room?.match?.watching).toBe(false);
+  lost.net.state.down = false;
+  lost.client.retryConnection();
+  await lost.until((s) => !!s.room?.match?.watching, 'removed');
+  expect(lost.now.view).toMatchObject({ seat: null, hand: [] });
+  // Also after the end of the match, here because the dealer goes.
+  await host.client.leave();
+  await other.until((s) => s.room?.match?.ended === 'left', 'dealer left');
+  expect(lost.now.room?.match?.watching).toBe(true);
+});
+
+test('a guest is not asked about its own removal', async () => {
+  const players = await table('color-cards', 3);
+  const [host, lost, other] = players as [Browser, Browser, Browser];
+  lost.client.close();
+  await mayAgree([host, other]);
+  // The way back is closed, but one consent does not arrive.
+  other.client['session']!['client']!.sendWire = () => false;
+  for (const p of [host, other])
+    expect(p.client.continueWithoutSeat()).toBe(true);
+  await vi.waitFor(() =>
+    expect(host.client['session']?.['view']?.match.removal?.seat).toBe(1),
+  );
+  await lost.reload();
+  await lost.until((s) => s.room?.waitingForSeat === 1, 'being removed');
+  await vi.waitFor(() =>
+    expect(lost.client['session']!.match!.state.removable).toBe(1),
+  );
+  expect(lost.now.room?.match?.removal).toBeNull();
+  expect(lost.client.continueWithoutSeat()).toBe(false);
+});
+
 test('restart after the draft with the die, before sending the opening', async () => {
   const [host, guest] = (await table('race-board')) as [Browser, Browser];
   const match = host.client['session']!.match!;

@@ -1137,6 +1137,7 @@ export class Session {
     const removal =
       phase === 'paused' &&
       missing !== null &&
+      missing !== state.seat &&
       (information === 'open' || missing !== match.hub) &&
       members.length >= 3 &&
       !consent
@@ -1162,7 +1163,8 @@ export class Session {
             : this.view?.match.ended === 'left'
               ? 'left'
               : 'no-result',
-      watching: phase === 'removed',
+      // Not the phase: a page that was away can end the match alone before it hears of its removal.
+      watching: state.seat !== null && !members.includes(state.seat),
       problem: match.problem,
       deadline: match.deadline,
       stalled: match.stalled,
