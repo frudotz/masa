@@ -144,6 +144,7 @@ G1, P-02 ile aynı anda da yürüyebilir. G1 beklenen relay oranını verir; rel
   inputs: [R-04 test listesi, R-04-resolution]
   acceptance:
     - Geçerli kalan H, R, X, D, P ve C testleri geçer; gerçek hesap isteyenler BLOCKED yazılır
+    - Kuruculuğu devreden koltuğun kuruculukta biriken puanı, misafir payına sayılmaz (P-03 incelemesinden kalan küçük iş; workers/signaling dahil)
     - Kota dolması tatbikatı: 1027 ve DO hatasında doğrudan maç, yerel oyun, bot ve site çalışır
     - Rakip eli ağ, depolama, DOM, bitiş ve rövanş ekranında yeniden kurulamaz
   suggested_agent: Claude; bağımsız inceleme Codex
