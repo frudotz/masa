@@ -23,4 +23,4 @@
 
 ## Relay boundary
 
-`encodeRelay` and `parseRelay` frame opaque per-recipient records. A 4 KiB relay frame allows 4,060 bytes for one recipient or 1,333 bytes per recipient in a three-guest broadcast. P-04 owns encryption, authenticated sender stamping, recipient order, delivery of proof and recovery messages, and any message splitting within the transport limits. Account for the resulting frames in the R-06 cost model before enabling relay.
+`encodeRelay` and `parseRelay` frame opaque per-recipient records. A 4 KiB relay frame allows 4,060 bytes for one recipient or 1,333 bytes per recipient in a three-guest broadcast. P-03 stamps the sender from the authenticated relay connection. P-04 owns encryption, recipient order, delivery of proof and recovery messages, and any message splitting within the transport limits. Account for the resulting frames in the R-06 cost model before enabling relay.
