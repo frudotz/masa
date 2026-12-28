@@ -3,7 +3,7 @@ import { canonicalBytes } from '@masa/game-engine';
 import { encodeWire, signBody, webCryptoP256 } from '@masa/protocol';
 import type { Body } from '@masa/protocol';
 import { Locks } from '../../lobby/test/clock';
-import { ABSENCE_MS } from './match';
+import { ABSENCE_MS, STALL } from './match';
 import type { Game } from './match';
 import type { Item } from './packet';
 import { agreement, Table } from '../test/table';
@@ -300,6 +300,96 @@ describe('a hostile guest', () => {
     expect(rows.length).toBeLessThanOrEqual(16);
   });
 
+  const syncOf = (table: Table) =>
+    encodeWire({
+      kind: 'SYNC',
+      room: 'ROOM',
+      start: table.start,
+      epoch: 1,
+      tip: { revision: 0, hash: table.start as never },
+    });
+
+  test('that asks for the log again and again gets it more and more seldom', async () => {
+    const table = await Table.playing(3);
+    await table.play(6);
+    await wait(table, 100_000);
+    table.messages.length = 0;
+    for (let step = 0; step < 150; step++) {
+      table.post(1, 0, [syncOf(table)]);
+      await wait(table, 2_000);
+    }
+    const first = table.messages
+      .filter(({ from, to }) => from === 0 && to === 1)
+      .flatMap(({ items }) => items)
+      .filter((item) => text(item).includes('"revision":1,"room"'))
+      .filter((item) => holds([item], 'PROPOSAL'));
+    // After 0, 2, 4, 8, 16 and 32 s, and then every 32 s of the 300.
+    expect(first.length).toBeGreaterThan(5);
+    expect(first.length).toBeLessThanOrEqual(14);
+    await table.play(3);
+    expect(heads(table)).toBe(1);
+  });
+
+  test('hears of three refused moves at once, and of more of them later', async () => {
+    const table = await Table.playing(3);
+    const move = encodeWire(
+      await signBody(portOf(table, 2), {
+        kind: 'ACTION',
+        room: 'ROOM',
+        start: table.start,
+        epoch: 1,
+        revision: 1,
+        previous: table.start,
+        seat: 2,
+        actionId: 1,
+        payload: { type: 'roll' },
+      } as Body<'ACTION'>),
+    );
+    table.messages.length = 0;
+    const refusals = () =>
+      table.messages.filter(({ items }) =>
+        items.some((item) => text(item) === '{"refused":1}'),
+      ).length;
+    for (let times = 0; times < 140; times++) table.post(2, 0, [move]);
+    await table.idle();
+    expect(refusals()).toBe(3);
+    await wait(table, 10_000);
+    // The last one is answered too, or an honest seat would wait for ever.
+    expect(refusals()).toBe(4);
+    await table.play(3);
+  });
+
+  test('cannot make the host store a move that nobody could get', async () => {
+    const table = await Table.playing(2);
+    await table.play(1);
+    const payload = { type: 'roll', pad: Array(4).fill('x'.repeat(3_900)) };
+    const { head } = table.match(0).state;
+    // A game that does not mind what else is in a move.
+    const game = table.match(0)['options'].game as { decide: Game['decide'] };
+    const decide = game.decide.bind(game);
+    game.decide = (position, action) =>
+      decide(position, action && { ...action, payload: { type: 'roll' } });
+    const move = encodeWire(
+      await signBody(portOf(table, 1), {
+        kind: 'ACTION',
+        room: 'ROOM',
+        start: table.start,
+        epoch: 1,
+        revision: 2,
+        previous: head.hash,
+        seat: 1,
+        actionId: 2,
+        payload,
+      } as Body<'ACTION'>),
+    );
+    table.post(1, 0, [move]);
+    await table.idle();
+    expect(table.match(0).state.localVote).toBeNull();
+    expect(table.match(0).problem).toBeNull();
+    await table.play(2);
+    expect(heads(table)).toBe(1);
+  });
+
   test('evidence that comes again is kept once', async () => {
     const table = await Table.playing(3);
     await table.lose(2);
@@ -378,4 +468,60 @@ test('a visitor who is not in the START gets no message at all', async () => {
   await table.idle();
   expect(table.messages.filter(({ to }) => to === 2)).toEqual([]);
   expect(new Set(asked)).toEqual(new Set([0, 1]));
+});
+
+describe('a move that cannot be sent', () => {
+  let deep: unknown = 1;
+  for (let level = 0; level < 17; level++) deep = [deep];
+  test.each([
+    ['a long text', 'x'.repeat(5_000)],
+    ['too much for a proposal', Array(4).fill('x'.repeat(3_900))],
+    ['too deep', deep],
+    ['no JSON value', undefined],
+  ])('is refused before it is stored: %s', async (_, pad) => {
+    const table = await Table.playing(2);
+    for (const seat of [0, 1]) {
+      expect(await table.act(seat, { type: 'roll', pad } as never)).toBe(false);
+      const saved = await table.durable(table.profiles[seat]!);
+      expect(saved!.action).toBeNull();
+      expect(table.match(seat).action).toBeNull();
+      await table.play(1);
+    }
+    expect(table.problems).toEqual([]);
+    expect(heads(table)).toBe(1);
+    expect(table.match(1).state.head.revision).toBe(2);
+  });
+});
+
+test('a seat that never votes is named once the questions are over', async () => {
+  const table = await Table.playing(3);
+  await table.play(1);
+  const post = table.post.bind(table);
+  table.post = (from, to, items) => {
+    if (from !== 2) post(from, to, items);
+  };
+  const since = table.clock.now();
+  await table.act(1);
+  const all = STALL.ms * (2 ** STALL.tries - 1);
+  await wait(table, all - 4_000);
+  expect(table.match(0).stalled).toBeNull();
+  await wait(table, 8_000);
+  const { stalled } = table.match(0);
+  expect(stalled?.seats).toEqual([2]);
+  expect(stalled!.since - since).toBeLessThan(1_000);
+  // A guest sees only its hub.
+  expect(table.match(1).stalled?.seats).toEqual([0]);
+  // Nobody ends the match, and nothing more is sent.
+  const { length } = table.messages;
+  await wait(table, 3_600_000);
+  expect(table.messages).toHaveLength(length);
+  expect(table.match(0).state.endReason).toBeNull();
+  expect(table.match(0).stalled).toEqual(stalled);
+  table.post = post;
+  await table.match(0).retry();
+  await table.idle();
+  await wait(table, 5_000);
+  expect(heads(table)).toBe(1);
+  expect(table.match(0).stalled).toBeNull();
+  expect(table.match(1).stalled).toBeNull();
 });

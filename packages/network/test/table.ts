@@ -271,6 +271,14 @@ export class Table {
             if (tab.alive) this.post(seat, to, [...items]);
           }
         },
+        later: (to, source) => {
+          for (;;) {
+            const items = source(4_000);
+            if (!items || !tab.alive) break;
+            if (this.options.crash?.(seat, 'send')) tab.end();
+            if (tab.alive) this.post(seat, to, [...items]);
+          }
+        },
         report: (wire) => {
           if (!this.online || !tab.alive) return false;
           this.track(this.reported(wire));

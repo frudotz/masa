@@ -41,8 +41,14 @@ const VERDICT_MS = 5_000;
  * disk, asks again after this time, then after twice as long and so on. Any progress starts anew.
  */
 export const STALL = { ms: 4_000, tries: 5 };
-/** A seat gets the rows it asks for at most this often over one link. */
-const ANSWER_MS = 2_000;
+/**
+ * What a seat asks for again without having got any further, it gets after this time, then after
+ * twice as long and so on. That is sooner than an honest seat asks, see `STALL`. After a calm time
+ * it starts anew.
+ */
+const REPEATS = { ms: 2_000, most: 32_000, calm: 64_000 };
+/** So many moves for one revision are refused at once. More of them wait like repeats. */
+const REFUSALS = 3;
 /** Two for each change of members, and at most two changes. The rest is room for a wrong room. */
 const EVIDENCE = 16;
 
@@ -89,9 +95,19 @@ export interface Game {
   ): Promise<void>;
 }
 
+/** A seat as the room's roster describes it. */
+export type Member = Body<'ROSTER'>['members'][number];
+/** The next items that go together in `limit` bytes, or null if there are no more. */
+export type Source = (limit: number) => readonly Item[] | null;
+
 export type MatchPeers = {
   /** At most once and in order. After each `linked` the match sends what is still needed. */
   send(batch: ReadonlyMap<number, readonly Item[]>): void;
+  /**
+   * For what can wait. The source is asked while the path to the seat has room to spare. One for
+   * each seat: a new one takes the place of the last. `linked` ends it.
+   */
+  later(seat: number, source: Source): void;
   /** Evidence for the room service. False if it cannot be reached. */
   report(wire: Item): boolean;
   /** Asks the room service for its state. */
@@ -129,14 +145,75 @@ export type Presence = {
 };
 
 type Question = { readonly epoch: number; readonly tip: Tip };
+/** How far in the log a seat got answers, and how often lately for something it had before. */
+type Turns = {
+  readonly epoch: number;
+  readonly revision: number;
+  readonly count: number;
+  readonly at: number;
+  readonly repeated: number;
+};
 type Link = {
   /** Messages the seat already got over this link. */
   readonly sent: Set<string>;
-  answered: { readonly epoch: number; readonly at: number } | null;
+  asked: Turns;
+  /** The answer that is on its way. There is never a second one. */
+  answer: { row: number; rest: Item[] } | null;
+  /** The next output for this seat is the end of that answer. */
+  closing: boolean;
   /** The newest question that has to wait. */
   waiting: Question | null;
   cancel: () => void;
+  denied: Turns;
+  cancelDenial: (() => void) | null;
 };
+const newLink = (): Link => {
+  const none = {
+    epoch: 0,
+    revision: -1,
+    count: 1,
+    at: 0,
+    repeated: -Infinity,
+  };
+  return {
+    sent: new Set(),
+    asked: none,
+    answer: null,
+    closing: false,
+    waiting: null,
+    cancel: () => {},
+    denied: none,
+    cancelDenial: null,
+  };
+};
+/** The next turn, and how long it has to wait. The first `free` ones do not wait. */
+function nextTurn(
+  last: Turns,
+  epoch: number,
+  revision: number,
+  now: number,
+  free: number,
+): { readonly turn: Turns; readonly wait: number } {
+  const count = now - last.repeated > REPEATS.calm ? 1 : last.count;
+  const isFurther =
+    epoch > last.epoch || (epoch === last.epoch && revision > last.revision);
+  if (isFurther)
+    return { turn: { ...last, epoch, revision, count, at: now }, wait: 0 };
+  const turn = { ...last, count: count + 1, at: now, repeated: now };
+  if (count < free) return { turn, wait: 0 };
+  const pause = Math.min(REPEATS.most, REPEATS.ms * 2 ** (count - free));
+  return { turn, wait: last.at + pause - now };
+}
+/** Takes items from the front as long as they fit together, and at least one. */
+function takeFit(items: Item[], limit: number): Item[] {
+  let size = 0;
+  let count = 0;
+  for (; count < items.length; count++) {
+    size += 2 + items[count]!.length;
+    if (count > 0 && size > limit) break;
+  }
+  return items.splice(0, count);
+}
 
 const note = (value: Json): Item => canonicalBytes(value);
 const decoder = new TextDecoder();
@@ -145,6 +222,35 @@ const DETAIL_BYTES = ITEM_BYTES - WIRE_LIMITS.bytes - 5;
 /** Only tabs that keep taking the lock from each other get this far. */
 const TAKE_OVERS = 3;
 const current = (state: EpochState) => state.epochs.at(-1)!;
+/**
+ * Whether other seats can get this action. It travels inside the PROPOSAL of its entry, which has
+ * the same limits, so the entry here is as long as one can be.
+ */
+function isCarried(body: Body<'ACTION'>): boolean {
+  const { room, start, epoch, revision, previous, seat } = body;
+  const sig = '0'.repeat(128);
+  const entry: Body<'ENTRY'> = {
+    kind: 'ENTRY',
+    room,
+    start,
+    epoch,
+    revision,
+    previous,
+    seat,
+    at: Number.MAX_SAFE_INTEGER,
+    actor: seat,
+    input: previous,
+    event: previous,
+    result: { winners: [0, 1, 2, 3] },
+  };
+  try {
+    const action = { body, sig };
+    encodeWire({ kind: 'PROPOSAL', entry: { body: entry, sig }, action });
+    return true;
+  } catch {
+    return false;
+  }
+}
 const proofKey = ({ kind, epoch, tip }: NonNullable<EpochState['headProof']>) =>
   `proof ${kind} ${epoch} ${tip.hash}`;
 
@@ -172,6 +278,8 @@ export class Match {
   private signed = false;
   private readonly links = new Map<number, Link>();
   private outbox = new Map<number, Item[]>();
+  /** The ends of answers. They can wait for everything else. */
+  private late = new Map<number, Item[]>();
   private readonly inbox = new Map<number, Signed<Body<'ACTION'>>>();
   /** The newest BASE signature of each seat. An honest seat makes one for each epoch. */
   private readonly bases = new Map<
@@ -190,7 +298,13 @@ export class Match {
   /** How far the hub says it is. Only a reason to ask it. */
   private claimed = { hub: -1, epoch: 0, revision: 0 };
   private opened = 1;
-  private stall = { key: '', tries: 0, armed: false, cancel: () => {} };
+  private stall = {
+    key: '',
+    tries: 0,
+    since: 0,
+    armed: false,
+    cancel: () => {},
+  };
   private timer: { due: number; cancel: () => void } | null = null;
   private readonly trust: RoomTrust;
 
@@ -256,13 +370,32 @@ export class Match {
       : (this.noticed(seat) ?? this.options.clock.now());
   }
 
+  /**
+   * Seats that this one still waits for after its last question, and since when. A guest only sees
+   * its hub, so it names the hub also if that waits for somebody else.
+   */
+  get stalled(): { seats: readonly number[]; since: number } | null {
+    const { stall, state, problem } = this;
+    if (stall.armed || stall.tries < STALL.tries || problem === 'storage')
+      return null;
+    let seats = this.debtors() ?? [];
+    if (state.phase === 'recovering' && this.options.seat === this.hub)
+      seats = seats.filter(
+        (seat) => (this.bases.get(seat)?.epoch ?? 0) <= current(state).number,
+      );
+    return seats.length > 0 ? { seats, since: stall.since } : null;
+  }
+
   private noticed(seat: number): number | undefined {
     return this.times.away.find(([other]) => other === seat)?.[1];
   }
 
   // --- Input -------------------------------------------------------------------------------
 
-  /** Stores a move of this seat, then signs and sends it. False if no move is possible now. */
+  /**
+   * Stores a move of this seat, then signs and sends it. False if no move is possible now, or if
+   * the move is no JSON value or too large to send. Then nothing is stored.
+   */
   act(payload: Json): Promise<boolean> {
     return this.run(async () => {
       const { state } = this;
@@ -275,7 +408,9 @@ export class Match {
         return false;
       if (!current(state).members.includes(this.options.seat)) return false;
       const revision = state.head.revision + 1;
-      await this.save(state, [], null, { revision, payload });
+      const action = { revision, payload };
+      if (!isCarried(this.actionBody(action))) return false;
+      await this.save(state, [], null, action);
       return true;
     }).then((done) => done === true);
   }
@@ -289,8 +424,9 @@ export class Match {
 
   items(from: number, items: readonly Item[]): Promise<unknown> {
     return this.run(async () => {
-      if (!this.isPlayer(from)) return;
       for (const item of items) {
+        // Only the seats that the caller has linked. It knows who sits there now.
+        if (!this.links.has(from)) return;
         await this.receive(from, item);
         await this.settle();
       }
@@ -321,21 +457,25 @@ export class Match {
   /** A link is new, or came back: whatever was sent before may be lost. */
   linked(seat: number): Promise<unknown> {
     // Somebody who came to the room after START is no part of this match and learns nothing of it.
-    if (!this.isPlayer(seat)) return Promise.resolve();
+    if (!this.isMember(seat)) return Promise.resolve();
     return this.run(async () => {
-      this.links.get(seat)?.cancel();
-      const cancel = () => {};
-      const link = { sent: new Set<string>(), answered: null };
-      this.links.set(seat, { ...link, waiting: null, cancel });
+      this.cut(seat);
+      this.links.set(seat, newLink());
       this.stall.tries = 0;
       this.sync(seat);
     });
   }
 
   unlinked(seat: number): Promise<unknown> {
-    this.links.get(seat)?.cancel();
+    this.cut(seat);
+    // Again in its turn: a `linked` from before may still wait for its own.
+    return this.run(async () => this.cut(seat));
+  }
+  private cut(seat: number): void {
+    const link = this.links.get(seat);
+    link?.cancel();
+    link?.cancelDenial?.();
     this.links.delete(seat);
-    return this.run(async () => undefined);
   }
 
   observe(presence: Presence): Promise<unknown> {
@@ -371,15 +511,25 @@ export class Match {
   }
 
   /** Whether the START names this seat. Others get nothing of the match. */
-  isPlayer(seat: number): boolean {
+  private isMember(seat: number): boolean {
     const { members } = this.options.start.message.roster.body;
     return members.some((member) => member.seat === seat);
+  }
+  /** Whether the room's `member` is the player of the START. A freed number can go to another one. */
+  isPlayer(member: Member): boolean {
+    const { members } = this.options.start.message.roster.body;
+    return members.some(
+      ({ seat, signingKey, sessionGeneration }) =>
+        seat === member.seat &&
+        signingKey === member.signingKey &&
+        sessionGeneration === member.sessionGeneration,
+    );
   }
 
   close(): void {
     this.over = true;
     this.stall.cancel();
-    for (const link of this.links.values()) link.cancel();
+    for (const seat of [...this.links.keys()]) this.cut(seat);
     this.timer?.cancel();
     this.timer = null;
   }
@@ -411,6 +561,7 @@ export class Match {
           } catch (error) {
             // What this tab was about to send may belong to an older state.
             this.outbox = new Map();
+            this.late = new Map();
             for (const { sent } of this.links.values()) sent.clear();
             if (!(error instanceof Overtaken)) throw error;
           }
@@ -647,51 +798,107 @@ export class Match {
     await this.take(wire, checked, secret);
   }
 
-  /** Sends the rows a seat is missing. After them it gets everything that is still open. */
-  private answer(from: number, { epoch: asked, tip }: Question): void {
+  /**
+   * Sends the rows a seat is missing, from the one it names, and then what is still open. One answer
+   * at a time, and only when nothing else has to go out: a seat that asks too much slows itself.
+   */
+  private answer(from: number, question: Question): void {
     const link = this.links.get(from);
     if (!link) return;
     const { clock } = this.options;
-    const epoch = Math.min(asked, current(this.state).number);
-    const { answered, sent } = link;
-    const wait = answered ? answered.at + ANSWER_MS - clock.now() : 0;
-    // A seat may ask again at once only after it got into a newer epoch.
-    if (answered && epoch <= answered.epoch && wait > 0) {
-      if (!link.waiting)
-        link.cancel = clock.after(wait, () => {
-          void this.run(async () => {
-            const { waiting } = link;
-            link.waiting = null;
-            if (waiting && this.links.get(from) === link)
-              this.answer(from, waiting);
-          });
-        });
-      link.waiting = { epoch, tip };
+    const { history } = this.state;
+    const { tip } = question;
+    const known = history[tip.revision - 1]?.tip.hash ?? this.start;
+    const isBehind = tip.revision < history.length && known === tip.hash;
+    const row = isBehind ? tip.revision : history.length;
+    if (link.answer) {
+      if (row >= link.answer.row) link.answer.row = row;
+      else link.waiting = question;
       return;
     }
-    link.answered = { epoch, at: clock.now() };
-    sent.clear();
-    const { history } = this.state;
-    const known = history[tip.revision - 1]?.tip.hash ?? this.start;
-    if (tip.revision >= history.length || known !== tip.hash) return;
-    for (const { signed, action, proof } of history.slice(tip.revision)) {
-      this.propose(from, signed, action);
-      this.post(from, encodeWire(proof));
-      sent.add(proofKey(proof));
+    const epoch = Math.min(question.epoch, current(this.state).number);
+    const now = clock.now();
+    const { turn, wait } = nextTurn(link.asked, epoch, row, now, 1);
+    link.cancel();
+    link.waiting = null;
+    if (wait > 0) {
+      link.waiting = question;
+      link.cancel = clock.after(wait, () => this.answerWaiting(from, link));
+      return;
     }
+    link.asked = turn;
+    link.answer = { row, rest: [] };
+    if (isBehind)
+      this.options.peers.later(from, (limit) => this.rows(from, link, limit));
+    else this.finish(link);
   }
 
-  private propose(
+  private answerWaiting(seat: number, link: Link): void {
+    void this.run(async () => {
+      const { waiting } = link;
+      if (waiting && this.links.get(seat) === link) this.answer(seat, waiting);
+    });
+  }
+
+  /** Committed rows only, so no lock is needed here. */
+  private rows(seat: number, link: Link, limit: number): Item[] | null {
+    const { answer } = link;
+    if (this.over || !answer || this.links.get(seat) !== link) return null;
+    const { history } = this.state;
+    while (answer.rest.length < 4 && answer.row < history.length) {
+      const { signed, action, proof } = history[answer.row++]!;
+      const proposal = this.proposal(seat, signed, action);
+      if (proposal) answer.rest.push(proposal);
+      answer.rest.push(encodeWire(proof));
+    }
+    if (answer.rest.length > 0) return takeFit(answer.rest, limit);
+    void this.run(async () => {
+      this.finish(link);
+      const last = this.state.history.at(-1);
+      if (last) link.sent.add(proofKey(last.proof));
+    });
+    return null;
+  }
+
+  /** What is still open goes out again at the end of this step. `deliver` then ends the answer. */
+  private finish(link: Link): void {
+    const { length } = this.state.history;
+    const revision = Math.max(link.asked.revision, length);
+    link.asked = { ...link.asked, revision };
+    link.sent.clear();
+    link.closing = true;
+  }
+
+  /** Tells a seat that its move is refused. It cannot send another one before it hears this. */
+  private deny(seat: number, revision: number): void {
+    const link = this.links.get(seat);
+    if (!link || link.cancelDenial) return;
+    const { clock } = this.options;
+    const now = clock.now();
+    const { turn, wait } = nextTurn(link.denied, 0, revision, now, REFUSALS);
+    if (wait <= 0) {
+      link.denied = turn;
+      return this.post(seat, note({ refused: revision }));
+    }
+    link.cancelDenial = clock.after(wait, () => {
+      link.cancelDenial = null;
+      void this.run(async () => {
+        if (this.links.get(seat) === link) this.deny(seat, revision);
+      });
+    });
+  }
+
+  /** Null if this seat does not know the entry's detail. Without it nobody could check the entry. */
+  private proposal(
     seat: number,
     entry: Signed<Body<'ENTRY'>>,
     action: Signed<Body<'ACTION'>> | null,
     hash = this.state.history[entry.body.revision - 1]?.tip.hash,
-  ): void {
+  ): Item | null {
     const secret = this.secrets.get(hash ?? '');
-    if (secret === undefined) return;
-    // A proposal without its detail cannot be checked, so the two are never apart.
+    if (secret === undefined) return null;
     const wire = encodeWire({ kind: 'PROPOSAL', entry, action });
-    this.post(seat, pair(wire, this.detail(secret, seat)));
+    return pair(wire, this.detail(secret, seat));
   }
 
   private detail(secret: Json, seat: number): Item {
@@ -713,10 +920,10 @@ export class Match {
     );
   }
 
-  private post(seat: number, item: Item): void {
-    const items = this.outbox.get(seat);
+  private post(seat: number, item: Item, box = this.outbox): void {
+    const items = box.get(seat);
     if (items) items.push(item);
-    else this.outbox.set(seat, [item]);
+    else box.set(seat, [item]);
   }
 
   // --- Duties that follow from the durable state ---------------------------------------------------
@@ -822,9 +1029,11 @@ export class Match {
         !position.members.includes(from)
       )
         continue;
-      const decision = await game.decide(position, body);
+      const decision = isCarried(body)
+        ? await game.decide(position, body)
+        : null;
       if (decision) return this.draft(position, decision, signed);
-      this.post(from, note({ refused: body.revision }));
+      this.deny(from, body.revision);
     }
     return false;
   }
@@ -881,6 +1090,10 @@ export class Match {
       action.revision !== state.head.revision + 1
     )
       return null;
+    return this.actionBody(action);
+  }
+  private actionBody(action: PendingAction): Body<'ACTION'> {
+    const { state } = this;
     return {
       kind: 'ACTION',
       room: state.room,
@@ -947,7 +1160,10 @@ export class Match {
       this.sync(this.hub);
     }
     this.opened = length;
-    for (const [peer, { sent }] of this.links) {
+    for (const [peer, link] of this.links) {
+      const { sent } = link;
+      const post = (item: Item) =>
+        this.post(peer, item, link.closing ? this.late : this.outbox);
       const once = async (key: string, make: () => Promise<void> | void) => {
         if (sent.has(key)) return;
         await make();
@@ -955,9 +1171,7 @@ export class Match {
       };
       const { headProof } = state;
       if (headProof && (isHub || recovering))
-        await once(proofKey(headProof), () =>
-          this.post(peer, encodeWire(headProof)),
-        );
+        await once(proofKey(headProof), () => post(encodeWire(headProof)));
       if (isHub || recovering)
         for (const { checked, tip, signed, action } of state.seen)
           if (
@@ -966,19 +1180,20 @@ export class Match {
               ({ body }) => body.seat === peer && body.tip.hash === tip.hash,
             )
           )
-            await once('entry ' + tip.hash, () =>
-              this.propose(peer, signed, action, tip.hash),
-            );
+            await once('entry ' + tip.hash, () => {
+              const item = this.proposal(peer, signed, action, tip.hash);
+              if (item) post(item);
+            });
       if (isHub || peer !== this.hub) continue;
       for (const body of intents)
         if (body.kind === 'VOTE' || body.kind === 'BASE')
           await once(`${body.kind} ${body.epoch} ${body.tip.hash}`, async () =>
-            this.post(peer, encodeWire(await this.sign(body))),
+            post(encodeWire(await this.sign(body))),
           );
       const action = this.ownAction();
       if (action)
         await once(`action ${action.epoch} ${action.revision}`, async () =>
-          this.post(peer, encodeWire(await this.sign(action))),
+          post(encodeWire(await this.sign(action))),
         );
     }
     await this.reportEvidence(intents, isHub);
@@ -1021,9 +1236,24 @@ export class Match {
 
   /** After the lock is released and the writes are complete. */
   private deliver(): void {
-    const batch = this.outbox;
+    const { outbox, late } = this;
     this.outbox = new Map();
-    if (batch.size > 0 && !this.over) this.options.peers.send(batch);
+    this.late = new Map();
+    if (this.over) return;
+    if (outbox.size > 0) this.options.peers.send(outbox);
+    for (const [seat, link] of this.links) {
+      if (!link.closing) continue;
+      link.closing = false;
+      const items = late.get(seat) ?? [];
+      const source = (limit: number) => {
+        if (items.length > 0) return takeFit(items, limit);
+        link.answer = null;
+        if (link.waiting) this.answerWaiting(seat, link);
+        return null;
+      };
+      if (items.length > 0) this.options.peers.later(seat, source);
+      else source(0);
+    }
   }
 
   // --- Absence ---------------------------------------------------------------------------------------
@@ -1110,7 +1340,10 @@ export class Match {
       stall.cancel();
       stall.armed = false;
     }
-    if (key !== stall.key) stall.tries = 0;
+    if (key !== stall.key) {
+      stall.tries = 0;
+      stall.since = this.options.clock.now();
+    }
     stall.key = key;
     if (!isOwed || stall.armed || stall.tries >= STALL.tries) return;
     stall.armed = true;

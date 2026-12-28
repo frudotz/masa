@@ -15,7 +15,8 @@ import {
 } from '@masa/protocol';
 import { Link, readTag } from './link';
 import type { Rtc } from './link';
-import { pack, PACKET_BYTES, Parts, unpack } from './packet';
+import type { Source } from './match';
+import { ITEM_BYTES, pack, PACKET_BYTES, Parts, unpack } from './packet';
 import type { Item } from './packet';
 import { relayCipher } from './relay';
 import type { RelayCipher } from './relay';
@@ -31,6 +32,15 @@ const REDIAL = { first: 30_000, tries: 3 };
 const REPLACE_MS = 1_000;
 /** A refused relay frame is lost. The state is sent again after this. */
 const REPEAT = { ms: 1_000, tries: 3 };
+/**
+ * Frames of `later` in one minute, for all seats together. The room client sends 120 messages in
+ * that time, so a match keeps 80 whatever a guest asks for.
+ */
+const LATER = { limit: 40, ms: 60_000 };
+/** What may wait for the relay, for one seat. With more it gets the state once instead. */
+const QUEUE_BYTES = 2 * ITEM_BYTES;
+/** New links and ICE restarts that the hub answers for one guest. Each answer costs two messages. */
+const OFFERS = { limit: 10, ms: 60_000 };
 
 export type Path = 'direct' | 'relay' | 'connecting' | 'down';
 /** Why there is no relay for a seat that has no direct link either. */
@@ -45,6 +55,8 @@ export interface RoomPort {
   readonly view: RoomView | null;
   readonly roster: Roster | null;
   readonly relayKeys: CryptoKeyPair | null;
+  /** How long the next message would have to wait, in milliseconds. */
+  readonly delay: number;
   send(message: Command | Uint8Array<ArrayBuffer>): boolean;
 }
 export type TransportOptions = {
@@ -80,6 +92,14 @@ type Peer = {
   redials: number;
   /** Of a long item that is still coming in over this path. */
   parts: Parts;
+  /** Waits for the relay. */
+  queue: Item[];
+  queued: number;
+  /** The queue was too long and is gone, so the seat needs the state again. */
+  overrun: boolean;
+  later: Source | null;
+  /** Times of the last offers that were answered. */
+  offers: number[];
   cancel: () => void;
 };
 
@@ -97,6 +117,11 @@ export class Transport {
   private blocked: Obstacle | null = null;
   private sealing: Promise<void> = Promise.resolve();
   private opening: Promise<void> = Promise.resolve();
+  private isRelaying = false;
+  private cancelRelaying = () => {};
+  /** Times of the last frames of `later`, and the seat that got the last one. */
+  private readonly late: number[] = [];
+  private lastLate = -1;
   private wasOpen = false;
   private repeats = 0;
   private cancelRepeat = () => {};
@@ -176,6 +201,10 @@ export class Transport {
       peer.current = true;
       return peer.link.accept(signal, tag.round);
     }
+    const { clock } = this.options;
+    peer.offers = peer.offers.filter((at) => clock.now() - at < OFFERS.ms);
+    if (peer.offers.length >= OFFERS.limit) return;
+    peer.offers.push(clock.now());
     if (tag.id !== peer.link?.id) {
       // A restart of a link that this page no longer has. The guest gives it up by itself.
       if (tag.round > 1) return;
@@ -244,24 +273,125 @@ export class Transport {
 
   /** Items for several seats at once, so that the relay needs only one message for all of them. */
   send(batch: ReadonlyMap<number, readonly Item[]>): void {
-    const relayed = new Map<number, readonly Item[]>();
     for (const [seat, items] of batch) {
       const peer = this.peers.get(seat);
       if (!peer || items.length === 0) continue;
-      if (peer.path === 'direct')
-        for (const packet of pack(items, PACKET_BYTES)) peer.link?.send(packet);
-      else if (peer.path === 'relay') relayed.set(seat, items);
+      if (peer.path === 'direct') this.sendDirect(peer, items);
+      else if (peer.path === 'relay' && !peer.overrun) {
+        peer.queue.push(...items);
+        peer.queued += items.reduce((sum, { length }) => sum + length, 0);
+        if (peer.queued <= QUEUE_BYTES) continue;
+        this.empty(peer);
+        peer.overrun = true;
+      }
     }
-    if (relayed.size > 0)
-      this.sealing = this.sealing
-        .then(() => this.sendRelayed(relayed))
-        // For example a key that was replaced meanwhile. The new one starts with a sync.
-        .catch(() => undefined);
+    this.relay();
+  }
+
+  /** See `MatchPeers`. */
+  later(seat: number, source: Source): void {
+    const peer = this.peers.get(seat);
+    if (!peer) return;
+    peer.later = source;
+    if (peer.path === 'direct') this.spare(peer);
+    else this.relay();
+  }
+
+  private sendDirect(peer: Peer, items: readonly Item[]): void {
+    for (const packet of pack(items, PACKET_BYTES)) peer.link?.send(packet);
+  }
+
+  /** A direct link has room. */
+  private spare(peer: Peer): void {
+    while (peer.path === 'direct' && peer.link?.hasRoom && peer.later) {
+      const items = this.pull(peer, PACKET_BYTES);
+      if (items) this.sendDirect(peer, items);
+    }
+  }
+
+  private pull(peer: Peer, limit: number): readonly Item[] | null {
+    const { later } = peer;
+    let items: readonly Item[] | null = null;
+    try {
+      items = later?.(limit) ?? null;
+    } catch {
+      // A source that fails is over. The seat asks again.
+    }
+    // At its end a source may have put the next one in its place.
+    if (!items && peer.later === later) peer.later = null;
+    return items;
+  }
+
+  private empty(peer: Peer): void {
+    peer.queue = [];
+    peer.queued = 0;
+    peer.overrun = false;
+  }
+
+  /**
+   * Everything for the relay goes through here, one frame after the other. What waits in `queue` goes
+   * first, then `later`, each seat in turn.
+   */
+  private relay(): void {
+    if (this.isRelaying || this.over) return;
+    this.isRelaying = true;
+    this.cancelRelaying();
+    this.sealing = this.sealing.then(async () => {
+      while (await this.relayNext().catch(() => true));
+      this.isRelaying = false;
+    });
+  }
+
+  /** False if there is nothing to do now. Then a timer or the next message goes on. */
+  private async relayNext(): Promise<boolean> {
+    if (this.over) return false;
+    const { room, clock, on } = this.options;
+    const wait = (ms: number) => {
+      this.cancelRelaying = clock.after(ms, () => this.relay());
+      return false;
+    };
+    const peers = [...this.peers.values()].filter(
+      ({ path }) => path === 'relay',
+    );
+    const urgent = peers.filter((p) => p.overrun || p.queue.length > 0);
+    if (urgent.length > 0) {
+      if (room.delay > 0) return wait(room.delay);
+      const batch = new Map<number, readonly Item[]>();
+      for (const peer of urgent) {
+        const { queue, overrun, seat } = peer;
+        this.empty(peer);
+        if (overrun) on.linked(seat);
+        else batch.set(seat, queue);
+      }
+      await this.sendRelayed(batch);
+      return true;
+    }
+    const waiting = peers
+      .filter(({ later }) => later !== null)
+      .sort((a, b) => a.seat - b.seat);
+    const peer = waiting.find(({ seat }) => seat > this.lastLate) ?? waiting[0];
+    if (!peer) return false;
+    const now = clock.now();
+    while (this.late.length > 0 && now - this.late[0]! >= LATER.ms)
+      this.late.shift();
+    const pause =
+      this.late.length < LATER.limit ? 0 : this.late[0]! + LATER.ms - now;
+    const delay = Math.max(room.delay, pause);
+    if (delay > 0) return wait(delay);
+    this.lastLate = peer.seat;
+    const items = this.pull(peer, relayPayloadLimit(1));
+    if (!items) return true;
+    // A long item takes several frames. All of them count.
+    const { length } = pack(items, relayPayloadLimit(1));
+    this.late.push(...Array<number>(length).fill(now));
+    await this.sendRelayed(new Map([[peer.seat, items]]));
+    return true;
   }
 
   close(): void {
     this.over = true;
     this.cancelRepeat();
+    this.cancelRelaying();
     for (const peer of [...this.peers.values()]) this.drop(peer);
   }
 
@@ -279,6 +409,11 @@ export class Transport {
         dialled: 0,
         redials: 0,
         parts: new Parts(),
+        queue: [],
+        queued: 0,
+        overrun: false,
+        later: null,
+        offers: [],
         cancel: () => {},
       };
       this.peers.set(seat, peer);
@@ -330,6 +465,9 @@ export class Transport {
         on.changed();
       },
       packet: (packet) => this.deliver(peer, packet),
+      drained: () => {
+        if (peer.link === link) this.spare(peer);
+      },
       closed: (unknown) => {
         if (peer.link === link) this.lost(peer, role, unknown);
       },
@@ -390,6 +528,8 @@ export class Transport {
     if (ident === peer.ident) return;
     peer.ident = ident;
     peer.parts = new Parts();
+    this.empty(peer);
+    peer.later = null;
     if (linked) this.options.on.linked(peer.seat);
     else if (old === 'direct' || old === 'relay')
       this.options.on.unlinked(peer.seat);

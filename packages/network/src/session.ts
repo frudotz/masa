@@ -48,8 +48,8 @@ const DOUBT_MS = 8_000;
 const REPORTS = { factor: 4, most: 3 };
 /** After an error of the room that will pass. `rate` counts over several minutes. */
 const AGAIN_MS = { unavailable: 8_000, rate: 120_000 } as const;
-/** A seat gets the START certificate at most this often. */
-const GREET_MS = 2_000;
+/** A seat gets the START certificate again after this time, then after twice as long and so on. */
+const GREET = { ms: 2_000, most: 32_000 };
 /** Evidence from the room that waits for the stored match. */
 const EARLY = 16;
 const AGREE_MS = 15_000;
@@ -123,6 +123,15 @@ export type SessionSnapshot = {
     readonly problem: MatchProblem | null;
     /** Local time at which the match ends without a result. */
     readonly deadline: number | null;
+    /**
+     * This page has asked these seats several times and still has no answer. They are connected, and
+     * the match waits for them without an end. The player can call `retryConnection`, the owner can
+     * remove the seat, and everybody can leave. `since` is local time.
+     */
+    readonly stalled: {
+      readonly seats: readonly number[];
+      readonly since: number;
+    } | null;
     /** The match could go on without this seat, if every other player wants that. */
     readonly removal: {
       readonly seat: number;
@@ -188,7 +197,10 @@ export class Session {
   private asked = '';
   /** Seats that asked for the START while this page was still loading it. */
   private readonly visitors = new Set<number>();
-  private readonly greeted = new Map<number, number>();
+  /** Links to players that the match uses, and links it does not know of. */
+  private readonly met = new Set<number>();
+  private readonly unmet = new Set<number>();
+  private readonly greeted = new Map<number, { count: number; at: number }>();
   private search = { tries: 0, armed: false, cancel: () => {} };
   private readonly wake = () => this.client?.wake();
 
@@ -436,7 +448,11 @@ export class Session {
       clock: this.clock,
       on: {
         linked: (seat) => this.linked(seat),
-        unlinked: (seat) => void this.match?.unlinked(seat),
+        unlinked: (seat) => {
+          this.unmet.delete(seat);
+          this.met.delete(seat);
+          void this.match?.unlinked(seat);
+        },
         items: (seat, items) => this.items(seat, items),
         changed: () => this.publish(),
       },
@@ -470,6 +486,8 @@ export class Session {
     this.matchId = null;
     this.early = [];
     this.visitors.clear();
+    this.met.clear();
+    this.unmet.clear();
     this.greeted.clear();
     this.stopSearch();
     this.stopStart();
@@ -515,6 +533,7 @@ export class Session {
         return this.follow();
       case 'view':
       case 'roster':
+        if (this.match) this.meet(this.match);
         return this.follow();
     }
   };
@@ -556,10 +575,43 @@ export class Session {
     this.publish();
   }
 
+  /**
+   * Whether the player of the START still sits there. Null while the room has not sent the roster of
+   * this connection. Without a room nobody can change seats.
+   */
+  private isPlayer(match: Match, seat: number): boolean | null {
+    const roster = this.client?.roster;
+    if (!roster) return null;
+    const { members } = roster.body;
+    const member = members.find((item) => item.seat === seat);
+    return member !== undefined && match.isPlayer(member);
+  }
+
+  /** The match talks to its own players only, also if a seat got a new one meanwhile. */
+  private meet(match: Match): void {
+    for (const { seat } of this.view?.seats ?? []) {
+      const isPlayer = this.isPlayer(match, seat);
+      if (isPlayer === false && this.met.delete(seat)) {
+        this.unmet.add(seat);
+        void match.unlinked(seat);
+      }
+      if (isPlayer && this.unmet.delete(seat)) {
+        this.met.add(seat);
+        void match.linked(seat);
+      }
+    }
+    for (const seat of [...this.visitors])
+      if (this.isPlayer(match, seat) !== null) {
+        this.visitors.delete(seat);
+        this.greet(seat);
+      }
+  }
+
   private linked(seat: number): void {
     this.greeted.delete(seat);
     this.stopSearch();
-    if (this.match) void this.match.linked(seat);
+    this.unmet.add(seat);
+    if (this.match) this.meet(this.match);
     else this.transport?.send(new Map([[seat, [note({ hello: 1 })]]]));
     this.tell();
   }
@@ -571,10 +623,18 @@ export class Session {
       if (this.view?.match.start) this.visitors.add(seat);
       return;
     }
+    const isPlayer = this.isPlayer(match, seat);
+    // The roster says it in a moment.
+    if (isPlayer === null) this.visitors.add(seat);
+    if (!isPlayer) return;
     const now = this.clock.now();
-    if (!match.isPlayer(seat) || now - (greeted.get(seat) ?? 0) < GREET_MS)
+    const last = greeted.get(seat);
+    if (
+      last &&
+      now - last.at < Math.min(GREET.most, GREET.ms * 2 ** last.count)
+    )
       return;
-    greeted.set(seat, now);
+    greeted.set(seat, { count: (last?.count ?? -1) + 1, at: now });
     this.transport?.send(new Map([[seat, [certificate]]]));
   }
 
@@ -812,7 +872,12 @@ export class Session {
       const { roster } = start.message;
       const seats = roster.body.members.map(({ seat }) => seat);
       const game = this.options.game(start.message.start, view.you, seats);
-      if (!game || !seats.includes(view.you)) return;
+      // The number alone is not enough: this browser may have a new seat with an old number.
+      const isMine = roster.body.members.some(
+        ({ seat, signingKey }) =>
+          seat === view.you && signingKey === client.signingKey,
+      );
+      if (!game || !isMine) return;
       const match = await Match.open({
         start,
         certificate,
@@ -825,6 +890,7 @@ export class Session {
         clock: this.clock,
         peers: {
           send: (batch) => this.transport?.send(batch),
+          later: (seat, source) => this.transport?.later(seat, source),
           report: (wire) => client.sendWire(wire),
           ask: () => client.send({ type: 'state', match: null }),
           changed: () => this.publish(),
@@ -839,10 +905,9 @@ export class Session {
       // A reloaded page knows the terms from here, and a rematch needs them.
       const terms = onlyTerms(start.message.start);
       this.table ??= { game: terms.game, terms };
-      for (const seat of this.visitors) this.greet(seat);
-      this.visitors.clear();
       for (const { seat } of this.view.seats)
-        if (this.isLinked(seat)) void match.linked(seat);
+        if (this.isLinked(seat)) this.unmet.add(seat);
+      this.meet(match);
       for (const wire of this.early.splice(0)) void match.proof(wire);
       void match.observe({ view: this.view, online: client.open });
       this.publish();
@@ -1082,6 +1147,7 @@ export class Session {
       watching: phase === 'removed',
       problem: match.problem,
       deadline: match.deadline,
+      stalled: match.stalled,
       removal,
     };
   }

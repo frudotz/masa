@@ -133,6 +133,7 @@ type Seat = {
 };
 class FakePort {
   open = true;
+  delay = 0;
   view: RoomView | null = null;
   roster: Roster | null = null;
   relayKeys: CryptoKeyPair | null = null;

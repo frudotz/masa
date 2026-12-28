@@ -3,7 +3,8 @@ import { canonicalBytes } from '@masa/game-engine';
 import type { Json } from '@masa/game-sdk';
 import { Agreement, Database } from '@masa/lobby';
 import type { Terms } from '@masa/lobby';
-import { webCryptoP256 } from '@masa/protocol';
+import { encodeWire, signBody, webCryptoP256 } from '@masa/protocol';
+import type { Body } from '@masa/protocol';
 import { startLab } from '../../../workers/signaling/test/lab';
 import type { Lab } from '../../../workers/signaling/test/lab';
 import { FakeRtc } from '../test/rtc';
@@ -406,4 +407,125 @@ test('a player who leaves frees the seat, and the other one hears it at once', a
   expect(host.now.match!.ended).toBe('left');
   expect(host.now.seats.map(({ seat }) => seat)).toEqual([0]);
   expect(await guest.open().resume()).toBe(false);
+});
+
+/** What a changed page of a guest could send. */
+const attack = (guest: Player, items: readonly Uint8Array[]) =>
+  guest.session['transport']!.send(new Map([[0, items as never]]));
+const syncOf = (player: Player) =>
+  encodeWire({
+    kind: 'SYNC',
+    room: player.now.room!,
+    start: player.now.match!.start as never,
+    epoch: 1,
+    tip: { revision: 0, hash: player.now.match!.start as never },
+  });
+
+test('a guest that asks for the log all the time does not slow the others', async () => {
+  const pad = 'x'.repeat(1_000);
+  const wrap = withDetail(() => ({ pad: [pad, pad] }));
+  const players = await playing(lab, 3, { wrap });
+  const [host, guest] = players as [Player, Player];
+  await play(players, 6);
+  const before = host.net.state.frames.length;
+  for (let step = 1; step <= 90; step++) {
+    attack(guest, [syncOf(host)]);
+    await pause(4);
+    if (step % 30 === 0) await lab.advance(60_000);
+    for (const { clock } of players) clock.skip(2_000);
+    // A move goes through without waiting for the next minute.
+    if (step % 30 === 15) await play(players, 1);
+  }
+  await pause(50);
+  expect(host.net.state.frames.length - before).toBeLessThan(3 * 60);
+  expect(host.session['client']!['backlog']).toEqual([]);
+  await play(players, 1);
+});
+
+test('refused moves do not use up what the host may send', async () => {
+  const players = await playing(lab, 3);
+  const [host, , guest] = players as [Player, Player, Player];
+  const port = webCryptoP256(
+    crypto.subtle,
+    guest.session['client']!.keys.privateKey,
+  );
+  const { start } = host.now.match!;
+  const move = encodeWire(
+    await signBody(port, {
+      kind: 'ACTION',
+      room: host.now.room!,
+      start,
+      epoch: 1,
+      revision: 1,
+      previous: start,
+      seat: 2,
+      actionId: 1,
+      payload: { type: 'roll' },
+    } as Body<'ACTION'>),
+  );
+  const before = host.net.state.frames.length;
+  for (let times = 0; times < 70; times++) {
+    attack(guest, [move, move]);
+    await pause(3);
+  }
+  await pause(100);
+  expect(host.net.state.frames.length - before).toBeLessThanOrEqual(4);
+  await play(players, 3);
+});
+
+test('a seat that never answers is shown, and the owner can remove it', async () => {
+  const players = await playing(lab, 2);
+  const [host, guest] = players as [Player, Player];
+  await play(players, 2);
+  // The link stands, but the page does nothing any more.
+  guest.session.match!.items = () => Promise.resolve();
+  expect(await host.session.act({ type: 'roll' })).toBe(true);
+  expect(host.now.match!.stalled).toBeNull();
+  for (let tries = 0; tries < STALL.tries; tries++) {
+    host.clock.skip(STALL.ms * 2 ** tries);
+    await pause(30);
+  }
+  await host.until('the news', ({ match }) => match!.stalled !== null);
+  expect(host.now.match!.stalled!.seats).toEqual([1]);
+  expect(host.now.matchStatus).toBe('playing');
+  host.session.removeSeat(1);
+  await host.until('the end', status('finished'));
+  expect(host.now.match!.stalled).toBeNull();
+});
+
+test('who gets the number of a player who left learns nothing of the match', async () => {
+  const rtc = new FakeRtc();
+  const wrap = withDetail((seat) => ({ card: 'card-of-seat-' + seat }));
+  const extra = { rtc: rtc.port, wrap };
+  const players = await gather(lab, 3, extra);
+  const [host, , lost] = players as [Player, Player, Player];
+  // The room does not get the START, so it still gives free seats away.
+  host.session['client']!.sendWire = () => true;
+  expect(host.session.startMatch()).toBeNull();
+  for (const player of players)
+    await player.until('a match', status('playing'));
+  await play(players, 3);
+  await lost.session.leaveRoom();
+  await host.until('two seats', ({ seats }) => seats.length === 2);
+  const before = rtc.peers.length;
+  const visitor = new Player(lab, 'Visitor', extra);
+  await visitor.session.joinByInvite({
+    roomId: host.now.room!,
+    secret: host.now.invite!.secret,
+    playerName: 'Visitor',
+  });
+  await vi.waitFor(() =>
+    expect(host.session['transport']!.path(2)).toBe('direct'),
+  );
+  attack(visitor, [canonicalBytes({ hello: 1 }), syncOf(host)]);
+  await pause(100);
+  host.clock.skip(STALL.ms);
+  await pause(100);
+  const all = rtc.peers
+    .slice(before)
+    .flatMap(({ channel }) => channel.sent)
+    .map((bytes) => new TextDecoder().decode(bytes));
+  const fromHost = all.filter((text) => !text.includes('"hello"')).join('\n');
+  for (const word of ['PROPOSAL', 'CERTIFICATE', 'card-of', 'detail'])
+    expect(fromHost).not.toContain(word);
 });

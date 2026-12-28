@@ -39,6 +39,8 @@ type LinkEvents = {
   signal(signal: Signal): void;
   opened(): void;
   packet(packet: Uint8Array): void;
+  /** What was sent is on its way, so there is room for more. */
+  drained(): void;
   /** Once, also when setup failed. `unknown`: the page on the other side does not have it. */
   closed(unknown: boolean): void;
 };
@@ -81,7 +83,10 @@ export class Link {
     }));
     channel.binaryType = 'arraybuffer';
     channel.bufferedAmountLowThreshold = HIGH_WATER / 2;
-    channel.onbufferedamountlow = () => this.drain();
+    channel.onbufferedamountlow = () => {
+      this.drain();
+      if (this.hasRoom) this.on.drained();
+    };
     channel.onopen = () => {
       this.open = true;
       this.on.opened();
@@ -111,6 +116,15 @@ export class Link {
   /** Looks for a new path. */
   restart(): void {
     if (this.role === 'guest') this.offer(true);
+  }
+
+  /** Nothing waits here. If not, `drained` follows. */
+  get hasRoom(): boolean {
+    return (
+      this.open &&
+      this.queue.length === 0 &&
+      this.channel.bufferedAmount < HIGH_WATER
+    );
   }
 
   get stuck(): boolean {

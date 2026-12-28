@@ -156,6 +156,43 @@ describe('direct links', () => {
     expect(star.signals).toHaveLength(4);
   });
 
+  test('ask for more of what can wait only while there is room', async () => {
+    const star = await Star.of(2);
+    star.rtc.drains = false;
+    const { transport } = star.seats[0]!;
+    let left = 1_000;
+    transport.later(1, () => (left-- > 0 ? [item('x'.repeat(8_000))] : null));
+    await star.idle();
+    expect(left).toBeGreaterThan(980);
+    expect(transport.path(1)).toBe('direct');
+  });
+
+  test('all get to the other side in the end, also a long log', async () => {
+    const star = await Star.of(2);
+    let left = 1_000;
+    star.seats[0]!.transport.later(1, () =>
+      left-- > 0 ? [item('x'.repeat(8_000))] : null,
+    );
+    await star.idle();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(star.seats[1]!.got).toHaveLength(1_000);
+  });
+
+  test('are not made again and again for one guest', async () => {
+    const star = await Star.of(2);
+    star.clock.advance(500);
+    star.signals.length = 0;
+    const { transport } = star.seats[0]!;
+    for (let count = 0; count < 100; count++)
+      transport.signal(1, {
+        type: 'description',
+        kind: 'offer',
+        sdp: `v=0\r\ns=peer1\r\na=x-masa:id${count}.1\r\n`,
+      });
+    await star.idle();
+    expect(star.rtc.peers.length).toBeLessThan(15);
+  });
+
   test('hold back what the other side does not read', async () => {
     const star = await Star.of(2);
     star.rtc.drains = false;
@@ -306,6 +343,55 @@ describe('the relay', () => {
     expect(star.seats[2]!.got).toEqual(['0:' + value]);
   });
 
+  test('sends what can wait after everything else, and not too much of it', async () => {
+    const star = await Star.of(3, { direct: false });
+    const { transport } = star.seats[0]!;
+    const big = 'x'.repeat(3_000);
+    const pulled: number[] = [];
+    for (const seat of [1, 2])
+      transport.later(seat, () => {
+        pulled.push(seat);
+        return [item(big)];
+      });
+    star.send(0, [1, 2], 'move');
+    await star.idle();
+    expect(star.frames[0]!.to).toBe(255);
+    // Both seats get the same share.
+    expect(pulled).toHaveLength(40);
+    expect(pulled.filter((seat) => seat === 1)).toHaveLength(20);
+    star.send(0, [1, 2], 'another move');
+    await star.idle();
+    expect(star.frames).toHaveLength(42);
+    star.clock.advance(59_999);
+    await star.idle();
+    expect(pulled).toHaveLength(40);
+    star.clock.advance(1);
+    await star.idle();
+    expect(pulled).toHaveLength(80);
+  });
+
+  test('keeps a bounded queue, and after that sends the state once', async () => {
+    const star = await Star.of(3, { direct: false });
+    const { transport, room, links } = star.seats[0]!;
+    room.delay = 5_000;
+    for (let count = 0; count < 1_000; count++)
+      star.send(0, [1], 'x'.repeat(1_000));
+    star.send(0, [2], 'move');
+    await star.idle();
+    expect(star.frames).toEqual([]);
+    expect(transport['peers'].get(1)!.queue).toEqual([]);
+    expect(links).toEqual(['+1', '+2']);
+    room.delay = 0;
+    star.clock.advance(5_000);
+    await star.idle();
+    expect(links).toEqual(['+1', '+2', '+1']);
+    expect(star.seats[2]!.got).toEqual(['0:move']);
+    expect(star.frames).toHaveLength(1);
+    star.send(0, [1], 'state');
+    await star.idle();
+    expect(star.seats[1]!.got).toEqual(['0:state']);
+  });
+
   test('works again after a reload with a new key', async () => {
     const star = await Star.of(2, { direct: false });
     star.send(0, [1], 'one');
@@ -437,6 +523,7 @@ test('a frame that cannot be opened does not stop the next one', async () => {
   transport['cipher'] = (seat) =>
     ++calls === 1 ? Promise.reject(new Error('No key')) : cipher(seat);
   star.send(0, [1], 'lost');
+  await star.idle();
   star.send(0, [1], 'next');
   await star.idle();
   expect(got).toEqual(['0:next']);
