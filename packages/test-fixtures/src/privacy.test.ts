@@ -87,8 +87,8 @@ function recycledEvents(state: DrawState): readonly [DrawEvent, DrawEvent] {
   return [left.value, right.value];
 }
 
-test('R-05.8 recycled draws redact card and order, and a planted leak fails', () => {
-  fc.assert(
+test('R-05.8 recycled draws redact card and order, and a planted leak fails', async () => {
+  await fc.assert(
     fc.property(actors, decks, (players, discard) => {
       const state = {
         ...toyDraw.create({ players }, discard),
@@ -118,16 +118,13 @@ test('R-05.8 recycled draws redact card and order, and a planted leak fails', ()
     }),
     settings,
   );
-  const broken = fc.check(
-    fc.property(actors, decks, (players, discard) => {
-      const [a, b] = recycledEvents({
-        ...toyDraw.create({ players }, discard),
-        pile: [],
-        discard,
-      });
-      return canonicalBytes(a).toString() === canonicalBytes(b).toString();
-    }),
-    settings,
-  );
-  expect(broken.failed).toBe(true);
+  const leaked = fc.property(actors, decks, (players, discard) => {
+    const [a, b] = recycledEvents({
+      ...toyDraw.create({ players }, discard),
+      pile: [],
+      discard,
+    });
+    return canonicalBytes(a).toString() === canonicalBytes(b).toString();
+  });
+  await expect(fc.assert(leaked, settings)).rejects.toThrow('Property failed');
 });

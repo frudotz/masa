@@ -35,7 +35,8 @@ export function webCryptoP256(
         signingKey?.type !== 'private' ||
         signingKey.extractable ||
         signingKey.algorithm.name !== p256.name ||
-        (signingKey.algorithm as EcKeyAlgorithm).namedCurve !== p256.namedCurve
+        (signingKey.algorithm as { namedCurve?: string }).namedCurve !==
+          p256.namedCurve
       )
         throw new TypeError('Expected a non-extractable P-256 private key');
       return new Uint8Array(await subtle.sign(algorithm, signingKey, bytes));

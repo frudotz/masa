@@ -11,5 +11,8 @@
     "@masa/game-engine": "workspace:*",
     "@masa/game-sdk": "workspace:*",
     "@masa/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "vite": "8.4.6"
   }
 }

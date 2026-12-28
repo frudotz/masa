@@ -59,7 +59,11 @@ type AuthorityDraft = {
   readonly tip: Tip;
 };
 
-/** Build a draft from a locally validated game entry before requesting its durable write. */
+/**
+ * Build a draft from a locally validated game entry before requesting its durable write.
+ * After signing, the authority must also `receive` its own PROPOSAL with `gameChecked`,
+ * because a certificate commits only entries this seat has seen and checked.
+ */
 export async function prepareAuthorityEntry(
   sha256: Sha256,
   input: Body<'ENTRY'>,

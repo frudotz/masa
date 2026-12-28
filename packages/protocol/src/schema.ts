@@ -63,7 +63,7 @@ function record<const T extends Record<string, Check<unknown>>>(shape: T) {
 }
 
 // Both parse entry points run the bounded JSON tree policy before applying schemas.
-const json: Check<Json> = (_value): _value is Json => true;
+const json = ((value) => value !== undefined) as Check<Json>;
 const id = text(/^[A-Za-z0-9_-]{1,64}$/);
 const digest = text(/^masa-json-i1-sha256-v1:[0-9a-f]{64}$/);
 const rawKey = text(/^04[0-9a-f]{128}$/);
