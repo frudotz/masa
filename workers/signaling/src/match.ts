@@ -101,7 +101,7 @@ export function canReturn(match: Match, seat: number): Return {
 }
 
 /**
- * ADR-0003: open information, three or more seats, exactly one away. A pending GRANT means that
+ * ADR-0003: fixed dealer in hidden games, three or more seats, exactly one away. A pending GRANT means that
  * the epoch is not proven open: its BASE certificate has to arrive before the next removal.
  */
 export function canRemove(
@@ -113,8 +113,8 @@ export function canRemove(
   const [away] = match.away;
   return (
     running(match) &&
-    match.start?.information === 'open' &&
     match.epoch !== null &&
+    (match.start?.information === 'open' || seat !== match.epoch.authority) &&
     match.epoch.members.length >= 3 &&
     match.epoch.members.includes(by) &&
     by !== seat &&
@@ -168,6 +168,7 @@ export function nextGrant(
     !removal ||
     match.grant ||
     members.length < 2 ||
+    (start.information === 'hidden' && !members.includes(epoch.authority)) ||
     removal.consents.length !== members.length
   )
     return null;
@@ -204,7 +205,11 @@ export function openEpoch(match: Match, opening: string): void {
 export function loseForGood(match: Match, seat: number, now: number): void {
   if (!running(match) || !active(match).includes(seat)) return;
   const members = roles(match)?.members ?? [];
-  if (match.start?.information === 'hidden' || members.length < 3) {
+  if (
+    (match.start?.information === 'hidden' &&
+      seat === roles(match)?.authority) ||
+    members.length < 3
+  ) {
     match.ended = 'left';
     return;
   }

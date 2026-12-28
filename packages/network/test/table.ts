@@ -17,7 +17,7 @@ import {
 } from '@masa/protocol';
 import type { Body, EpochRecord, Message, Signed } from '@masa/protocol';
 import * as network from '../src/index';
-import type { Item, Match, MatchStore, SavedMatch } from '../src/index';
+import type { Game, Item, Match, MatchStore, SavedMatch } from '../src/index';
 import { ToyGame } from './toy';
 
 /** The code under test. A build with a rule broken on purpose can take its place. */
@@ -66,6 +66,11 @@ export type TableOptions = {
   /** Dice, one by one. Default 3, so nobody lands on a bonus field by surprise. */
   readonly roll?: () => number;
   readonly wrapStore?: (store: MatchStore, seat: number) => MatchStore;
+  /** Another game than the toy. Called for each page that opens. */
+  readonly play?: {
+    readonly terms: Pick<Start, 'game' | 'information' | 'rules' | 'settings'>;
+    readonly open: (start: Start, seat: number) => Game;
+  };
 };
 
 /** Seats around one table: real keys, real store code on a fake IndexedDB, a fake star and room. */
@@ -122,10 +127,12 @@ export class Table {
       room: 'ROOM',
       match: 'MATCH',
       roster: await bodyHash(sha256, roster.body),
-      game: 'toy',
-      rules: 1,
-      settings: null,
-      information: 'open',
+      ...(options.play?.terms ?? {
+        game: 'toy',
+        rules: 1,
+        settings: null,
+        information: 'open',
+      }),
       authority: 0,
     };
     const id = await startHash(sha256, start);
@@ -229,7 +236,7 @@ export class Table {
       certificate: this.certificate,
       seat,
       trust,
-      game: tab.game,
+      game: this.options.play?.open(start!.message.start, seat) ?? tab.game,
       clock: this.clock,
       locks: profile.locks,
       port: {

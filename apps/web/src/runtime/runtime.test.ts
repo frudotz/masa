@@ -13,6 +13,7 @@ import { readPair, unpack } from '../../../../packages/network/src/packet';
 import { placeFleet, vessels } from '@masa/game-fleet';
 import { parseWire, sealAction } from '@masa/protocol';
 import { expandProposal } from '../../../../packages/network/src/proposal';
+import * as rules from './rules';
 import { choose, random, sha } from './rules';
 
 let lab: Lab;
@@ -421,18 +422,213 @@ test('only a granted departure removes a race player and changes the host', asyn
   await play([heir, other]);
 }, 60000);
 
-test('a guest leaves a hidden table without passing the deal', async () => {
-  const [host, guest, other] = (await table('color-cards', 3)) as [
+test.each([
+  [3, 0],
+  [2, 1],
+])('card table of %i ends when seat %i leaves', async (size, seat) => {
+  const players = await table('color-cards', size);
+  const lost = players[seat]!;
+  const { names } = lost.now;
+  await lost.client.leave();
+  for (const p of players.filter((p) => p !== lost)) {
+    await p.until((s) => !!s.room?.match?.ended, 'left');
+    expect(p.now.names).toEqual(names);
+    expect(p.now.room?.match?.removal).toBeNull();
+    expect(p.now.result).toBeNull();
+  }
+});
+
+async function dropGuest(players: Browser[], lost: Browser) {
+  const [host] = players as [Browser];
+  const seat = lost.now.seat!;
+  const rest = players.filter((p) => p !== lost);
+  const revision = host.now.revision;
+  const frames = watchPublic(host);
+  const view = lost.now.view!;
+  if (!('hand' in view)) throw new Error('Missing cards');
+  await lab.counts();
+  const sent = rest.map((p) => p.net.state.frames.length);
+  lost.client.close();
+  await host.until((s) => s.room?.matchStatus === 'paused', 'pause');
+  host.clock.skip(8000);
+  for (const p of rest)
+    await p.until((s) => s.room?.match?.removal?.seat === seat, 'guest absent');
+  expect(host.client.continueWithoutSeat()).toBe(false);
+  await lab.advance(31000);
+  for (const p of rest) p.clock.skip(31000);
+  for (const p of rest) {
+    await p.until((s) => !!s.room?.match?.removal?.possible, 'may agree');
+    expect(p.client.continueWithoutSeat()).toBe(true);
+  }
+  for (const p of rest) {
+    await p.until(
+      (s) =>
+        stable(s) &&
+        s.revision === revision + 1 &&
+        !!s.view &&
+        'hand' in s.view &&
+        s.view.table.status[seat] === 'removed',
+      'guest removed',
+    );
+    expect(p.client['session']!.match!.hub).toBe(0);
+  }
+  if (process.env['MEASURE'])
+    console.log(
+      'P-06b',
+      players.length,
+      await lab.counts(),
+      rest.reduce((n, p, i) => n + p.net.state.frames.length - sent[i]!, 0),
+    );
+  expect(
+    frames.some((f) => /"(stock|hands|salt|deliveries|deal)":/.test(f)),
+  ).toBe(false);
+  if (view.hand.length > 1) {
+    const hand = JSON.stringify(view.hand);
+    expect(frames.some((f) => f.includes(hand))).toBe(false);
+    for (const p of rest.slice(1))
+      expect(JSON.stringify(await stored(p)).includes(hand)).toBe(false);
+  }
+  return rest;
+}
+
+test.each(['own turn', 'off turn', 'draw decision', 'catchable'])(
+  'card guest lost during %s',
+  async (situation) => {
+    // Seat 1 gets six red numbers and the initial top is red.
+    const deck = Array.from({ length: 108 }, (_, i) => i);
+    for (let i = 0; i < 6; i++) {
+      const slot = 4 * i + 1;
+      const index = deck.indexOf(i + 1);
+      [deck[slot], deck[index]] = [deck[index]!, deck[slot]!];
+    }
+    [deck[28], deck[0]] = [deck[0]!, deck[28]!];
+    const shuffle = vi.spyOn(rules, 'shuffle').mockReturnValueOnce(deck);
+    const players = await table('color-cards', 4);
+    shuffle.mockRestore();
+    const [host, lost, guest] = players as [Browser, Browser, Browser, Browser];
+    if (situation !== 'off turn') {
+      await move(players, { type: 'draw' });
+      await move(players, { type: 'pass' });
+    }
+    if (situation === 'draw decision') await move(players, { type: 'draw' });
+    if (situation === 'catchable') {
+      for (let card = 1; card <= 6; card++) {
+        await move(players, { type: 'play', card });
+        if (card === 6) break;
+        await lab.advance(61000);
+        for (const p of players) p.clock.skip(61000);
+        for (let i = 0; i < 3; i++) {
+          await move(players, { type: 'draw' });
+          await move(players, { type: 'pass' });
+        }
+      }
+      expect(host.now.view).toMatchObject({ table: { catchable: 1 } });
+    }
+    const rest = await dropGuest(players, lost);
+    expect(host.now.view).toMatchObject({
+      table: {
+        sizes: expect.arrayContaining([0]),
+        turn: situation === 'off turn' ? 0 : 2,
+        afterDraw: false,
+        catchable: null,
+      },
+    });
+    if (situation === 'own turn') {
+      const before = guest.now.view;
+      await guest.reload();
+      await guest.until(stable, 'guest restored');
+      expect(guest.now.view).toEqual(before);
+      await lost.reload();
+      await lost.until(
+        (s) => !!s.room?.match?.watching,
+        'removed guest watches',
+      );
+      expect(lost.now.view).toMatchObject({ seat: null, hand: [] });
+      expect(lost.now.events).toEqual([]);
+      expect(lost.now.legal).toEqual([]);
+    }
+    await move(rest, { type: 'draw' });
+    if (situation === 'off turn') {
+      const last = await dropGuest(rest, guest);
+      expect(host.now.view).toMatchObject({
+        table: {
+          turn: 0,
+          afterDraw: true,
+          status: ['playing', 'removed', 'removed', 'playing'],
+        },
+      });
+      await host.reload();
+      await host.until(stable, 'dealer restored');
+      await move(last, { type: 'pass' });
+    }
+  },
+  60000,
+);
+
+/** Both others may agree now that seat 1 of three is away. */
+async function mayAgree(rest: Browser[]) {
+  const [host] = rest as [Browser];
+  await host.until((s) => s.room?.matchStatus === 'paused', 'pause');
+  host.clock.skip(8000);
+  for (const p of rest)
+    await p.until((s) => s.room?.match?.removal?.seat === 1, 'absent');
+  await lab.advance(31000);
+  for (const p of rest) p.clock.skip(31000);
+  for (const p of rest)
+    await p.until((s) => !!s.room?.match?.removal?.possible, 'may agree');
+}
+
+test('a guest whose page gave up while offline still learns that it was removed', async () => {
+  const [host, lost, other] = (await table('color-cards', 3)) as [
     Browser,
     Browser,
     Browser,
   ];
-  await guest.client.leave();
-  for (const p of [host, other]) {
-    await p.until((s) => !!s.room?.match?.ended, 'left');
-    expect(p.now.room?.match?.removal).toBeNull();
-    expect(p.now.result).toBeNull();
-  }
+  lost.net.state.down = true;
+  lost.net.cut();
+  await mayAgree([host, other]);
+  for (const p of [host, other])
+    expect(p.client.continueWithoutSeat()).toBe(true);
+  for (const p of [host, other])
+    await p.until((s) => stable(s) && s.revision === 2, 'guest removed');
+  await lost.until((s) => s.room?.matchStatus === 'paused', 'offline');
+  lost.clock.skip(121000);
+  lost.clock.skip(6000);
+  await lost.until((s) => !!s.room?.match?.ended, 'own limit');
+  expect(lost.now.room?.match?.watching).toBe(false);
+  lost.net.state.down = false;
+  lost.client.retryConnection();
+  await lost.until((s) => !!s.room?.match?.watching, 'removed');
+  expect(lost.now.view).toMatchObject({ seat: null, hand: [] });
+  // Also after the end of the match, here because the dealer goes.
+  await host.client.leave();
+  await other.until((s) => s.room?.match?.ended === 'left', 'dealer left');
+  expect(lost.now.room?.match?.watching).toBe(true);
+});
+
+test('a guest is not asked about its own removal, and the others know its name', async () => {
+  const players = await table('color-cards', 3);
+  const [host, lost, other] = players as [Browser, Browser, Browser];
+  const { names } = host.now;
+  lost.client.close();
+  await mayAgree([host, other]);
+  // The way back is closed, but one consent does not arrive.
+  other.client['session']!['client']!.sendWire = () => false;
+  for (const p of [host, other])
+    expect(p.client.continueWithoutSeat()).toBe(true);
+  await vi.waitFor(() =>
+    expect(host.client['session']?.['view']?.match.removal?.seat).toBe(1),
+  );
+  await lost.reload();
+  await lost.until((s) => s.room?.waitingForSeat === 1, 'being removed');
+  await vi.waitFor(() =>
+    expect(lost.client['session']!.match!.state.removable).toBe(1),
+  );
+  expect(lost.now.room?.match?.removal).toBeNull();
+  expect(lost.client.continueWithoutSeat()).toBe(false);
+  await lost.client.leave();
+  await host.until((s) => s.room?.seats.length === 2, 'seat left');
+  expect(host.now.names).toEqual(names);
 });
 
 test('restart after the draft with the die, before sending the opening', async () => {

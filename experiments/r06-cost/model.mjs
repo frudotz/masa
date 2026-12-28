@@ -114,3 +114,14 @@ const P03_CAP = { blocks: 12, leases: 40, entriesPerMinute: 30, createsPerMinute
     return { rolls, frames, framesPerRoll: +(frames / rolls).toFixed(2), leases: used, matchesPerRoom: Math.floor(P03_CAP.leases / used), matchesPerDay: Math.floor(leases * 0.7 / used), relayLimit }
   }))
 }
+
+// P-06b MEASURED on Darwin arm64, Node 24.24.0, local workerd, all links relayed:
+// MEASURE=1 corepack pnpm exec vitest run apps/web/src/runtime/runtime.test.ts -t 'card guest lost' --disable-console-intercept
+// From disconnect through committed remove-seat, before any reload. Includes agreement, GRANT,
+// BASE and the projected game entry. Relay frames are a subset of incoming socket messages.
+// No new HTTP requests, alarms or lease renewals in these samples. Charge frames to the existing lease.
+console.log('P-06b: one lost card guest (incremental, same dealer)')
+console.table([
+  { seats: 4, samples: 4, messages: 23, relayFrames: 15, rowsWritten: 8 },
+  { seats: 3, samples: 1, messages: 14, relayFrames: 8, rowsWritten: 7 },
+].map(sample => ({ ...sample, workerReq: 0, doReq: sample.messages / 20 })))

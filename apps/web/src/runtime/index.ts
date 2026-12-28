@@ -109,6 +109,8 @@ export class Runtime {
   private judged: string | null = null;
   private relayUsed = false;
   private seen = -1;
+  /** Also of players who left the room: a running match keeps their seat numbers. */
+  private readonly names = new Map<number, string>();
   constructor(private readonly options: Options = {}) {
     this.store = options.storage ?? new Storage();
   }
@@ -130,6 +132,7 @@ export class Runtime {
     this.lastMatch = null;
     this.judged = null;
     this.relayUsed = false;
+    this.names.clear();
     this.scoreRoom = null;
     this.score = empty();
     this.storageFailed = false;
@@ -341,6 +344,7 @@ export class Runtime {
   private changed(room: SessionSnapshot) {
     const { match } = room;
     const key = room.room;
+    for (const { seat, name } of room.seats) this.names.set(seat, name);
     if (this.lastMatch !== (match?.start ?? null)) {
       this.lastMatch = match?.start ?? null;
       this.judged = null;
@@ -424,7 +428,12 @@ export class Runtime {
       room = this.session?.getSnapshot() ?? null,
       port = this.port;
     const { match, service } = room ?? {};
-    const view = local?.view ?? port?.view ?? null;
+    // A removed relay guest may still have only its pre-removal log on disk.
+    const projected = local?.view ?? port?.view ?? null;
+    const watchingCards = match?.watching && projected && 'hand' in projected;
+    const view = watchingCards
+      ? { ...projected, seat: null, hand: [] }
+      : projected;
     const order =
       local?.record.order ??
       port?.table.order ??
@@ -434,10 +443,7 @@ export class Runtime {
     const seat = viewer != null ? order.indexOf(viewer) : (port?.seat ?? null);
     const due = view ? turns(view) : [];
     const names = order.map(
-      (id) =>
-        local?.record.people[id]?.name ??
-        room?.seats.find((s) => s.seat === id)?.name ??
-        '',
+      (id) => local?.record.people[id]?.name ?? this.names.get(id) ?? '',
     );
     const outcome = local?.result ?? match?.result;
     const result = outcome
@@ -503,7 +509,7 @@ export class Runtime {
         port?.revision ??
         match?.revision ??
         0,
-      events: local?.events ?? port?.events ?? [],
+      events: watchingCards ? [] : (local?.events ?? port?.events ?? []),
       handoff: !!local?.handoff,
       verdict: view && 'shots' in view ? (view.verdict ?? this.timedOut) : null,
       legal: view && seat !== null && !busy ? legal(view, seat) : [],

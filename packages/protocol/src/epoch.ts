@@ -433,7 +433,12 @@ function grant(
   id: string,
 ): EpochState {
   const body = message.grant.body;
-  if (!scope(state, body) || state.information === 'hidden') return state;
+  if (
+    !scope(state, body) ||
+    (state.information === 'hidden' &&
+      body.authority !== current(state).authority)
+  )
+    return state;
   // An ended seat only records what the remaining seats prove. It signs nothing.
   if (
     state.phase === 'ended' &&
@@ -724,7 +729,7 @@ function change(state: EpochState, event: EpochEvent): EpochState {
     }
     case 'removal-window':
       return (state.phase === 'playing' || state.phase === 'paused') &&
-        state.information === 'open' &&
+        (state.information === 'open' || event.seat !== epoch.authority) &&
         epoch.members.length >= 3 &&
         epoch.members.includes(event.seat) &&
         state.removable === null &&
