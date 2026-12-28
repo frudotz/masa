@@ -66,9 +66,19 @@ test('two members leave before the first removal is committed, then the dice go 
   expect(view.status.slice(0, 2)).toEqual(['removed', 'removed']);
   expect(view.turn).toBe(2);
   const roll = { type: 'roll' };
-  const ask = { start, epoch: 3, seat: 2, payload: roll } as Intent;
-  expect(ports[3]!.request(ask!)).toBe(3);
-  const payload = await ports[3]!.reply(ask!);
-  await commit(3, { ...ask!, seat: 3, payload }, 3);
+  const ask: Intent = {
+    kind: 'ACTION',
+    room: 'r',
+    start,
+    epoch: 3,
+    revision: revision + 1,
+    previous: start,
+    actionId: 1,
+    seat: 2,
+    payload: roll,
+  };
+  expect(ports[3]!.request(ask)).toBe(3);
+  const payload = await ports[3]!.reply(ask);
+  await commit(3, { ...ask, seat: 3, payload }, 3);
   expect(ports[3]!.events[0]).toMatchObject({ rolled: expect.any(Number) });
 });
