@@ -1,4 +1,12 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  test,
+  vi,
+} from 'vitest';
 import { startLab } from '../../../workers/signaling/test/lab';
 import type { Lab } from '../../../workers/signaling/test/lab';
 import { gather, play, Player, playing, toy } from '../test/service';
@@ -87,6 +95,16 @@ describe('a table over the relay, on local workerd', () => {
   });
 });
 
+/**
+ * The room knows of the absence, so its 30 s have begun. A guest shows the pause earlier, from what
+ * it sees itself.
+ */
+const told = (players: readonly Player[]) =>
+  vi.waitFor(() => {
+    const views = players.map(({ session }) => session['view']);
+    expect(views.some((view) => view?.match.away.length === 1)).toBe(true);
+  });
+
 describe('recovery', () => {
   test('host and guest reload during a match and go on', async () => {
     const players = await playing(lab, 3);
@@ -153,12 +171,10 @@ describe('recovery', () => {
     host.clock.skip(3_000);
     await other.until('paused', ({ match }) => match?.removal != null);
     // 30 s later on every clock.
+    await told(players);
     await lab.advance(31_000);
     host.session.lock(true);
-    await host.until(
-      'the choice',
-      ({ match }) => match!.removal!.from <= host.clock.now(),
-    );
+    await host.until('the choice', ({ match }) => match!.removal!.possible);
     expect(host.session.continueWithoutSeat()).toBe(true);
     await other.until('a question', ({ match }) => match!.removal!.asked);
     expect(other.now.matchStatus).toBe('paused');
@@ -180,6 +196,25 @@ describe('recovery', () => {
     expect(match!.ended).toBeNull();
   });
 
+  test('the choice appears when its time comes, without any news', async () => {
+    const players = await playing(lab, 3);
+    const [host, , lost] = players as [Player, Player, Player];
+    lost.session.close();
+    await host.until('paused', ({ matchStatus }) => matchStatus === 'paused');
+    host.clock.skip(3_000);
+    await told([host]);
+    const { match } = await host.until(
+      'no choice yet',
+      ({ match }) => match!.removal !== null,
+    );
+    expect(match!.removal!.possible).toBe(false);
+    host.clock.skip(30_000);
+    expect(host.now.match!.removal).toMatchObject({
+      possible: true,
+      asked: false,
+    });
+  });
+
   test('a wish to go on is told again after a new connection', async () => {
     const players = await playing(lab, 4);
     await play(players, 1);
@@ -189,12 +224,10 @@ describe('recovery', () => {
     await host.until('paused', ({ matchStatus }) => matchStatus === 'paused');
     host.clock.skip(3_000);
     await other.until('paused', ({ match }) => match?.removal != null);
+    await told(players);
     await lab.advance(31_000);
     host.session.lock(true);
-    await other.until(
-      'the choice',
-      ({ match }) => match!.removal!.from <= other.clock.now(),
-    );
+    await other.until('the choice', ({ match }) => match!.removal!.possible);
     expect(other.session.continueWithoutSeat()).toBe(true);
     await third.until('a question', ({ match }) => match!.removal!.asked);
     // The room forgets the wish with the connection, and the client repeats it by itself.
@@ -231,14 +264,12 @@ describe('recovery', () => {
     await heir.until('paused', ({ matchStatus }) => matchStatus === 'paused');
     heir.clock.skip(8_000);
     await other.until('paused', ({ match }) => match?.removal != null);
+    await told(players);
     await lab.advance(31_000);
     // Any new view brings the room's clock.
     other.net.cut();
     other.clock.skip(1_000);
-    await heir.until(
-      'the choice',
-      ({ match }) => match!.removal!.from <= heir.clock.now(),
-    );
+    await heir.until('the choice', ({ match }) => match!.removal!.possible);
     heir.session.continueWithoutSeat();
     await other.until(
       'a question',

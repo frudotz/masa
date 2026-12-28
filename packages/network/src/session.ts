@@ -116,6 +116,8 @@ export type SessionSnapshot = {
       readonly seat: number;
       /** Local time from which it is possible. */
       readonly from: number;
+      /** The player can choose now. A new snapshot comes when this changes. */
+      readonly possible: boolean;
       /** Another player wants to go on and waits for this one's answer. */
       readonly asked: boolean;
       /** This player has chosen to go on. */
@@ -156,6 +158,7 @@ export class Session {
   private snapshot: SessionSnapshot;
   private readonly unlinkedSince = new Map<number, number>();
   private cancelReport = () => {};
+  private cancelChoice = () => {};
   /** Views that a message to the room was based on. Nothing is said twice about the same view. */
   private returned: unknown = null;
   private readonly told = new Map<number, unknown>();
@@ -298,7 +301,7 @@ export class Session {
   continueWithoutSeat(): boolean {
     const removal = this.snapshot.match?.removal;
     if (!removal || !this.match) return false;
-    if (!removal.asked && this.clock.now() < removal.from) return false;
+    if (!removal.possible && this.clock.now() < removal.from) return false;
     this.choice = { match: this.match.start, seat: removal.seat };
     void this.match.agree(removal.seat);
     this.requestRemoval();
@@ -404,6 +407,7 @@ export class Session {
     this.transport?.close();
     this.client?.close();
     this.cancelReport();
+    this.cancelChoice();
     this.client = null;
     this.transport = null;
     this.table = null;
@@ -758,6 +762,13 @@ export class Session {
   private publish(): void {
     this.reportAbsence();
     const next = this.describe();
+    this.cancelChoice();
+    const removal = next.match?.removal;
+    if (removal && !removal.possible)
+      this.cancelChoice = this.clock.after(
+        removal.from - this.clock.now(),
+        () => this.publish(),
+      );
     if (same(next, this.snapshot)) return;
     this.snapshot = next;
     for (const listener of this.listeners) listener(next);
@@ -842,6 +853,13 @@ export class Session {
     const { absent, removable, consent, phase, information } = state;
     const members = state.epochs.at(-1)!.members;
     const missing = removable ?? (absent.length === 1 ? absent[0]! : null);
+    const from = missing === null ? 0 : match.since(missing) + RETURN_ONLY_MS;
+    const asked =
+      removable !== null ||
+      !!this.view?.match.away.some(
+        ({ seat, asked }) =>
+          seat === missing && asked.some((s) => s !== this.view!.you),
+      );
     const removal =
       phase === 'paused' &&
       missing !== null &&
@@ -850,14 +868,9 @@ export class Session {
       !consent
         ? {
             seat: missing,
-            from: match.since(missing) + RETURN_ONLY_MS,
-            asked:
-              removable !== null ||
-              (this.view?.match.away.some(
-                ({ seat, asked }) =>
-                  seat === missing && asked.some((s) => s !== this.view!.you),
-              ) ??
-                false),
+            from,
+            possible: asked || this.clock.now() >= from,
+            asked,
             chosen: this.choice?.seat === missing,
           }
         : null;
