@@ -3,9 +3,9 @@ import { legalActions, pawnsAfter } from './game';
 import type { Move, RaceAction, RaceView } from './game';
 
 /**
- * Value of a pawn, in fortieths of a step so that no rounding is needed. Leaving the yard counts as 20 steps, because it takes a 6. Later steps count
- * more, so the bot runs its front pawn home instead of walking all pawns round together. Both
- * numbers come from simulation.
+ * Value of a pawn, in fortieths of a step so that nothing is rounded. Leaving the yard counts as
+ * 20 steps, because it takes a 6. Later steps count more, so the bot runs its front pawn home
+ * instead of walking all pawns round together. Both numbers come from simulation.
  */
 const worth = (progress: number) =>
   progress === 0 ? 0 : 40 * (20 + progress) + progress * progress;
