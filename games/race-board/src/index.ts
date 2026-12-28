@@ -1,12 +1,22 @@
-export { cells, distance, edges, finish, safeCells, start } from './board';
-export type { Cell } from './board';
+export {
+  cornerOf,
+  corners,
+  lastHome,
+  pawnCount,
+  pointOf,
+  track,
+  trackIndex,
+  trackLength,
+} from './board';
+export type { Corner, Point } from './board';
 export { chooseAction } from './bot';
 export {
-  firstTableDie,
+  destination,
   legalActions,
-  pawnCount,
   raceBoard,
   roundLimit,
+  sixLimit,
+  tryLimit,
 } from './game';
 export type {
   EndReason,
