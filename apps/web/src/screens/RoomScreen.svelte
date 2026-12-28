@@ -256,7 +256,7 @@
         {t('roomChangeGame')}
       </Button>
     {/if}
-    <RulesLink {game} />
+    {#if current}<RulesLink game={current} />{/if}
   {/snippet}
 
   {#if !ROOM_SERVICE && !atDoor}
