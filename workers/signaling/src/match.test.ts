@@ -394,12 +394,19 @@ describe('change of members', () => {
         () => others[1]!.send({ type: 'remove', seat: 2 }),
       ];
       if (round % 2) messages.reverse();
-      for (const send of messages) send();
-      await seen(
-        others,
-        ({ view }) =>
-          view.match.removal !== null || view.match.away.length === 0,
-      );
+      const decided = () =>
+        seen(
+          others,
+          ({ view }) =>
+            view.match.removal !== null || view.match.away.length === 0,
+        );
+      // Which socket wins a race is up to the machine. So the first two rounds fix the order, one
+      // for each outcome, and the others send everything at once.
+      const [first, ...rest] = messages;
+      first!();
+      if (round < 2) await decided();
+      for (const send of rest) send();
+      await decided();
       const removed = others[0]!.view.match.removal !== null;
       others.forEach((seat, index) => seat.wire(consents[index]!));
       if (removed) {
