@@ -2,10 +2,13 @@ import { corners, cornerOf, trackIndex, trackLength } from './board';
 import { legalActions, pawnsAfter } from './game';
 import type { Move, RaceAction, RaceView } from './game';
 
-/** Steps that a pawn on the track is worth on top of its progress: leaving the yard takes a 6. */
-const outOfYard = 10;
-
-const worth = (progress: number) => (progress === 0 ? 0 : progress + outOfYard);
+/**
+ * Value of a pawn. Leaving the yard counts as 20 steps, because it takes a 6. Later steps count
+ * more, so the bot runs its front pawn home instead of walking all pawns round together. Both
+ * numbers come from simulation.
+ */
+const worth = (progress: number) =>
+  progress === 0 ? 0 : 20 + progress + Math.floor((progress * progress) / 40);
 const total = (pawns: readonly number[]) =>
   pawns.reduce((sum, at) => sum + worth(at), 0);
 
@@ -33,12 +36,12 @@ function score(view: RaceView, move: Move): number {
   const { turn } = view;
   const pawns = pawnsAfter(view, move);
   const corner = cornerOf(turn, pawns.length);
-  let value = 6 * total(pawns[turn]!);
+  let value = 12 * total(pawns[turn]!);
   for (const at of pawns[turn]!)
     if (at > 0 && at <= trackLength)
       value -= danger(pawns, turn, trackIndex(corner, at)!) * worth(at);
   pawns.forEach((group, seat) => {
-    if (seat !== turn) value -= 6 * total(group);
+    if (seat !== turn) value -= 24 * total(group);
   });
   return value;
 }

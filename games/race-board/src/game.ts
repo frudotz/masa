@@ -18,7 +18,7 @@ export const tryLimit = 3;
 /** This many sixes in one turn end it; the last one is not played. */
 export const sixLimit = 3;
 /** After this many rounds the match ends and progress decides. */
-export const roundLimit = 500;
+export const roundLimit = 300;
 
 /** Moves the pawn with this progress by the rolled die, or out of the yard. */
 export type Move = { readonly type: 'move'; readonly from: number };
