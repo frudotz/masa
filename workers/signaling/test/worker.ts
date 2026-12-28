@@ -12,7 +12,12 @@ const zero = () => ({
   budgetRows: 0,
   boots: 0,
 });
-const lab = { offset: 0, budgetDown: false, writesFail: false };
+const lab = {
+  offset: 0,
+  budgetDown: false,
+  roomsDown: false,
+  writesFail: false,
+};
 let counts = zero();
 const cursors: { cursor: SqlStorageCursor<never>; budget: boolean }[] = [];
 
@@ -58,7 +63,10 @@ function count(target: object, names: string[], add: () => void): void {
 count(
   RealRoom.prototype,
   ['create', 'join', 'knock', 'resume', 'fetch'],
-  () => counts.requests++,
+  () => {
+    counts.requests++;
+    if (lab.roomsDown) throw new Error('Exceeded free tier limits');
+  },
 );
 count(RealRoom.prototype, ['webSocketMessage'], () => counts.messages++);
 count(RealRoom.prototype, ['alarm'], () => counts.alarms++);

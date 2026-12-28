@@ -13,6 +13,7 @@ export default defineConfig({
     'apps/web/e2e/**/*.spec.ts',
     'packages/test-fixtures/browser/**/*.spec.ts',
     'packages/network/browser/**/*.spec.ts',
+    'tests/security/**/*.spec.ts',
   ],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,

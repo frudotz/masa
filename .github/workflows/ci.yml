@@ -10,6 +10,7 @@ on:
       - 'workers/**'
       - 'games/**'
       - 'scripts/**'
+      - 'tests/**'
   push:
     branches: [main]
     paths: *phase1_paths

@@ -219,6 +219,7 @@ export async function startLab(
   const set = (values: {
     offset?: number;
     budgetDown?: boolean;
+    roomsDown?: boolean;
     writesFail?: boolean;
   }) => control('set', { set: values });
   let offset = 0;
