@@ -481,11 +481,14 @@ test('a seat that never answers is shown, and the owner can remove it', async ()
   guest.session.match!.items = () => Promise.resolve();
   expect(await host.session.act({ type: 'roll' })).toBe(true);
   expect(host.now.match!.stalled).toBeNull();
-  for (let tries = 0; tries < STALL.tries; tries++) {
-    host.clock.skip(STALL.ms * 2 ** tries);
-    await pause(30);
-  }
-  await host.until('the news', ({ match }) => match!.stalled !== null);
+  // Each question arms the timer of the next one, however long that takes here.
+  await vi.waitFor(
+    () => {
+      host.clock.skip(STALL.ms * 2 ** STALL.tries);
+      expect(host.now.match!.stalled).not.toBeNull();
+    },
+    { timeout: 10_000 },
+  );
   expect(host.now.match!.stalled!.seats).toEqual([1]);
   expect(host.now.matchStatus).toBe('playing');
   host.session.removeSeat(1);

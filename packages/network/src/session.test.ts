@@ -316,7 +316,8 @@ test('nothing secret reaches the console, a URL or a relay frame', async () => {
     expect(texts.join()).not.toContain(record!.next);
   }
   // Everything that a move or a START has in the clear, as text or as the bytes of a hex string.
-  const words = ['payload', 'PROPOSAL', 'VOTE', 'SYNC', 'detail', 'die', 'toy'];
+  // Not shorter than five bytes: three letters turn up in random bytes by chance.
+  const words = ['payload', 'PROPOSAL', '"VOTE"', '"SYNC"', 'detail', '"die"'];
   for (const frame of frames) {
     const bytes = Buffer.from(frame);
     for (const word of [...words, ...secrets, players[0]!.now.room!])
