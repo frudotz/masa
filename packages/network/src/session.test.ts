@@ -7,6 +7,7 @@ import {
   test,
   vi,
 } from 'vitest';
+import { Database, seatStore } from '@masa/lobby';
 import { startLab } from '../../../workers/signaling/test/lab';
 import type { Lab } from '../../../workers/signaling/test/lab';
 import { gather, play, Player, playing, toy } from '../test/service';
@@ -67,6 +68,7 @@ describe('a table over the relay, on local workerd', () => {
     );
     expect(knocks[0]!.name).toBe('Guest');
     host.session.admit(knocks[0]!.id, true);
+    await guest.until('the table', ({ gameId }) => gameId === 'toy');
     guest.session.setReady(true);
     await host.until(
       'a ready guest',
@@ -291,8 +293,9 @@ test('nothing secret reaches the console, a URL or a relay frame', async () => {
   const methods = ['log', 'info', 'warn', 'error', 'debug'] as const;
   const originals = methods.map((name) => console[name]);
   methods.forEach((name) => (console[name] = (...x) => lines.push(String(x))));
+  let players: Player[];
   try {
-    const players = await gather(lab, 2);
+    players = await gather(lab, 2);
     players[0]!.session.startMatch();
     await players[1]!.until('playing', (now) => now.matchStatus === 'playing');
     await play(players, 2);
@@ -300,4 +303,25 @@ test('nothing secret reaches the console, a URL or a relay frame', async () => {
     methods.forEach((name, index) => (console[name] = originals[index]!));
   }
   expect(lines).toEqual([]);
+  const frames = players.flatMap(({ net }) => net.state.frames);
+  const texts = players.flatMap(({ net }) =>
+    net.state.sent.filter((item) => typeof item === 'string'),
+  );
+  expect(frames.length).toBeGreaterThan(4);
+  const secrets: string[] = [];
+  for (const { factory } of players) {
+    const record = await seatStore(new Database(factory)).latest();
+    secrets.push(record!.current, record!.next, record!.signingKey);
+    expect(texts.join()).not.toContain(record!.current);
+    expect(texts.join()).not.toContain(record!.next);
+  }
+  // Everything that a move or a START has in the clear, as text or as the bytes of a hex string.
+  const words = ['payload', 'PROPOSAL', 'VOTE', 'SYNC', 'detail', 'die', 'toy'];
+  for (const frame of frames) {
+    const bytes = Buffer.from(frame);
+    for (const word of [...words, ...secrets, players[0]!.now.room!])
+      expect(bytes.includes(word), word).toBe(false);
+    for (const secret of secrets.filter((item) => /^[0-9a-f]+$/.test(item)))
+      expect(bytes.includes(Buffer.from(secret, 'hex'))).toBe(false);
+  }
 });

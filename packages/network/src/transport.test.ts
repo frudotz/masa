@@ -1,7 +1,7 @@
 import { relayPayloadLimit } from '@masa/protocol';
 import { describe, expect, test } from 'vitest';
 import { item, Star } from '../test/rtc';
-import { pack, PACKET_BYTES, unpack } from './packet';
+import { ITEM_BYTES, pack, PACKET_BYTES, Parts, unpack } from './packet';
 import { relayCipher } from './relay';
 import { DIRECT_MS } from './transport';
 
@@ -364,7 +364,49 @@ describe('packets', () => {
     const packets = pack(items, 9);
     expect(packets.every(({ length }) => length <= 9)).toBe(true);
     expect(packets.flatMap((packet) => unpack(packet)!)).toEqual(items);
-    expect(() => pack([item('x'.repeat(8))], 9)).toThrow(RangeError);
+  });
+
+  const long = (letter: string, length = 200) => item(letter.repeat(length));
+
+  test('cut a long item, and it is whole again on the other side', () => {
+    const items = [item('a'), long('b'), item('c'), long('d', ITEM_BYTES)];
+    const packets = pack(items, 1_000);
+    expect(packets.every(({ length }) => length <= 1_000)).toBe(true);
+    const parts = new Parts();
+    expect(packets.flatMap((packet) => parts.take(unpack(packet)!))).toEqual(
+      items,
+    );
+    expect(() => pack([long('e', ITEM_BYTES + 1)], 1_000)).toThrow(RangeError);
+  });
+
+  test('never make one item of the parts of two', () => {
+    const packets = [
+      ...pack([long('a')], 60),
+      ...pack([long('b')], 60),
+      ...pack([long('c')], 60),
+    ];
+    const { length } = packets;
+    for (let from = 0; from < length; from++)
+      for (let to = from + 1; to < length; to++) {
+        const parts = new Parts();
+        const rest = packets.filter((_, index) => index < from || index >= to);
+        for (const whole of rest.flatMap((p) => parts.take(unpack(p)!)))
+          expect(new Set(whole).size).toBe(1);
+      }
+  });
+
+  test('parts that no correct page sends are dropped', () => {
+    const parts = new Parts();
+    const part = (...bytes: number[]) => new Uint8Array([2, ...bytes]);
+    const wrong = [
+      part(),
+      part(1),
+      part(1, 0),
+      part(1, 0, 0, 9),
+      part(1, 5, 9),
+    ];
+    expect(parts.take([...wrong, part(2, 0, 2), part(2, 1, 2, 9)])).toEqual([]);
+    expect(parts.take([item('fine')])).toEqual([item('fine')]);
   });
 
   test.each([[[0]], [[0, 0]], [[0, 2, 1]], [[0, 1, 1, 9]]])(
@@ -375,3 +417,27 @@ describe('packets', () => {
 
 /** A table behind NATs that let nothing through. */
 const failing = (size: number) => Star.of(size, { works: false });
+
+test('a message longer than a relay frame arrives, and so does the next one', async () => {
+  const star = await Star.of(4, { direct: false });
+  star.send(0, [1, 2, 3], 'x'.repeat(20_000));
+  star.send(0, [1, 2, 3], 'short');
+  await star.idle();
+  for (const { got } of star.seats.slice(1)) {
+    expect(got.map(({ length }) => length)).toEqual([20_002, 7]);
+    expect(got[1]).toBe('0:short');
+  }
+});
+
+test('a frame that cannot be opened does not stop the next one', async () => {
+  const star = await Star.of(2, { direct: false });
+  const { transport, got } = star.seats[1]!;
+  const cipher = transport['cipher'].bind(transport);
+  let calls = 0;
+  transport['cipher'] = (seat) =>
+    ++calls === 1 ? Promise.reject(new Error('No key')) : cipher(seat);
+  star.send(0, [1], 'lost');
+  star.send(0, [1], 'next');
+  await star.idle();
+  expect(got).toEqual(['0:next']);
+});

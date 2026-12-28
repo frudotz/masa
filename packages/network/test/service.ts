@@ -6,7 +6,7 @@ import { webCryptoP256 } from '@masa/protocol';
 import { ORIGIN } from '../../../workers/signaling/test/lab';
 import type { Lab } from '../../../workers/signaling/test/lab';
 import { Session } from '../src/index';
-import type { SessionOptions, SessionSnapshot } from '../src/index';
+import type { Game, SessionOptions, SessionSnapshot } from '../src/index';
 import { ToyGame } from './toy';
 import { Locks, TestClock } from '../../lobby/test/clock';
 
@@ -21,8 +21,12 @@ export const toy: Terms = {
 export function network(lab: Lab) {
   const state = {
     down: false,
+    /** So many of the next relay frames get lost on the way. */
+    lose: 0,
     requests: 0,
     sent: [] as (string | number)[],
+    /** The relay frames themselves. */
+    frames: [] as Uint8Array[],
     errors: [] as string[],
   };
   const sockets = new Set<LabSocket>();
@@ -71,6 +75,10 @@ export function network(lab: Lab) {
     }
     send(data: string | Uint8Array) {
       state.sent.push(typeof data === 'string' ? data : data.length);
+      if (typeof data !== 'string') {
+        state.frames.push(data.slice());
+        if (state.lose > 0) return void state.lose--;
+      }
       this.inner?.send(data);
     }
     close(code = 1000) {
@@ -106,6 +114,11 @@ export function network(lab: Lab) {
   };
 }
 
+/** Options of the session, and a change of the toy game. */
+export type Extra = Partial<SessionOptions> & {
+  readonly wrap?: (game: Game) => Game;
+};
+
 /** One browser profile with its page. */
 export class Player {
   static readonly all: Player[] = [];
@@ -119,7 +132,7 @@ export class Player {
   constructor(
     readonly lab: Lab,
     readonly name: string,
-    private readonly extra: Partial<SessionOptions> = {},
+    private readonly extra: Extra = {},
   ) {
     this.net = network(lab);
     Player.all.push(this);
@@ -127,7 +140,7 @@ export class Player {
   }
 
   /** A new page of the same browser. The old one, if any, stays open. */
-  open(): Session {
+  open(change: Extra = {}): Session {
     const sha256 = webCryptoP256(crypto.subtle).sha256;
     this.session = new Session({
       ...this.net.options,
@@ -141,14 +154,17 @@ export class Player {
         const ready = ToyGame.create(sha256, seats, () => 3).then(
           (game) => (this.toy = game),
         );
-        return {
+        const { wrap } = { ...this.extra, ...change };
+        const game: Game = {
           decide: async (...input) => (await ready).decide(...input),
           detail: (secret) => secret,
           check: async (...input) => (await ready).check(...input),
           apply: async (...input) => (await ready).apply(...input),
         };
+        return wrap?.(game) ?? game;
       },
       ...this.extra,
+      ...change,
     });
     return this.session;
   }
@@ -182,7 +198,7 @@ export class Player {
 export async function gather(
   lab: Lab,
   size: number,
-  extra: Partial<SessionOptions> = {},
+  extra: Extra = {},
 ): Promise<Player[]> {
   const players = Array.from(
     { length: size },
@@ -214,7 +230,7 @@ export async function gather(
 export async function playing(
   lab: Lab,
   size: number,
-  extra: Partial<SessionOptions> = {},
+  extra: Extra = {},
 ): Promise<Player[]> {
   const players = await gather(lab, size, extra);
   const error = players[0]!.session.startMatch();

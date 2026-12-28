@@ -1,4 +1,5 @@
 import { expect } from 'vitest';
+import { STALL } from '../src/index';
 import type { MatchStore } from '../src/index';
 import { Table } from './table';
 import type { Product, TableOptions } from './table';
@@ -54,9 +55,9 @@ const storedBeforeSigned: Rule = {
       }
       expect(table.violations, 'write ' + nth).toEqual([]);
       const problems = () => [0, 1, 2].map((seat) => table.match(seat).problem);
-      expect(problems().includes('storage'), 'write ' + nth).toBe(happened);
+      expect(table.problems.includes('storage'), 'write ' + nth).toBe(happened);
       // It repairs itself. Nothing is lost except a move that was never stored.
-      table.clock.advance(1_000);
+      table.clock.advance(STALL.ms);
       await table.idle();
       expect(problems()).toEqual([null, null, null]);
       if (table.match(0).state.head.revision === 1) await table.act(1);
@@ -91,6 +92,8 @@ const storedBeforeSigned: Rule = {
     if (secret) this.secrets.set(secret.hash, secret.value);
     return saved;`,
       },
+      // The question right before a signature waits for the open write as well.
+      { file: 'match.ts', find: 'throw new Overtaken();', replace: 'return;' },
     ],
     // Signed and sent from memory, stored afterwards.
     [
@@ -138,12 +141,12 @@ const oneVotePerRevision: Rule = {
     expect(first.match.state.head.revision).toBe(1);
   },
   broken: [
-    // Neither the lock nor the compare-and-swap.
+    // Neither the lock nor the compare-and-swap nor the fence.
     [
       {
         file: 'match.ts',
         find: `const result = await this.options.locks.request(
-          'masa-match:' + this.start,`,
+              'masa-match:' + this.start,`,
         replace: `const result = await (async (_: string, w: () => Promise<Awaited<T>>) => w())(
           '',`,
       },
@@ -152,6 +155,7 @@ const oneVotePerRevision: Rule = {
         find: 'if (current.result?.version !== version) return;',
         replace: 'if (!current.result) return;',
       },
+      { file: 'match.ts', find: 'throw new Overtaken();', replace: 'return;' },
     ],
   ],
 };

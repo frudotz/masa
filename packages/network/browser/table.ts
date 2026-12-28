@@ -179,6 +179,14 @@ export async function sitDown(
     await guest.page.evaluate(
       async ([invite, playerName]) => {
         await table.session.joinByInvite({ ...invite, playerName });
+        // Nobody can say yes to a table before it is there.
+        await new Promise<void>((resolve) => {
+          const stop = table.session.subscribe(({ gameId }) => {
+            if (gameId === null) return;
+            queueMicrotask(() => stop());
+            resolve();
+          });
+        });
         table.session.setReady(true);
       },
       [invite, 'Guest ' + (index + 1)] as const,

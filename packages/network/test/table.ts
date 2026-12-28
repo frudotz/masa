@@ -75,6 +75,8 @@ export class Table {
   readonly signed: SignedRecord[] = [];
   /** Signatures that were made although the durable state did not allow them. */
   readonly violations: string[] = [];
+  /** Every problem that a seat has shown, also if it healed since. */
+  readonly problems: string[] = [];
   readonly messages: { from: number; to: number; items: Item[] }[] = [];
   readonly tabs = new Map<number, Tab>();
   online = true;
@@ -253,6 +255,16 @@ export class Table {
           await at('saved');
           return saved;
         },
+        takeOver: async (...input) => {
+          await at('save');
+          const fence = await store.takeOver(...input);
+          await at('saved');
+          return fence;
+        },
+        holds: async (...input) => {
+          await at('load');
+          return store.holds(...input);
+        },
       },
       peers: {
         send: (batch) => {
@@ -267,7 +279,10 @@ export class Table {
           return true;
         },
         ask: () => undefined,
-        changed: () => undefined,
+        changed: () => {
+          const problem = tab.match?.problem;
+          if (problem) this.problems.push(problem);
+        },
       },
     });
     // A page may crash while it opens the match.

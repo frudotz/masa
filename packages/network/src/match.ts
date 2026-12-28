@@ -12,6 +12,7 @@ import {
   signingIntents,
   startEpoch,
   transitionEpoch,
+  WIRE_LIMITS,
 } from '@masa/protocol';
 import type {
   Body,
@@ -26,16 +27,24 @@ import type {
   VerifiedStart,
   WireMessage,
 } from '@masa/protocol';
+import { ITEM_BYTES, pair, readPair } from './packet';
 import type { Item } from './packet';
-import type { MatchStore, PendingAction, Secret } from './store';
+import type { MatchStore, PendingAction, Secret, Times } from './store';
 
 /** ADR-0003. The room service keeps the same limits. These also hold when it cannot be reached. */
 export const ABSENCE_MS = 120_000;
 export const AGREEMENT_MS = 30_000;
 /** Time for the room's own decision to arrive before this seat ends the match alone. */
 const VERDICT_MS = 5_000;
-/** After a failed write. Whatever came with it is lost here, so all seats are asked again. */
-const REWRITE = { ms: 1_000, tries: 3 };
+/**
+ * The one rule against standing still: a seat whose next step is owed by another seat, or by its own
+ * disk, asks again after this time, then after twice as long and so on. Any progress starts anew.
+ */
+export const STALL = { ms: 4_000, tries: 5 };
+/** A seat gets the rows it asks for at most this often over one link. */
+const ANSWER_MS = 2_000;
+/** Two for each change of members, and at most two changes. The rest is room for a wrong room. */
+const EVIDENCE = 16;
 
 /** Where the next entry goes, and who still plays. */
 export type Position = {
@@ -103,7 +112,7 @@ export type MatchOptions = {
 };
 
 export type MatchProblem =
-  /** The browser could not write. Nothing was signed. `retry` tries again. */
+  /** The browser could not write. Nothing was signed. It stays until a write works again. */
   | 'storage'
   /** The stored match is gone. This seat must not sign on. */
   | 'store-lost'
@@ -119,8 +128,22 @@ export type Presence = {
   readonly online: boolean;
 };
 
+type Question = { readonly epoch: number; readonly tip: Tip };
+type Link = {
+  /** Messages the seat already got over this link. */
+  readonly sent: Set<string>;
+  answered: { readonly epoch: number; readonly at: number } | null;
+  /** The newest question that has to wait. */
+  waiting: Question | null;
+  cancel: () => void;
+};
+
 const note = (value: Json): Item => canonicalBytes(value);
 const decoder = new TextDecoder();
+/** What a proposal leaves of one item. */
+const DETAIL_BYTES = ITEM_BYTES - WIRE_LIMITS.bytes - 5;
+/** Only tabs that keep taking the lock from each other get this far. */
+const TAKE_OVERS = 3;
 const current = (state: EpochState) => state.epochs.at(-1)!;
 const proofKey = ({ kind, epoch, tip }: NonNullable<EpochState['headProof']>) =>
   `proof ${kind} ${epoch} ${tip.hash}`;
@@ -141,21 +164,33 @@ export class Match {
   private readonly secrets = new Map<string, Json>();
   private work: Promise<unknown> = Promise.resolve();
   private over = false;
-  private failures = 0;
-  private cancelRewrite = () => {};
-  /** Linked seats with the messages they already got over this link. */
-  private readonly links = new Map<number, Set<string>>();
+  private times: Times = { away: [], recovery: null };
+  /** Fence of the durable state, and the one this tab has set. */
+  private storedFence = 0;
+  private fence: number | null = null;
+  /** A signature was made in this step and has not left yet. */
+  private signed = false;
+  private readonly links = new Map<number, Link>();
   private outbox = new Map<number, Item[]>();
   private readonly inbox = new Map<number, Signed<Body<'ACTION'>>>();
-  private readonly bases = new Map<string, Map<number, string>>();
+  /** The newest BASE signature of each seat. An honest seat makes one for each epoch. */
+  private readonly bases = new Map<
+    number,
+    { readonly epoch: number; readonly key: string; readonly sig: string }
+  >();
   /** GRANT and BASE certificates. They may come before this seat is ready for them. */
-  private readonly evidence: { readonly epoch: number; readonly wire: Item }[] =
-    [];
+  private readonly evidence: {
+    readonly epoch: number;
+    readonly text: string;
+    readonly wire: Item;
+  }[] = [];
   private readonly reported = new Set<string>();
   private presence: Presence = { view: null, online: false };
   private agreed: number | null = null;
-  private readonly awaySince = new Map<number, number>();
-  private recoverySince: number | null = null;
+  /** How far the hub says it is. Only a reason to ask it. */
+  private claimed = { hub: -1, epoch: 0, revision: 0 };
+  private opened = 1;
+  private stall = { key: '', tries: 0, armed: false, cancel: () => {} };
   private timer: { due: number; cancel: () => void } | null = null;
   private readonly trust: RoomTrust;
 
@@ -173,8 +208,10 @@ export class Match {
       room: options.trust.room,
       certificate: options.certificate,
       version: 1,
+      fence: 0,
       record,
       action: null,
+      times: match.times,
     });
     await match.run(async () => undefined);
     return match;
@@ -198,7 +235,7 @@ export class Match {
     const { state } = this;
     if (state.result || state.endReason) return null;
     if (state.phase === 'recovering')
-      return (this.recoverySince ?? 0) + ABSENCE_MS;
+      return (this.times.recovery ?? this.options.clock.now()) + ABSENCE_MS;
     if (state.phase !== 'paused') return null;
     const { view } = this.presence;
     const removal = view?.match.removal;
@@ -216,7 +253,11 @@ export class Match {
     );
     return away
       ? this.local(away.since)
-      : (this.awaySince.get(seat) ?? this.options.clock.now());
+      : (this.noticed(seat) ?? this.options.clock.now());
+  }
+
+  private noticed(seat: number): number | undefined {
+    return this.times.away.find(([other]) => other === seat)?.[1];
   }
 
   // --- Input -------------------------------------------------------------------------------
@@ -241,17 +282,16 @@ export class Match {
 
   /** Agrees to go on without the seat whose way back the room has closed. */
   agree(seat: number | null): Promise<unknown> {
-    return this.run(async () => {
-      this.agreed = seat;
-    });
+    // At once: no step may go on with the choice for an earlier absence.
+    this.agreed = seat;
+    return this.run(async () => undefined);
   }
 
   items(from: number, items: readonly Item[]): Promise<unknown> {
     return this.run(async () => {
-      for (let index = 0; index < items.length; index++) {
-        const next = items[index + 1];
-        const detail = next ? readNote(next)?.['detail'] : undefined;
-        await this.receive(from, items[index]!, detail);
+      if (!this.isPlayer(from)) return;
+      for (const item of items) {
+        await this.receive(from, item);
         await this.settle();
       }
     });
@@ -262,22 +302,38 @@ export class Match {
     return this.run(async () => {
       const message = parseWire(wire)?.payload;
       if (!message || !('kind' in message)) return;
-      if (message.kind === 'EPOCH_GRANT')
-        this.evidence.push({ epoch: message.grant.body.epoch, wire });
-      if (message.kind === 'BASE_CERTIFICATE')
-        this.evidence.push({ epoch: message.epoch, wire });
+      const epoch =
+        message.kind === 'EPOCH_GRANT'
+          ? message.grant.body.epoch
+          : message.kind === 'BASE_CERTIFICATE'
+            ? message.epoch
+            : 0;
+      const text = decoder.decode(wire);
+      if (
+        epoch > current(this.state).number &&
+        this.evidence.length < EVIDENCE &&
+        !this.evidence.some((item) => item.text === text)
+      )
+        this.evidence.push({ epoch, text, wire });
     });
   }
 
   /** A link is new, or came back: whatever was sent before may be lost. */
   linked(seat: number): Promise<unknown> {
+    // Somebody who came to the room after START is no part of this match and learns nothing of it.
+    if (!this.isPlayer(seat)) return Promise.resolve();
     return this.run(async () => {
-      this.links.set(seat, new Set());
+      this.links.get(seat)?.cancel();
+      const cancel = () => {};
+      const link = { sent: new Set<string>(), answered: null };
+      this.links.set(seat, { ...link, waiting: null, cancel });
+      this.stall.tries = 0;
       this.sync(seat);
     });
   }
 
   unlinked(seat: number): Promise<unknown> {
+    this.links.get(seat)?.cancel();
     this.links.delete(seat);
     return this.run(async () => undefined);
   }
@@ -296,23 +352,34 @@ export class Match {
 
   /** Asks everybody for what this seat may have missed. Repairs a storage problem. */
   retry(): Promise<unknown> {
+    this.stall.tries = 0;
+    return this.ask([...this.links.keys()]);
+  }
+
+  private ask(seats: readonly number[]): Promise<unknown> {
     return this.run(async () => {
-      for (const [seat, sent] of this.links) {
-        sent.clear();
+      // Only a write can show that the disk takes one again. Asking others is useless before that.
+      if (this.problem === 'storage')
+        await this.save(this.state, [], null, this.action);
+      for (const seat of seats) {
+        const link = this.links.get(seat);
+        if (!link) continue;
+        link.sent.clear();
         this.sync(seat);
       }
-      return true;
-    }).then((done) => {
-      if (done === null || this.problem !== 'storage') return;
-      this.problem = null;
-      this.failures = 0;
-      this.options.peers.changed();
     });
+  }
+
+  /** Whether the START names this seat. Others get nothing of the match. */
+  isPlayer(seat: number): boolean {
+    const { members } = this.options.start.message.roster.body;
+    return members.some((member) => member.seat === seat);
   }
 
   close(): void {
     this.over = true;
-    this.cancelRewrite();
+    this.stall.cancel();
+    for (const link of this.links.values()) link.cancel();
     this.timer?.cancel();
     this.timer = null;
   }
@@ -323,28 +390,33 @@ export class Match {
   private run<T>(work: () => Promise<T>): Promise<T | null> {
     const next = this.work.then(async () => {
       if (this.over || this.problem === 'store-lost') return null;
+      let done: { readonly result: T } | null = null;
       try {
-        const result = await this.options.locks.request(
-          'masa-match:' + this.start,
-          async () => {
-            await this.read();
-            const result = await work();
-            await this.appear();
-            await this.settle();
-            await this.collect();
+        for (let tries = 0; tries < TAKE_OVERS; tries++)
+          try {
+            const result = await this.options.locks.request(
+              'masa-match:' + this.start,
+              async () => {
+                this.signed = false;
+                await this.enter();
+                done ??= { result: await work() };
+                await this.appear();
+                await this.settle();
+                await this.collect();
+                if (this.signed) await this.guard();
+                return done.result;
+              },
+            );
             return result;
-          },
-        );
-        return result;
+          } catch (error) {
+            // What this tab was about to send may belong to an older state.
+            this.outbox = new Map();
+            for (const { sent } of this.links.values()) sent.clear();
+            if (!(error instanceof Overtaken)) throw error;
+          }
+        return null;
       } catch (error) {
         this.problem = error instanceof MatchError ? error.problem : 'storage';
-        if (this.problem === 'storage' && this.failures++ < REWRITE.tries) {
-          this.cancelRewrite();
-          this.cancelRewrite = this.options.clock.after(
-            REWRITE.ms,
-            () => void this.retry(),
-          );
-        }
         return null;
       } finally {
         this.deliver();
@@ -352,8 +424,30 @@ export class Match {
         if (!this.over) this.options.peers.changed();
       }
     });
-    this.work = next;
+    // Whatever a callback throws, the next step still runs.
+    this.work = next.catch(() => undefined);
     return next;
+  }
+
+  /** This tab has the lock now. If another one had it since, that one must not sign any more. */
+  private async enter(): Promise<void> {
+    for (;;) {
+      await this.read();
+      if (this.storedFence === this.fence) return;
+      const { store } = this.options;
+      const fence = await store.takeOver(this.start, this.version);
+      if (fence === null) continue;
+      this.version++;
+      this.storedFence = this.fence = fence;
+      return;
+    }
+  }
+
+  /** The lock alone is not enough: a page that stood still may have lost it without noticing. */
+  private async guard(): Promise<void> {
+    const { store } = this.options;
+    if (!(await store.holds(this.start, this.version, this.fence!)))
+      throw new Overtaken();
   }
 
   /** Loads the durable state and gives new committed entries to the game. */
@@ -372,7 +466,9 @@ export class Match {
       throw new MatchError('store-lost');
     else this.state = { ...saved.record, history };
     this.version = saved.version;
+    this.storedFence = saved.fence;
     this.action = saved.action;
+    this.times = saved.times;
     for (; this.applied < history.length; this.applied++)
       await this.apply(history[this.applied]!);
   }
@@ -406,12 +502,21 @@ export class Match {
   ): Promise<boolean> {
     const { history, ...record } = state;
     void history;
-    const change = { record, append, secret, action };
+    const now = this.options.clock.now();
+    const times = {
+      away: state.absent.map(
+        (seat) => [seat, this.noticed(seat) ?? now] as const,
+      ),
+      recovery:
+        state.phase === 'recovering' ? (this.times.recovery ?? now) : null,
+    };
+    const change = { record, append, secret, action, times };
     const saved = await this.options.store.save(
       this.start,
       this.version,
       change,
     );
+    if (saved && this.problem === 'storage') this.problem = null;
     await this.read();
     return saved;
   }
@@ -431,7 +536,9 @@ export class Match {
     }
   }
 
-  private sign<B extends Body>(body: B): Promise<Signed<B>> {
+  private async sign<B extends Body>(body: B): Promise<Signed<B>> {
+    await this.guard();
+    this.signed = true;
     return signBody(this.options.port, body);
   }
 
@@ -450,11 +557,9 @@ export class Match {
 
   // --- Messages from other seats -----------------------------------------------------------------
 
-  private async receive(
-    from: number,
-    wire: Item,
-    detail: Json | undefined,
-  ): Promise<void> {
+  private async receive(from: number, item: Item): Promise<void> {
+    const [wire, second] = readPair(item) ?? [item];
+    const detail = second && readNote(second)?.['detail'];
     if (!isWire(wire)) {
       const refused = readNote(wire)?.['refused'];
       if (from === this.hub && this.action && refused === this.action.revision)
@@ -471,15 +576,41 @@ export class Match {
         return;
       }
       if (body.kind === 'BASE') {
-        const key = `${body.grant} ${body.tip.hash}`;
-        const signatures = this.bases.get(key) ?? new Map<number, string>();
-        this.bases.set(key, signatures.set(body.seat, sig));
+        const { epoch, grant, tip } = body;
+        const key = `${grant} ${tip.hash}`;
+        if (body.seat === from && epoch > current(this.state).number)
+          this.bases.set(from, { epoch, key, sig });
         return;
       }
-    } else if (message.kind === 'SYNC') return this.answer(from, message.tip);
-    else if (message.kind === 'PROPOSAL')
+    } else if (message.kind === 'SYNC') {
+      this.claim(from, message.epoch, message.tip.revision);
+      return this.answer(from, message);
+    } else if (message.kind === 'PROPOSAL') {
+      const { epoch, revision } = message.entry.body;
+      this.claim(from, epoch, revision - 1);
       return this.proposed(wire, message, packet.id, detail);
+    } else if (message.kind === 'VOTE_CERTIFICATE')
+      this.claim(from, message.epoch, message.tip.revision);
     await this.step({ kind: 'receive', packet });
+  }
+
+  private claim(from: number, epoch: number, revision: number): void {
+    if (from !== this.hub) return;
+    const claimed =
+      this.claimed.hub === from ? this.claimed : { epoch: 0, revision: 0 };
+    this.claimed = {
+      hub: from,
+      epoch: Math.max(claimed.epoch, epoch),
+      revision: Math.max(claimed.revision, revision),
+    };
+  }
+  private get isBehind(): boolean {
+    const { hub, epoch, revision } = this.claimed;
+    const { state } = this;
+    return (
+      hub === this.hub &&
+      (epoch > current(state).number || revision > state.head.revision)
+    );
   }
 
   private async proposed(
@@ -495,6 +626,7 @@ export class Match {
     const position = this.position(body.at);
     const fits =
       detail !== undefined &&
+      body.seat === current(state).authority &&
       body.revision === position.revision &&
       body.previous === state.head.hash &&
       body.epoch === position.epoch &&
@@ -516,9 +648,28 @@ export class Match {
   }
 
   /** Sends the rows a seat is missing. After them it gets everything that is still open. */
-  private answer(from: number, tip: Tip): void {
-    const sent = this.links.get(from);
-    if (!sent) return;
+  private answer(from: number, { epoch: asked, tip }: Question): void {
+    const link = this.links.get(from);
+    if (!link) return;
+    const { clock } = this.options;
+    const epoch = Math.min(asked, current(this.state).number);
+    const { answered, sent } = link;
+    const wait = answered ? answered.at + ANSWER_MS - clock.now() : 0;
+    // A seat may ask again at once only after it got into a newer epoch.
+    if (answered && epoch <= answered.epoch && wait > 0) {
+      if (!link.waiting)
+        link.cancel = clock.after(wait, () => {
+          void this.run(async () => {
+            const { waiting } = link;
+            link.waiting = null;
+            if (waiting && this.links.get(from) === link)
+              this.answer(from, waiting);
+          });
+        });
+      link.waiting = { epoch, tip };
+      return;
+    }
+    link.answered = { epoch, at: clock.now() };
     sent.clear();
     const { history } = this.state;
     const known = history[tip.revision - 1]?.tip.hash ?? this.start;
@@ -538,8 +689,13 @@ export class Match {
   ): void {
     const secret = this.secrets.get(hash ?? '');
     if (secret === undefined) return;
-    this.post(seat, encodeWire({ kind: 'PROPOSAL', entry, action }));
-    this.post(seat, note({ detail: this.options.game.detail(secret, seat) }));
+    // A proposal without its detail cannot be checked, so the two are never apart.
+    const wire = encodeWire({ kind: 'PROPOSAL', entry, action });
+    this.post(seat, pair(wire, this.detail(secret, seat)));
+  }
+
+  private detail(secret: Json, seat: number): Item {
+    return note({ detail: this.options.game.detail(secret, seat) });
   }
 
   private sync(seat: number): void {
@@ -700,6 +856,10 @@ export class Match {
     );
     // The secret has to be there whenever the draft is, or a restart could not explain the entry.
     const { hash } = draft.tip;
+    // Found out later, no other seat could ever get this entry.
+    const { members } = current(this.state);
+    if (members.some((seat) => this.detail(secret, seat).length > DETAIL_BYTES))
+      throw new MatchError('game-failed');
     return this.step(
       { kind: 'offer', draft },
       { revision, hash, value: secret },
@@ -748,14 +908,18 @@ export class Match {
     const { recovery, localBase } = this.state;
     if (!recovery || !localBase) return null;
     const { room, start, epoch, grant, tip } = localBase;
-    const others = this.bases.get(`${grant} ${tip.hash}`);
+    const key = `${grant} ${tip.hash}`;
+    const signatureOf = (seat: number) => {
+      const base = this.bases.get(seat);
+      return base?.key === key ? base.sig : undefined;
+    };
     const { members } = recovery.message.grant.body;
-    if (!members.every((seat) => seat === localBase.seat || others?.has(seat)))
+    if (!members.every((seat) => seat === localBase.seat || signatureOf(seat)))
       return null;
     const own = await this.sign(localBase);
     const signatures = members.map((seat) => ({
       seat,
-      sig: seat === localBase.seat ? own.sig : others!.get(seat)!,
+      sig: seat === localBase.seat ? own.sig : signatureOf(seat)!,
     }));
     return {
       kind: 'BASE_CERTIFICATE',
@@ -776,7 +940,14 @@ export class Match {
     const isHub = seat === this.hub;
     const recovering = state.phase === 'recovering';
     const intents = signingIntents(state);
-    for (const [peer, sent] of this.links) {
+    const { length } = state.epochs;
+    // Rows of the new epoch may have come before its GRANT. Then they are lost.
+    if (length > this.opened && this.isBehind && this.links.has(this.hub)) {
+      this.links.get(this.hub)!.sent.clear();
+      this.sync(this.hub);
+    }
+    this.opened = length;
+    for (const [peer, { sent }] of this.links) {
       const once = async (key: string, make: () => Promise<void> | void) => {
         if (sent.has(key)) return;
         await make();
@@ -822,7 +993,9 @@ export class Match {
     if (!view || !online || view.match.id !== this.options.trust.match) return;
     const once = async (key: string, make: () => Item | Promise<Item>) => {
       if (this.reported.has(key)) return;
-      if (this.options.peers.report(await make())) this.reported.add(key);
+      const wire = await make();
+      if (this.signed) await this.guard();
+      if (this.options.peers.report(wire)) this.reported.add(key);
     };
     if (isHub && view.match.start === null)
       return once('start', () => this.options.certificate);
@@ -887,19 +1060,70 @@ export class Match {
       const unlinked =
         (me === this.hub || seat === this.hub) && !this.links.has(seat);
       if (reported || unlinked) {
-        if (!this.awaySince.has(seat)) this.awaySince.set(seat, clock.now());
         await this.step({ kind: 'pause', absent: seat });
-      } else {
-        this.awaySince.delete(seat);
-        await this.step({ kind: 'reconnect', seat });
-      }
+      } else await this.step({ kind: 'reconnect', seat });
     }
+  }
+
+  /** Seats that owe this one something, or null if it waits for a player or for nothing. */
+  private debtors(): readonly number[] | null {
+    const { state, problem, hub } = this;
+    if (
+      state.endReason ||
+      problem === 'store-lost' ||
+      problem === 'game-failed'
+    )
+      return null;
+    const linked = [...this.links.keys()];
+    const isHub = this.options.seat === hub;
+    const peers = isHub ? linked : linked.filter((seat) => seat === hub);
+    if (problem === 'storage') return peers;
+    if (state.result || peers.length === 0) return null;
+    if (this.isBehind || state.phase === 'recovering') return peers;
+    if (state.phase !== 'playing') return null;
+    const { localVote, votes } = state;
+    if (!localVote) return this.ownAction() ? peers : null;
+    return peers.filter(
+      (seat) =>
+        !isHub ||
+        !votes.some(
+          ({ body }) =>
+            body.seat === seat && body.tip.hash === localVote.tip.hash,
+        ),
+    );
+  }
+
+  /** See `STALL`. One timer of this page, and never while a player thinks. */
+  private wait(): void {
+    const { stall, state, action, problem } = this;
+    const key = [
+      problem === 'storage',
+      state.epochs.length,
+      state.phase,
+      state.head.revision,
+      state.localVote?.tip.hash,
+      action?.revision,
+      state.votes.length,
+    ].join(' ');
+    const isOwed = !this.over && this.debtors() !== null;
+    if (key !== stall.key || !isOwed) {
+      stall.cancel();
+      stall.armed = false;
+    }
+    if (key !== stall.key) stall.tries = 0;
+    stall.key = key;
+    if (!isOwed || stall.armed || stall.tries >= STALL.tries) return;
+    stall.armed = true;
+    stall.cancel = this.options.clock.after(STALL.ms * 2 ** stall.tries, () => {
+      stall.armed = false;
+      stall.tries++;
+      void this.ask(this.debtors() ?? []);
+    });
   }
 
   /** One timer for the next limit. It first asks the room, then decides alone. */
   private watch(): void {
-    if (this.state.phase !== 'recovering') this.recoverySince = null;
-    else this.recoverySince ??= this.options.clock.now();
+    this.wait();
     const due = this.over ? null : this.deadline;
     if (due === null || this.timer?.due !== due) {
       this.timer?.cancel();
@@ -923,6 +1147,9 @@ export class Match {
     });
   }
 }
+
+/** Another tab has the match now. */
+class Overtaken extends Error {}
 
 class MatchError extends Error {
   constructor(readonly problem: MatchProblem) {

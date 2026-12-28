@@ -15,7 +15,7 @@ import {
 } from '@masa/protocol';
 import { Link, readTag } from './link';
 import type { Rtc } from './link';
-import { pack, PACKET_BYTES, unpack } from './packet';
+import { pack, PACKET_BYTES, Parts, unpack } from './packet';
 import type { Item } from './packet';
 import { relayCipher } from './relay';
 import type { RelayCipher } from './relay';
@@ -78,6 +78,8 @@ type Peer = {
   /** Connection of the hub that was called last. */
   dialled: number;
   redials: number;
+  /** Of a long item that is still coming in over this path. */
+  parts: Parts;
   cancel: () => void;
 };
 
@@ -184,7 +186,7 @@ export class Transport {
   }
 
   frame(bytes: Uint8Array): void {
-    this.opening = this.opening.then(async () => {
+    const open = async () => {
       const frame = parseRelay(bytes);
       const { view } = this.options.room;
       const record = frame?.records[0];
@@ -203,7 +205,9 @@ export class Transport {
         this.refresh(peer);
       }
       if (packet.length > 0) this.deliver(peer, packet);
-    });
+    };
+    // One bad frame, for example under a key that was replaced, must not stop the next ones.
+    this.opening = this.opening.then(open).catch(() => undefined);
   }
 
   /** The room refused a frame. It does not say which one. */
@@ -274,6 +278,7 @@ export class Transport {
         ident: '',
         dialled: 0,
         redials: 0,
+        parts: new Parts(),
         cancel: () => {},
       };
       this.peers.set(seat, peer);
@@ -384,6 +389,7 @@ export class Transport {
         : peer.link!.id;
     if (ident === peer.ident) return;
     peer.ident = ident;
+    peer.parts = new Parts();
     if (linked) this.options.on.linked(peer.seat);
     else if (old === 'direct' || old === 'relay')
       this.options.on.unlinked(peer.seat);
@@ -391,7 +397,8 @@ export class Transport {
 
   private deliver(peer: Peer, packet: Uint8Array): void {
     const items = unpack(packet);
-    if (items) this.options.on.items(peer.seat, items);
+    const whole = items && peer.parts.take(items);
+    if (whole && whole.length > 0) this.options.on.items(peer.seat, whole);
   }
 
   private epoch(): number {

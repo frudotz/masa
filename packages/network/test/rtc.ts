@@ -35,6 +35,8 @@ class FakeChannel {
   bufferedAmountLowThreshold = 0;
   binaryType = '';
   largest = 0;
+  /** Every byte that went into this channel. */
+  readonly sent: Uint8Array[] = [];
   onopen: (() => void) | null = null;
   onclose: (() => void) | null = null;
   onmessage: ((event: { data: unknown }) => void) | null = null;
@@ -52,6 +54,7 @@ class FakeChannel {
     this.bufferedAmount += data.length;
     this.largest = Math.max(this.largest, this.bufferedAmount);
     if (!this.net.drains) return;
+    this.sent.push(data.slice());
     const copy = data.slice().buffer;
     queueMicrotask(() => {
       this.bufferedAmount -= data.length;
@@ -89,7 +92,11 @@ class FakePeer {
     };
     for (const index of [0, 1])
       this.onicecandidate?.({
-        candidate: { candidate: 'fake', sdpMid: '0', sdpMLineIndex: index },
+        candidate: {
+          candidate: 'candidate:fake',
+          sdpMid: '0',
+          sdpMLineIndex: index,
+        },
       });
   }
   async setRemoteDescription({ type, sdp }: { type: string; sdp: string }) {

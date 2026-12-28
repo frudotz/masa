@@ -7,10 +7,14 @@ import {
   seatStore,
   systemClock,
   Database,
+  onlyTerms,
+  sameTerms,
   verifyStart,
   voteStart,
+  voteStore,
 } from '@masa/lobby';
 import type {
+  Accepted,
   Clock,
   Invite,
   Knock,
@@ -25,7 +29,7 @@ import type {
 import { encodeWire, parseWire, webCryptoP256 } from '@masa/protocol';
 import type { Body } from '@masa/protocol';
 import type { Rtc } from './link';
-import { Match, readNote } from './match';
+import { Match, readNote, STALL } from './match';
 import type { Game, MatchProblem } from './match';
 import type { Item } from './packet';
 import { matchStore } from './store';
@@ -40,6 +44,14 @@ export const STUN: readonly RTCIceServer[] = [
 const REPORT_MS = 3_000;
 /** A guest lets the hub speak first, unless the hub itself is offline. */
 const DOUBT_MS = 8_000;
+/** If a seat says that it is back and still cannot be reached, each report waits this much longer. */
+const REPORTS = { factor: 4, most: 3 };
+/** After an error of the room that will pass. `rate` counts over several minutes. */
+const AGAIN_MS = { unavailable: 8_000, rate: 120_000 } as const;
+/** A seat gets the START certificate at most this often. */
+const GREET_MS = 2_000;
+/** Evidence from the room that waits for the stored match. */
+const EARLY = 16;
 const AGREE_MS = 15_000;
 const NAME_LENGTH = 24;
 
@@ -148,9 +160,11 @@ export class Session {
   private transport: Transport | null = null;
   private table: { game: string; terms: Terms } | null = null;
   private readonly ready = new Set<number>();
-  private wantsReady = false;
+  /** The terms this player said yes to. Other terms need another yes. */
+  private accepted: Accepted | null = null;
   private agreement: Agreement | null = null;
   private starting = false;
+  private renewed = false;
   private cancelStart = () => {};
   /** Match id for which a match is being opened or is open. */
   private matchId: string | null = null;
@@ -159,13 +173,23 @@ export class Session {
   private readonly unlinkedSince = new Map<number, number>();
   private cancelReport = () => {};
   private cancelChoice = () => {};
-  /** Views that a message to the room was based on. Nothing is said twice about the same view. */
-  private returned: unknown = null;
-  private readonly told = new Map<number, unknown>();
-  /** The player's decision to go on without a seat, and the absence and connection it was sent for. */
-  private choice: { readonly match: string; readonly seat: number } | null =
-    null;
+  private cancelAgain = () => {};
+  private wasQuiet = false;
+  /** The absence of this seat, and the connection, for which it has said that it is back. */
+  private returned = '';
+  private readonly reports = new Map<number, { count: number; at: number }>();
+  /** The player's decision to go on without a seat. It holds for one absence only. */
+  private choice: {
+    readonly match: string;
+    readonly seat: number;
+    readonly since: number;
+  } | null = null;
+  /** The absence and connection it was sent for. */
   private asked = '';
+  /** Seats that asked for the START while this page was still loading it. */
+  private readonly visitors = new Set<number>();
+  private readonly greeted = new Map<number, number>();
+  private search = { tries: 0, armed: false, cancel: () => {} };
   private readonly wake = () => this.client?.wake();
 
   constructor(private readonly options: SessionOptions) {
@@ -252,12 +276,19 @@ export class Session {
     if (!this.isOwner) return;
     this.table = { game: terms.game, terms };
     this.ready.clear();
+    // A start with the old terms must not come through any more.
+    this.stopStart();
     this.tell();
     this.publish();
   }
 
+  /** Yes to the terms that the table shows now. Before there are any, nobody can say yes. */
   setReady(ready: boolean): void {
-    this.wantsReady = ready;
+    const { table, view } = this;
+    this.accepted =
+      ready && table && view
+        ? { terms: table.terms, authority: view.owner }
+        : null;
     this.tell();
     this.publish();
   }
@@ -284,6 +315,7 @@ export class Session {
   rematch(): StartError | null {
     if (!this.isOwner) return 'not-owner';
     if (this.match && !this.isOver) return 'match-running';
+    if (!this.table) return 'not-ready';
     this.begin();
     this.client?.send({ type: 'next' });
     return null;
@@ -302,9 +334,16 @@ export class Session {
     const removal = this.snapshot.match?.removal;
     if (!removal || !this.match) return false;
     if (!removal.possible && this.clock.now() < removal.from) return false;
-    this.choice = { match: this.match.start, seat: removal.seat };
-    void this.match.agree(removal.seat);
+    const absent = this.view?.match.away.find(
+      ({ seat }) => seat === removal.seat,
+    );
+    // The room has to know of the absence, or there is nothing yet to decide about.
+    if (!absent) return false;
+    const { seat, since } = absent;
+    this.choice = { match: this.match.start, seat, since };
+    void this.match.agree(seat);
     this.requestRemoval();
+    this.publish();
     return true;
   }
 
@@ -408,22 +447,28 @@ export class Session {
     this.client?.close();
     this.cancelReport();
     this.cancelChoice();
+    this.cancelAgain();
     this.client = null;
     this.transport = null;
     this.table = null;
     this.ready.clear();
-    this.wantsReady = false;
+    this.accepted = null;
+    this.wasQuiet = false;
     this.unlinkedSince.clear();
-    this.told.clear();
+    this.reports.clear();
+    this.returned = '';
     this.choice = null;
     this.asked = '';
-    this.early = [];
   }
 
   private dropMatch(): void {
     this.match?.close();
     this.match = null;
     this.matchId = null;
+    this.early = [];
+    this.visitors.clear();
+    this.greeted.clear();
+    this.stopSearch();
     this.stopStart();
   }
 
@@ -437,15 +482,25 @@ export class Session {
       case 'frame':
         return transport.frame(event.bytes);
       case 'evidence':
-        void this.match?.proof(event.wire as Item);
-        if (!this.match) this.early.push(event.wire as Item);
+        if (this.match) void this.match.proof(event.wire as Item);
+        else if (this.early.length < EARLY) this.early.push(event.wire as Item);
         return;
       case 'failure':
         transport.failed(event.failure);
         if (event.failure.code === 'unavailable')
           void this.match?.repeatReports();
+        if (
+          event.failure.code === 'unavailable' ||
+          event.failure.code === 'rate'
+        )
+          this.sayAgain(AGAIN_MS[event.failure.code]);
         return;
       case 'status':
+        if (client.status.state === 'quiet') this.wasQuiet = true;
+        else if (client.status.state === 'open' && this.wasQuiet) {
+          this.wasQuiet = false;
+          this.repeat();
+        }
         if (client.status.state === 'stopped') {
           const { reason } = client.status;
           // Another tab has the seat now, or it is gone. Playing on here would only disturb.
@@ -475,27 +530,95 @@ export class Session {
         else this.tell();
       }
       transport.update();
+      // Before the match hears of a new absence: the choice was about the last one.
+      const { choice, accepted } = this;
+      if (
+        choice &&
+        !view.match.away.some(
+          ({ seat, since }) => seat === choice.seat && since === choice.since,
+        )
+      ) {
+        this.choice = null;
+        void this.match?.agree(null);
+      }
+      if (accepted && accepted.authority !== view.owner) this.accepted = null;
       void this.match?.observe({ view, online: client.open });
       if (this.matchId === null) {
         this.matchId = view.match.id;
         this.open(null);
       }
       if (this.starting) this.propose();
-      // A choice does not outlive the absence it was about.
-      const { choice } = this;
-      if (choice && !view.match.away.some(({ seat }) => seat === choice.seat)) {
-        this.choice = null;
-        void this.match?.agree(null);
-      }
       this.requestRemoval();
     }
     this.publish();
   }
 
   private linked(seat: number): void {
+    this.greeted.delete(seat);
+    this.stopSearch();
     if (this.match) void this.match.linked(seat);
     else this.transport?.send(new Map([[seat, [note({ hello: 1 })]]]));
     this.tell();
+  }
+
+  /** The START certificate for a player who does not have it. */
+  private greet(seat: number): void {
+    const { match, certificate, greeted } = this;
+    if (!match || !certificate) {
+      if (this.view?.match.start) this.visitors.add(seat);
+      return;
+    }
+    const now = this.clock.now();
+    if (!match.isPlayer(seat) || now - (greeted.get(seat) ?? 0) < GREET_MS)
+      return;
+    greeted.set(seat, now);
+    this.transport?.send(new Map([[seat, [certificate]]]));
+  }
+
+  /** The rule of `STALL` for a page that should have a match and does not. */
+  private searchStart(): void {
+    const { view, search } = this;
+    const isMissing =
+      !this.match &&
+      view !== null &&
+      view.match.start !== null &&
+      !view.match.ended &&
+      view.match.epoch?.members.includes(view.you) === true;
+    if (!isMissing) return this.stopSearch();
+    if (search.armed || search.tries >= STALL.tries) return;
+    search.armed = true;
+    search.cancel = this.clock.after(STALL.ms * 2 ** search.tries, () => {
+      search.armed = false;
+      search.tries++;
+      this.open(null);
+      const seats = view.seats.map(({ seat }) => seat);
+      const hello = [note({ hello: 1 })];
+      this.transport?.send(
+        new Map(
+          seats.filter((s) => this.isLinked(s)).map((seat) => [seat, hello]),
+        ),
+      );
+      this.searchStart();
+    });
+  }
+  private stopSearch(): void {
+    this.search.cancel();
+    this.search = { tries: 0, armed: false, cancel: () => {} };
+  }
+
+  private sayAgain(ms: number): void {
+    this.cancelAgain();
+    this.cancelAgain = this.clock.after(ms, () => {
+      this.repeat();
+    });
+  }
+  /** What the room did not take is still owed to it. */
+  private repeat(): void {
+    this.returned = '';
+    this.asked = '';
+    void this.match?.repeatReports();
+    this.requestRemoval();
+    this.publish();
   }
 
   /** The owner tells everybody the game and who is ready. Guests tell only about themselves. */
@@ -507,7 +630,8 @@ export class Session {
         ? note({
             table: { ...this.table.terms, ready: [...this.ready].sort() },
           })
-        : note({ ready: this.wantsReady });
+        : // With the terms, so that a yes to old ones does not count for new ones.
+          note({ ready: this.accepted ?? false });
     this.transport?.send(
       new Map(view.seats.map(({ seat }) => [seat, [message]])),
     );
@@ -515,12 +639,16 @@ export class Session {
 
   private items(from: number, items: readonly Item[]): void {
     if (this.match) {
-      if (items.some((item) => readNote(item)?.['hello']))
-        this.transport?.send(new Map([[from, [this.certificate!]]]));
+      if (items.some((item) => readNote(item)?.['hello'])) this.greet(from);
       void this.match.items(from, items);
       return;
     }
-    for (const item of items) this.setup(from, item);
+    for (const item of items)
+      try {
+        this.setup(from, item);
+      } catch {
+        // Not a value that a correct page would send. The next items still count.
+      }
   }
   private certificate: Item | null = null;
 
@@ -530,8 +658,12 @@ export class Session {
     if (!view) return;
     const text = readNote(item);
     if (text) {
-      const { table, ready, offer } = text;
-      if (typeof ready === 'boolean' && this.isOwner) {
+      const { table, ready: yes, offer, hello } = text;
+      if (hello) this.greet(from);
+      if (yes !== undefined && this.isOwner && this.table) {
+        const { terms } = this.table;
+        const own = { terms: onlyTerms(terms), authority: view.you };
+        const ready = canonical(yes) === canonical(own);
         if (this.ready.has(from) !== ready) {
           if (ready) this.ready.add(from);
           else this.ready.delete(from);
@@ -545,8 +677,14 @@ export class Session {
           );
       }
       if (from === view.owner && isTable(table)) {
-        const { ready: seats, ...terms } = table;
+        const { ready: seats } = table;
+        const terms = onlyTerms(table);
         this.table = { game: terms.game, terms };
+        const { accepted } = this;
+        if (accepted && !sameTerms(accepted.terms, terms)) {
+          this.accepted = null;
+          this.tell();
+        }
         this.ready.clear();
         for (const seat of seats) this.ready.add(seat);
       }
@@ -566,6 +704,7 @@ export class Session {
   private begin(): void {
     this.stopStart();
     this.starting = true;
+    this.renewed = false;
     this.cancelStart = this.clock.after(AGREE_MS, () => {
       this.stopStart();
       this.publish();
@@ -597,7 +736,21 @@ export class Session {
       if (!this.starting || this.client?.roster !== roster) return;
       if (this.agreement?.offer.roster === roster) return;
       const { you } = view;
-      this.agreement = await Agreement.propose(port, trust, roster, you, terms);
+      const votes = voteStore(this.database);
+      this.agreement = await Agreement.propose(
+        port,
+        trust,
+        roster,
+        you,
+        terms,
+        votes,
+      );
+      if (!this.agreement) {
+        // An earlier start with other terms was signed and not finished. The next roster is free.
+        if (!this.renewed) await client.renew();
+        this.renewed = true;
+        return;
+      }
       const offer = note({ offer: this.agreement.offer });
       this.transport?.send(new Map(others.map(({ seat }) => [seat, [offer]])));
     });
@@ -606,11 +759,20 @@ export class Session {
   private vote(from: number, offer: Json): Promise<unknown> {
     return this.next(async () => {
       const { view, client } = this;
-      if (!view || !client || !this.wantsReady || !isOffer(offer)) return;
+      const { accepted } = this;
+      if (!view || !client || !accepted || !isOffer(offer)) return;
+      if (from !== accepted.authority) return;
       const seats = offer.roster.body.members.map(({ seat }) => seat);
       if (!this.options.game(offer.start, view.you, seats)) return;
       const me = { seat: view.you, signingKey: client.signingKey };
-      const vote = await voteStart(this.port, this.trust, offer, me, from);
+      const vote = await voteStart(
+        this.port,
+        this.trust,
+        offer,
+        me,
+        accepted,
+        voteStore(this.database),
+      );
       if (vote) this.transport?.send(new Map([[from, [encodeWire(vote)]]]));
     });
   }
@@ -670,6 +832,12 @@ export class Session {
       this.stopStart();
       this.match = match;
       this.certificate = certificate;
+      this.stopSearch();
+      // A reloaded page knows the terms from here, and a rematch needs them.
+      const terms = onlyTerms(start.message.start);
+      this.table ??= { game: terms.game, terms };
+      for (const seat of this.visitors) this.greet(seat);
+      this.visitors.clear();
       for (const { seat } of this.view.seats)
         if (this.isLinked(seat)) void match.linked(seat);
       for (const wire of this.early.splice(0)) void match.proof(wire);
@@ -696,23 +864,23 @@ export class Session {
     const { away, removal } = view.match;
     if (!members.includes(view.you)) return;
     const isHub = view.you === view.hub;
-    const mine = away.some(({ seat }) => seat === view.you);
+    const mine = away.find(({ seat }) => seat === view.you);
     const others = isHub
       ? members.filter((seat) => seat !== view.you)
       : [view.hub];
     if (removal?.seat === view.you) return;
-    if (
-      mine &&
-      this.returned !== view &&
-      others.some((s) => this.isLinked(s)) &&
-      client.send({ type: 'return' })
-    )
-      this.returned = view;
+    // Also without a link: the room asks whether this seat is here, not whom it can reach.
+    if (mine) {
+      const absence = `${this.connection} ${mine.since}`;
+      if (this.returned !== absence && client.send({ type: 'return' }))
+        this.returned = absence;
+    }
     const now = this.clock.now();
     let next = Infinity;
     for (const seat of others) {
       if (this.isLinked(seat)) {
         this.unlinkedSince.delete(seat);
+        this.reports.delete(seat);
         continue;
       }
       if (!this.unlinkedSince.has(seat)) this.unlinkedSince.set(seat, now);
@@ -720,12 +888,19 @@ export class Session {
       if (away.some((item) => item.seat === seat)) continue;
       const online = view.seats.some((s) => s.seat === seat && s.online);
       const wait = !isHub && online ? DOUBT_MS : REPORT_MS;
-      const due = this.unlinkedSince.get(seat)! + wait;
-      // The answer is a new view with this seat in `away`.
-      if (this.told.get(seat) === view) continue;
-      if (due <= now) {
-        if (client.send({ type: 'missing', seat })) this.told.set(seat, view);
-      } else next = Math.min(next, due);
+      const last = this.reports.get(seat) ?? { count: 0, at: 0 };
+      // An online seat has said that it is back. A lost connection is news each time.
+      const count = online ? last.count : Math.min(last.count, 1);
+      if (count >= REPORTS.most) continue;
+      const due =
+        count === 0
+          ? this.unlinkedSince.get(seat)! + wait
+          : last.at + wait * (online ? REPORTS.factor ** count : 1);
+      if (due > now) next = Math.min(next, due);
+      else if (client.send({ type: 'missing', seat })) {
+        this.reports.set(seat, { count: last.count + 1, at: now });
+        next = Math.min(next, now + wait * REPORTS.factor ** (last.count + 1));
+      }
     }
     if (next < Infinity)
       this.cancelReport = this.clock.after(next - now, () =>
@@ -739,28 +914,33 @@ export class Session {
     if (!choice || !client?.open || !match || !view || this.isOver) return;
     const { away, removal, start, epoch } = view.match;
     if (choice.match !== start || match.state.consent) return;
-    const connection = view.seats.find(
-      ({ seat }) => seat === view.you,
-    )?.connection;
     const [absent] = away;
     if (
       removal ||
       away.length !== 1 ||
       absent!.seat !== choice.seat ||
+      absent!.since !== choice.since ||
       absent!.asked.includes(view.you) ||
       !epoch?.open
     )
       return;
-    const request = `${connection} ${absent!.since}`;
+    const request = `${this.connection} ${absent!.since}`;
     if (this.asked === request) return;
     if (client.send({ type: 'remove', seat: choice.seat }))
       this.asked = request;
+  }
+
+  /** Number of this seat's connection to the room. */
+  private get connection(): number | undefined {
+    const { view } = this;
+    return view?.seats.find(({ seat }) => seat === view.you)?.connection;
   }
 
   // --- Snapshot -------------------------------------------------------------------------------
 
   private publish(): void {
     this.reportAbsence();
+    this.searchStart();
     const next = this.describe();
     this.cancelChoice();
     const removal = next.match?.removal;
@@ -771,7 +951,15 @@ export class Session {
       );
     if (same(next, this.snapshot)) return;
     this.snapshot = next;
-    for (const listener of this.listeners) listener(next);
+    for (const listener of this.listeners)
+      try {
+        listener(next);
+      } catch (error) {
+        // A mistake in the page must show up there, and must not stop the match.
+        queueMicrotask(() => {
+          throw error;
+        });
+      }
   }
 
   private describe(): SessionSnapshot {
@@ -835,7 +1023,7 @@ export class Session {
         role: seat === view!.owner ? 'host' : 'guest',
         ready:
           seat === view!.owner ||
-          (seat === view!.you ? this.wantsReady : this.ready.has(seat)),
+          (seat === view!.you ? this.accepted !== null : this.ready.has(seat)),
         connected:
           seat === view!.you ||
           (others.includes(seat) ? this.isLinked(seat) : online),

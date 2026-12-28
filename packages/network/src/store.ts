@@ -14,14 +14,24 @@ export type Secret = {
   readonly hash: string;
   readonly value: Json;
 };
+/** Local times. They are stored so that a reload does not start a deadline again. */
+export type Times = {
+  /** When this seat noticed each absence. */
+  readonly away: readonly (readonly [seat: number, at: number])[];
+  /** When the change of members began. */
+  readonly recovery: number | null;
+};
 export type SavedMatch = {
   readonly start: string;
   readonly room: string;
   /** START certificate as received. */
   readonly certificate: Uint8Array<ArrayBuffer>;
   readonly version: number;
+  /** Counts how often another tab took the match over. */
+  readonly fence: number;
   readonly record: EpochRecord;
   readonly action: PendingAction | null;
+  readonly times: Times;
 };
 export type Loaded = SavedMatch & {
   /** Rows after the revision asked for, and secrets of those rows and of open proposals. */
@@ -33,6 +43,7 @@ export type Change = {
   readonly append: readonly CommittedEntry[];
   readonly secret: Secret | null;
   readonly action: PendingAction | null;
+  readonly times: Times;
 };
 
 export interface MatchStore {
@@ -44,6 +55,13 @@ export interface MatchStore {
    * `version` is not the stored one. Any other failure rejects, and then nothing was written.
    */
   save(start: string, version: number, change: Change): Promise<boolean>;
+  /**
+   * A tab that holds the lock now, and did not before, moves the fence. From here on `holds` is
+   * false for the tab before it, even if that one never noticed. Null if `version` has changed.
+   */
+  takeOver(start: string, version: number): Promise<number | null>;
+  /** Asked right before a signature and right before it leaves. */
+  holds(start: string, version: number, fence: number): Promise<boolean>;
 }
 
 export function matchStore(database: Database): MatchStore {
@@ -82,7 +100,7 @@ export function matchStore(database: Database): MatchStore {
         };
         return () => undefined;
       }),
-    save: (start, version, { record, append, secret, action }) =>
+    save: (start, version, { record, append, secret, action, times }) =>
       database.transact(
         ['matches', 'log', 'secrets'],
         'readwrite',
@@ -99,6 +117,7 @@ export function matchStore(database: Database): MatchStore {
               version: version + 1,
               record,
               action,
+              times,
             } satisfies SavedMatch);
             const log = transaction.objectStore('log');
             // `add` fails on an existing row: the log is append-only.
@@ -110,5 +129,26 @@ export function matchStore(database: Database): MatchStore {
           return () => swapped;
         },
       ),
+    takeOver: (start, version) =>
+      database.transact(['matches'], 'readwrite', (transaction) => {
+        let fence: number | null = null;
+        const matches = transaction.objectStore('matches');
+        const current: IDBRequest<SavedMatch | undefined> = matches.get(start);
+        current.onsuccess = () => {
+          const saved = current.result;
+          if (saved?.version !== version) return;
+          fence = saved.fence + 1;
+          matches.put({ ...saved, version: version + 1, fence });
+        };
+        return () => fence;
+      }),
+    holds: (start, version, fence) =>
+      database.transact(['matches'], 'readonly', (transaction) => {
+        const current: IDBRequest<SavedMatch | undefined> = transaction
+          .objectStore('matches')
+          .get(start);
+        return () =>
+          current.result?.version === version && current.result.fence === fence;
+      }),
   };
 }

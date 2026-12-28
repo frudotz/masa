@@ -30,6 +30,7 @@ test('a full disk stops the match without a signature, and space heals it', asyn
   for (let second = 0; second < 10; second++) {
     table.clock.advance(1_000);
     await table.idle();
+    expect(table.match(0).problem).toBe('storage');
   }
   expect(table.signed).toHaveLength(signed);
   vi.restoreAllMocks();

@@ -2,6 +2,8 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { startLab } from '../../../workers/signaling/test/lab';
 import type { Lab } from '../../../workers/signaling/test/lab';
 import { play, playing } from '../test/service';
+import type { Player } from '../test/service';
+import { STALL } from './match';
 
 let lab: Lab;
 beforeAll(async () => {
@@ -34,4 +36,36 @@ test.each([2, 3, 4])('messages of a relayed move, %i seats', async (size) => {
   // A START certificate and registering are text. A move that costs text would cost signaling.
   const text = sent().filter((item) => typeof item === 'string');
   expect(text).toHaveLength(size + 1);
+});
+
+/** What `STALL` adds. A move without a loss never gets that far, as the counts above show. */
+test.each([2, 3, 4])('one lost frame of a move, %i seats', async (size) => {
+  const players = await playing(lab, size);
+  await play(players, size);
+  const [host, guest] = players as [Player, Player];
+  const total = () =>
+    players.reduce((sum, { net }) => sum + net.state.sent.length, 0);
+  const extra: number[] = [];
+  // The proposal of the host, then the vote of a guest.
+  for (const loser of [host, guest]) {
+    while (host.toy!.turn !== 0) await play(players, 1);
+    const before = total();
+    loser.net.state.lose = 1;
+    await host.session.act({ type: 'roll' });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const revision = host.now.match!.revision;
+    for (const { clock } of players) clock.skip(STALL.ms);
+    for (const player of players)
+      await player.until(
+        'the move',
+        ({ match }) => match!.revision > revision && !match!.pending,
+      );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    extra.push(total() - before - (size + 1));
+  }
+  if (process.env['MEASURE'])
+    console.log(
+      `${size} seats, more messages after a loss: ${extra.join(' ')}`,
+    );
+  for (const count of extra) expect(count).toBeLessThanOrEqual(2 * size);
 });
