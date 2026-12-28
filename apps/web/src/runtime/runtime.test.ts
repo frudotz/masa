@@ -148,6 +148,19 @@ test('hotseat cards close between hands and after reload', async () => {
   expect(await restored.restoreLocal()).toBe(false);
 });
 
+test('local results and tallies follow the seats shown after a rematch', async () => {
+  const client = new Runtime({ storage: new Storage(new IDBFactory()) });
+  clients.add(client);
+  await client.startLocal('checkers', [{ name: 'A' }, { name: 'B' }]);
+  expect(await client.act({ type: 'resign' })).toBe('accepted');
+  expect(await client.rematch()).toBeNull();
+  expect(await client.act({ type: 'resign' })).toBe('accepted');
+  const { names, result, wins } = client.getSnapshot();
+  expect(names).toEqual(['B', 'A']);
+  expect(result?.winners).toEqual([1]);
+  expect(wins).toEqual([1, 1]);
+});
+
 class Browser {
   readonly net = network(lab);
   readonly clock = new TestClock();
@@ -358,6 +371,48 @@ test('two seats reload, rematch, rotate while keeping the dealer, and switch gam
   await begin(players, 'checkers');
   await play(players);
 });
+
+test('a guest calls a missed card while another seat is on turn', async () => {
+  const players = await table('color-cards', 3);
+  const catcher = () =>
+    players.find(
+      (p) =>
+        p.now.turn !== p.now.seat &&
+        p.now.legal.some(({ type }) => type === 'catch'),
+    );
+  // Nobody announces: the first hand that shrinks to one card can be caught.
+  for (let i = 0; i < 300 && !catcher(); i++) {
+    if (players[0]!.now.result) {
+      expect(await players[0]!.client.rematch()).toBeNull();
+      await begin(players, 'color-cards');
+    }
+    if (i % 12 === 11) {
+      await lab.advance(61000);
+      for (const p of players) p.clock.skip(61000);
+    }
+    const actor = players.find((p) => p.now.seat === p.now.turn)!;
+    const play = actor.now.legal.find((action) => action.type === 'play');
+    await move(
+      players,
+      play?.type === 'play'
+        ? { ...play, announce: false }
+        : actor.now.legal[0]!,
+    );
+  }
+  const caller = catcher()!;
+  expect(caller).toBeDefined();
+  const before = caller.now.revision;
+  expect(await caller.client.act({ type: 'catch' })).toBe('accepted');
+  await Promise.all(
+    players.map((p) =>
+      p.until((s) => s.revision > before && stable(s), 'catch'),
+    ),
+  );
+  for (const p of players) {
+    expect(p.now.revision).toBe(before + 1);
+    expect(p.now.legal.map(({ type }) => type)).not.toContain('catch');
+  }
+}, 120000);
 
 test('only a granted departure removes a race player and changes the host', async () => {
   const players = await table('race-board', 3);
@@ -671,6 +726,67 @@ test('a rival who vanishes before any opening is not held against the other seat
     expect(verdict).toMatchObject({ status: 'not-verified', faults: [] });
     await host.reload();
   }
+});
+
+/** The person draws and passes, never announcing, until a bot's missed card can be called. */
+test('a person calls a missed card while a bot is on turn', async () => {
+  const client = new Runtime({
+    storage: new Storage(new IDBFactory()),
+    thinkMs: 10,
+  });
+  clients.add(client);
+  await client.startLocal('color-cards', [
+    { name: 'A' },
+    { name: 'B', bot: true },
+    { name: 'C', bot: true },
+  ]);
+  const caught = () => {
+    const { view, turn, seat, legal } = client.getSnapshot();
+    return (
+      !!view &&
+      'table' in view &&
+      turn !== seat &&
+      legal.some(({ type }) => type === 'catch')
+    );
+  };
+  for (let i = 0; i < 2000 && !caught(); i++) {
+    const { legal, turn, seat, result, revision } = client.getSnapshot();
+    // Bots forget one time in four, so a new match follows one that gave no chance.
+    if (result) await client.rematch();
+    else if (turn === seat) {
+      const move = legal.find((action) => action.type === 'play') ?? legal[0]!;
+      await client.act(move);
+    } else {
+      await until(client, (s) => s.revision > revision, 'bot moves');
+    }
+  }
+  expect(caught()).toBe(true);
+  expect(client.getSnapshot().busy).toBe(false);
+  expect(await client.act({ type: 'catch' })).toBe('accepted');
+});
+
+test('a paced bot waits for the table, also in the next match', async () => {
+  const clock = new TestClock();
+  const client = new Runtime({
+    storage: new Storage(new IDBFactory()),
+    clock,
+    thinkMs: 0,
+    paced: true,
+  });
+  clients.add(client);
+  await client.startLocal('checkers', [
+    { name: 'A', bot: true },
+    { name: 'B', bot: true },
+  ]);
+  const quiet = () => new Promise((resolve) => setTimeout(resolve, 100));
+  await quiet();
+  expect(client.getSnapshot().revision).toBe(0);
+  client.shown(0);
+  await until(client, (s) => s.revision === 1, 'bot moves');
+  client.shown(40);
+  await client.changeGame('checkers');
+  await quiet();
+  expect(client.getSnapshot().revision).toBe(0);
 });
 
 test('an illegal layout or one failed write does not stop a local match', async () => {

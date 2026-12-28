@@ -278,7 +278,7 @@ export class Cards extends Port {
       return false;
     }
   }
-  async apply(_at: Position, _entry: Proposal, _action: Intent, secret: Json) {
+  async apply(at: Position, _entry: Proposal, _action: Intent, secret: Json) {
     const { order, first, start, me } = this.table;
     let detail = secret;
     if (me === start.authority) {
@@ -297,5 +297,6 @@ export class Cards extends Port {
     const { view, event } = detail as Delivery;
     this.view = view;
     this.events = event ? [event] : [];
+    this.revision = at.revision;
   }
 }

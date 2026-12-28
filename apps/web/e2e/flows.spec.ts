@@ -151,14 +151,6 @@ test.describe('Ways through the site', () => {
     await expect(page.getByTestId('door-form')).toBeVisible();
     await expect(page.getByTestId('invite-cleared')).toBeVisible();
     await expect(page.getByTestId('trust-note')).toHaveText(HAND_NOTICE);
-    await expect(page.getByTestId('address-note')).toHaveText(
-      'Doğrudan bağlanınca masadakilerin cihazları birbirinin ağ adresini görür.',
-    );
-    await page.getByTestId('door-name-input').fill('Derya');
-    await page.getByTestId('door-knock').click();
-    await expect(page.getByTestId('room-ready')).toBeVisible();
-    await expect(page.getByTestId('trust-note')).toHaveText(HAND_NOTICE);
-    await expect(page.getByTestId('room-seats')).toContainText('Derya');
   });
 
   test('a code typed at home leads to the door', async ({ page }) => {
@@ -172,58 +164,33 @@ test.describe('Ways through the site', () => {
     await expect(page.getByTestId('room-code')).toHaveText('M4SA 7K2P');
   });
 
-  test('the room says plainly how it is connected', async ({ page }) => {
-    await page.goto('./room/M4SA7K2P');
-    const choose = page.getByTestId('trial-state-select');
-    const state = page.getByTestId('connection-state');
-    for (const mode of [
-      'direct',
-      'relay',
-      'manual',
-      'local',
-      'reconnecting',
-      'paused',
-      'quota-exhausted',
-      'relay-disabled',
-    ]) {
-      await choose.selectOption(mode);
-      await expect(state).toHaveAttribute('data-status', mode);
-    }
-    await choose.selectOption('quota-exhausted');
-    await expect(page.getByTestId('connection-note')).toContainText(
-      '00:00 UTC',
-    );
-    // What still works without the quota.
-    await expect(page.getByTestId('connection-note')).toContainText(
-      'Süren doğrudan maçlar, aynı cihazda oyun ve botlar çalışıyor.',
-    );
-
-    await choose.selectOption('relay-disabled');
-    await page.getByTestId('use-manual').click();
-    await expect(page.getByTestId('manual-limit-warning')).toContainText(
-      'Sunucusuz bağlantı her ağda çalışmaz. Bağlanamazsanız oda koduyla oynamayı deneyin.',
-    );
-    await expect(page.getByTestId('manual-offer-input')).toBeVisible();
-  });
-
-  test('knocking, being let in, waiting and being refused', async ({
+  test('without a room service online play is visibly off and bots play', async ({
     page,
   }) => {
-    await page.goto('./');
-    await page.getByTestId('home-game-race-board').click();
-    const choose = page.getByTestId('trial-state-select');
-    const seats = page.getByTestId('room-seats');
-    const free = await seats.getByText('boş').count();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('./play/checkers');
+    await expect(page.getByTestId('online-off')).toBeVisible();
+    await expect(page.getByTestId('room-invite')).toHaveCount(0);
+    await page.getByTestId('room-start').click();
+    await expect(page.getByTestId('checkers-board')).toBeVisible();
 
-    await choose.selectOption('knock');
-    await expect(page.getByTestId('room-knock')).toContainText('Nazlı');
-    await page.getByTestId('knock-let-in').click();
-    await expect(page.getByTestId('room-knock')).toHaveCount(0);
-    await expect(seats.getByText('boş')).toHaveCount(free - 1);
+    // The match is kept on the device.
+    await page.locator('.piece[role="button"]').first().click();
+    await page.locator('[data-target]').first().click();
+    await expect(page.locator('.piece[role="button"]').first()).toBeVisible();
+    const squares = () =>
+      page
+        .locator('.piece')
+        .evaluateAll((all) =>
+          all.map((piece) => piece.getAttribute('data-square')).sort(),
+        );
+    const before = await squares();
+    await page.reload();
+    await expect(page.getByTestId('checkers-board')).toBeVisible();
+    await expect.poll(squares).toEqual(before);
 
-    await choose.selectOption('door-waiting');
-    await expect(page.getByTestId('door-waiting')).toBeVisible();
-    await choose.selectOption('door-refused');
-    await expect(page.getByTestId('door-refused')).toBeVisible();
+    await page.goto('./j#M4SA7K2P.inviteSecretToken;g=checkers');
+    await expect(page.getByTestId('online-off')).toBeVisible();
+    await expect(page.getByTestId('door-knock')).toBeDisabled();
   });
 });

@@ -67,6 +67,7 @@ export const en: Record<keyof typeof tr, string> = {
   roomStart: 'Start',
   roomStartWith: 'Start with {count}',
   roomNeedOne: 'One more player needed',
+  roomOverCapacity: 'This game supports up to {count} players.',
   roomNeedReady: 'Starts when everybody is ready',
   roomLeave: 'Leave the room',
   roomKnock: '{player} is at the door.',
@@ -102,7 +103,7 @@ export const en: Record<keyof typeof tr, string> = {
     'New rooms and the relay are closed until tomorrow ({time}). Running direct matches, games on one device and bots still work. Nobody is charged.',
   connRelayDisabledLabel: 'The relay is closed right now',
   connRelayDisabledDetail:
-    'There is no relay for players who cannot connect directly. Try again, connect with codes, or play on one device.',
+    'There is no relay for players who cannot connect directly. Try again or play on one device.',
   connEndMatch: 'End the match',
   connUseManual: 'Connect with codes',
   connStalledLabel: 'No move arrives from {player}',
@@ -122,14 +123,6 @@ export const en: Record<keyof typeof tr, string> = {
   manualApplyAnswer: 'Connect',
   manualAnswerError: 'This code looks incomplete. Paste all of it.',
   manualConnected: 'You are connected.',
-
-  demoNote:
-    'Online play is not connected yet: this room and its people are a trial, and bots play the opponents.',
-  demoStateLabel: 'Trial state',
-  demoKnock: 'Somebody at the door',
-  demoStalled: 'No move arrives',
-  demoDoorWaiting: 'Waiting at the door',
-  demoDoorRefused: 'Turned away',
 
   tableMenu: 'Menu',
   tableLoading: 'Opening the game…',
@@ -154,7 +147,6 @@ export const en: Record<keyof typeof tr, string> = {
   endShared: '{players} won together',
   endDraw: 'A draw',
   endNoResult: 'No result',
-  endEarly: 'The match ended early',
   endAgain: 'Once more',
   endOtherGame: 'Another game',
   endBoardLabel: 'Final position',
@@ -209,7 +201,7 @@ export const en: Record<keyof typeof tr, string> = {
     'The others use another version of this page. Reload it, all of you.',
   errorConnectionFailedTitle: 'Could not connect',
   errorConnectionFailedBody:
-    'Neither a direct connection nor the relay worked. Try again, connect with codes, or play on this device.',
+    'Neither a direct connection nor the relay worked. Try again or play on this device.',
   errorHostLostTitle: 'The room is closed',
   errorHostLostBody:
     'The host lost the connection and did not return. The match ends here without a winner.',
@@ -289,6 +281,98 @@ export const en: Record<keyof typeof tr, string> = {
   chessEndSeventyFive: '75 moves without a capture or a pawn move.',
   chessEndFifty: '50 moves without a capture or a pawn move.',
   chessEndBareKing: '{other} had only a king.',
+
+  setupInvite: 'Invite a friend',
+  setupInviting: 'Making the room…',
+  setupBots: 'Play against bots',
+  setupContinue: 'Continue the unfinished match',
+  onlineOff:
+    'Online play is off in this build. You can play against bots and on this device.',
+  netRelayOnly: 'Hide my address and play over the relay',
+  netRelayHint: 'The relay can be slower and has a daily quota.',
+  roomConnecting: 'Connecting to the table…',
+  roomNeedLink: 'Waiting for the connection',
+  roomGuestTitle: "{player}'s table",
+  roomGuestNoTable: 'You can say ready once you are connected to the host.',
+  roomLock: 'Lock the room',
+  roomUnlock: 'Unlock the room',
+  roomLocked: 'The room is locked; nobody else can join.',
+  roomNewLink: 'Get a new link',
+  roomNewLinkHint:
+    'The page was reloaded. A new link makes the old one invalid.',
+  roomRemovePlayer: 'Remove {player}',
+  roomMatchOver: 'The match is over.',
+  roomWaitNext: 'You can say ready once the host opens a new match.',
+  roomBackToTable: 'Back to the table',
+  roomSeeResult: 'See the result',
+  doorLinkGoneTitle: 'Open the invite link again',
+  doorLinkGoneBody:
+    'This page does not keep the invite key. Open the link again or use the room code.',
+  errRefused:
+    'You could not get in: the room may be closed, full or locked, or the link or code is old.',
+  errQuota:
+    "Today's online quota is used up. It opens again at {time}. Bots and play on this device still work.",
+  errUsedUp: 'This room has used all it may. Open a new one.',
+  errRate: 'Too many tries. Try again in a few minutes.',
+  errFormat: 'The code or link looks wrong.',
+  errUnavailable:
+    'The room service cannot answer right now. Try again shortly.',
+  errUnreachable:
+    'The room service cannot be reached. Check your connection; bots still work.',
+  errStorage: 'The browser does not allow storage. An online room needs it.',
+  connConnectingLabel: 'Connecting…',
+  connReplacedTitle: 'This table is open in another tab',
+  connReplacedBody: 'Carry on there, or bring the table back here.',
+  connTakeBack: 'Play here',
+  connRemovedTitle: 'You were removed from the table',
+  connRemovedBody: 'The host removed you from the room.',
+  connClosedTitle: 'The room is closed',
+  connClosedBody: 'This room no longer exists. You can set up a new table.',
+  connLostServiceTitle: 'The room service cannot be reached',
+  connLostServiceBody: 'Try again. A direct match goes on meanwhile.',
+  connStorageTitle: 'The browser cannot save',
+  connStorageBody:
+    'Free some space and try again. Until then your move is not sent.',
+  connStoreLostTitle: 'The saved match is gone',
+  connStoreLostBody:
+    'The record on this device was deleted; you cannot move in this match any more.',
+  connRefusedEntryTitle: 'The match has stopped',
+  connRefusedEntryBody: "The host's device sent a move that breaks the rules.",
+  connGameFailedTitle: 'The game is stuck on this device',
+  connGameFailedBody: 'Reload the page. If that fails, leave the table.',
+  connReload: 'Reload',
+  connLostLayoutTitle: 'Your fleet is not on this device',
+  connLostLayoutBody:
+    'Without the layout you cannot answer shots. You can resign in the menu.',
+  connWatchingTitle: 'You are watching now',
+  connWatchingBody: 'The others are going on without you.',
+  connStalledGuestDetail: 'Ask again or leave the table.',
+  connRemovalWait: 'Waiting for the others to agree.',
+  connRemovalAsked: 'The others want to go on without {player}.',
+  connRemovalLater:
+    'If they do not return you can go on without {player} after {time}.',
+  connContinueWithout: 'Go on without {player}',
+  connDeadline:
+    'They lost the connection. If they are not back by {time} the match ends without a result.',
+  connDealerAway:
+    'The device that deals the cards is away. If it does not return the match ends.',
+  connUsedUpTitle: 'This room has reached its limit',
+  connUsedUpBody: 'Open a new room for the next match.',
+  connSuggestNewRoom:
+    'This room has used the relay. A new room is a good idea for the next match.',
+  connNewRoom: 'Open a new room',
+  actBusy: 'One moment, the last move is on its way.',
+  actStorage: 'It could not be saved. Try again.',
+  actNotPlaying: 'You cannot move in this match.',
+  actMatchEnded: 'The match is over.',
+  startNotOwner: 'Only the host starts the game.',
+  startNotReady: 'Everybody has to be connected and ready.',
+  startRunning: 'A match is running.',
+  endByLeft: 'A player left.',
+  endByTimeout: 'A player did not return in time.',
+  endByClash: 'Contradicting moves were seen; the match does not count.',
+  endDealerLost: 'The device that dealt the cards left.',
+  endNewTable: 'The host has opened a new table.',
 
   // Sea battle on squared paper
   fleetMine: 'My sea',

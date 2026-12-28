@@ -4,8 +4,8 @@
   import { GAME_CATALOG, type GameManifest } from '../catalog/games';
   import GamePreview from '../components/GamePreview.svelte';
   import Link from '../components/Link.svelte';
-  import { openRoom } from '../lib/connection/play';
-  import { connection } from '../lib/connection/store';
+  import { roomPath } from '../lib/connection/play';
+  import { onlineTable } from '../lib/connection/store';
   import { tLocale } from '../lib/i18n';
   import { SOURCE_REPOSITORY_URL } from '../lib/legal';
   import { preferences } from '../lib/preferences/preferences';
@@ -68,8 +68,8 @@
   <header>
     <h1 class="logo">masa</h1>
     <p class="lead">{t('homeLead')}</p>
-    {#if $connection.roomCode}
-      <Link to="/room/{$connection.roomCode}" testId="home-room-link">
+    {#if roomPath($onlineTable)}
+      <Link to={roomPath($onlineTable)!} testId="home-room-link">
         {t('homeBackToRoom')}
       </Link>
     {/if}
@@ -115,7 +115,7 @@
         <button
           type="button"
           data-testid="home-game-{game.gameId}"
-          onclick={() => openRoom(game.gameId)}
+          onclick={() => router.navigate(`/play/${game.gameId}`)}
         >
           <span class="thing"><GamePreview gameId={game.gameId} /></span>
           <span class="name">

@@ -52,36 +52,14 @@ than eight events at once, jumps straight to `view`. A reconnect therefore needs
 
 ## Where matches come from
 
-`session.ts` is the seam. `openSession` asks for a `MatchFeed` (`feed.ts`: `subscribe`, `act`,
-`shown`, `stop`). Today `local/` answers with a real match in memory, bots included. The online
-runtime (P-06) returns its own feed there; no table changes. The adapter from its `Snapshot` has to
+`session.ts` is the seam. `openSession` takes a `MatchFeed` (`feed.ts`: `subscribe`, `act`, `shown`,
+`stop`). Every match, against bots, on one device or in a room, runs in `src/runtime`;
+`runtime-feed.ts` turns its snapshots into a feed. No table knows which kind of match it shows.
 
-- number the projected events itself, because one revision can carry two, and leave a gap when it
-  skipped some;
-- put `snapshot.verdict` into `view.verdict` when an opening timed out;
-- turn the answers of `act` into `{ ok: true }` or `{ ok: false, code }`.
-
-`local/search.ts` is a small two-ply opponent for checkers and chess, because those modules export no
-bot yet. It belongs beside the rules, or in a worker.
-
-## Fields the screens need and the room interface lacks
-
-The screens show all of these now. `lib/connection/room-extras.ts` holds the trial values; move them
-into `ConnectionSnapshot` and `ConnectionAdapter` and delete that file.
-
-| Wish                                                | Why                                                                                         |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `knocks: { id, name }[]`, `admit(id)`, `refuse(id)` | The host sees who knocks. "İçeri al" only adds a bot today.                                 |
-| `door: 'waiting' \| 'refused'`                      | The guest in front of the door.                                                             |
-| `match.stalled: { seat, since }`                    | A move does not arrive although the connection stands: retry, remove, leave.                |
-| `removePlayer(seat)` during a match                 | Same place. Today the button ends the match.                                                |
-| `away: { seat, since }`                             | A player is gone. The choice to end the match should come after 30 s, which needs the time. |
-| `left: { seat, reason }`                            | Somebody got up, lost the connection, or was removed: three different sentences.            |
-| relay in use as a fact beside `mode`                | `mode: 'relay'` hides `reconnecting` over a relay.                                          |
-| quota reset as a time instead of a label            | We could show the local hour instead of "00:00 UTC".                                        |
-| `tally: { name, wins }[]` from the host             | "Bu akşam" is counted on each device and lost on reload.                                    |
-| `finishMatch` with several winners                  | It takes one seat id; a shared win and a draw look the same.                                |
-| `invite: { roomId, secret, gameId }`                | Copying the link uses `getDemoInviteCredentials`.                                           |
-| `startLocalMatch` with players and `shared`         | The room cannot tell a match on one device from one against bots.                           |
-
-`ConnectionSeat.shape` and `.tone` are no longer drawn.
+- `lib/connection/play.ts` opens and leaves matches. Only `createRoom`, `joinRoom` and `resumeRoom`
+  speak to the room service.
+- `lib/connection/status.ts` says which note and which buttons a state of the runtime gets.
+- A match on this device is kept in IndexedDB and goes on after a reload.
+- Without `VITE_ROOM_SERVICE` (an https origin) online play is off, and the built page's content
+  security policy allows no address but its own.
+- Bots live in `src/runtime/bots.ts`. Online rooms have no bots.

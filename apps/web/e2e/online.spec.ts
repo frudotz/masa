@@ -1,0 +1,224 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { launchOptions } from '../../../packages/network/browser/table';
+import {
+  begin,
+  CONNECT,
+  enter,
+  moveOnce,
+  openRoom,
+  pieces,
+  player,
+  playMatch,
+  startProduct,
+  type Product,
+} from './online';
+
+test.use({
+  launchOptions: [
+    ({ browserName }, use) => use(launchOptions(browserName)),
+    { scope: 'worker' },
+  ],
+});
+// One build and one local service for the whole file.
+test.describe.configure({ mode: 'default' });
+test.setTimeout(180_000);
+
+let product: Product;
+test.beforeAll(async () => {
+  product = await startProduct();
+});
+test.afterAll(() => product?.stop());
+
+async function expectNoViolations(page: Page): Promise<void> {
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations, JSON.stringify(violations, null, 1)).toEqual([]);
+}
+
+test('link, a whole match, rematch and another game', async ({ browser }) => {
+  const host = await player(browser);
+  const guest = await player(browser, 390);
+  const link = await openRoom(host.page, product.site);
+  const secret = new URL(link).hash.slice(1).split(/[.;]/)[1]!;
+  expect(secret.length).toBeGreaterThan(8);
+  await expectNoViolations(host.page);
+
+  await guest.page.goto(link);
+  await expect(guest.page.getByTestId('door-form')).toBeVisible();
+  // The secret is gone from the address before anybody presses anything.
+  expect(new URL(guest.page.url()).hash).toBe('');
+  await expect(guest.page.getByTestId('network-choice')).toBeVisible();
+  await expectNoViolations(guest.page);
+  await enter(guest.page, 'Derya');
+  await expect(host.page.getByTestId('room-seats')).toContainText('Derya');
+  await expect(guest.page.getByTestId('room-ready')).toBeEnabled(CONNECT);
+
+  const tables = [host.page, guest.page];
+  await begin(host.page, guest.page, 'checkers-board');
+  await moveOnce(tables);
+  await expectNoViolations(guest.page);
+  await playMatch(tables);
+  for (const page of tables)
+    await expect(page.getByTestId('result-reason')).not.toBeEmpty();
+  await expectNoViolations(guest.page);
+
+  // Rematch: the host opens the table again, and the other one starts.
+  await host.page.getByTestId('result-again').click();
+  await expect(guest.page.getByTestId('screen-result')).toContainText('Kurucu');
+  await guest.page.getByTestId('result-again').click();
+  await begin(host.page, guest.page, 'checkers-board');
+  await expect(
+    guest.page.locator('.piece[role="button"]').first(),
+  ).toBeVisible();
+  await expect(host.page.locator('.piece[role="button"]')).toHaveCount(0);
+
+  await host.page.getByTestId('table-menu').click();
+  await host.page.getByTestId('menu-resign').click();
+  await host.page.getByTestId('confirm-yes').click();
+  for (const page of tables)
+    await expect(page.getByTestId('screen-result')).toBeVisible();
+  await expect(guest.page.getByTestId('tally')).toBeVisible();
+
+  // Another game, the same people.
+  await host.page.getByTestId('result-other').click();
+  await host.page.getByTestId('choose-chess').click();
+  await guest.page.getByTestId('result-again').click();
+  await begin(host.page, guest.page, 'chess-board');
+
+  for (const { messages, problems } of [host, guest]) {
+    expect(problems).toEqual([]);
+    expect(messages.join('\n')).not.toContain(secret);
+    expect(messages.join('\n')).not.toMatch(/content.security.policy/i);
+  }
+  await guest.close();
+  await host.close();
+});
+
+test('a guest reloads in the middle of a match and keeps the seat', async ({
+  browser,
+}) => {
+  const host = await player(browser);
+  const guest = await player(browser);
+  await guest.page.goto(await openRoom(host.page, product.site));
+  await enter(guest.page, 'Derya');
+  await expect(host.page.getByTestId('room-seats')).toContainText('Derya');
+  await begin(host.page, guest.page, 'checkers-board');
+  const tables = [host.page, guest.page];
+  expect(await moveOnce(tables, 1)).toBe(host.page);
+  await expect.poll(() => pieces(guest.page)).toEqual(await pieces(host.page));
+  expect(await moveOnce(tables, 2)).toBe(guest.page);
+  await expect.poll(() => pieces(host.page)).toEqual(await pieces(guest.page));
+  const before = await pieces(guest.page);
+
+  await guest.page.reload();
+  await expect(guest.page.getByTestId('checkers-board')).toBeVisible();
+  await expect.poll(() => pieces(guest.page)).toEqual(before);
+  expect(await moveOnce(tables, 3)).toBe(host.page);
+  await expect.poll(() => pieces(guest.page)).toEqual(await pieces(host.page));
+  expect(await moveOnce(tables, 4)).toBe(guest.page);
+  expect(guest.problems).toEqual([]);
+  await guest.close();
+  await host.close();
+});
+
+test('a knock by code is let in or turned away', async ({ browser }) => {
+  const host = await player(browser);
+  await openRoom(host.page, product.site);
+  const code = await host.page.getByTestId('room-code').innerText();
+  const knock = async (name: string) => {
+    const visitor = await player(browser, 390);
+    await visitor.page.goto(product.site);
+    await visitor.page.getByTestId('home-code-input').fill(code);
+    await visitor.page.getByTestId('home-code-submit').click();
+    await enter(visitor.page, name);
+    await expect(visitor.page.getByTestId('door-waiting')).toBeVisible();
+    await expect(host.page.getByTestId('room-knock')).toContainText(name);
+    return visitor;
+  };
+
+  const turnedAway = await knock('Nazlı');
+  await host.page.getByTestId('knock-turn-away').click();
+  await expect(turnedAway.page.getByTestId('door-refused')).toBeVisible();
+  await expectNoViolations(turnedAway.page);
+  await expect(host.page.getByTestId('room-seats')).not.toContainText('Nazlı');
+
+  const letIn = await knock('Derya');
+  await host.page.getByTestId('knock-let-in').click();
+  await expect(letIn.page.getByTestId('room-ready')).toBeEnabled(CONNECT);
+  await expect(host.page.getByTestId('room-seats')).toContainText('Derya');
+
+  // Leaving frees the seat.
+  await letIn.page.getByTestId('room-leave').click();
+  await expect(host.page.getByTestId('room-seats')).not.toContainText('Derya');
+  await turnedAway.close();
+  await letIn.close();
+  await host.close();
+});
+
+test('no room is made before it is asked for, and bots work without the service', async ({
+  browser,
+}) => {
+  const alone = await player(browser);
+  const asked: string[] = [];
+  await alone.page.context().route(`${product.service}/**`, (route) => {
+    asked.push(route.request().url());
+    return route.abort();
+  });
+  await alone.page.goto(`${product.site}/play/checkers`);
+  await expect(alone.page.getByTestId('room-invite')).toBeVisible();
+  expect(
+    await alone.page
+      .locator('meta[http-equiv="Content-Security-Policy"]')
+      .getAttribute('content'),
+  ).toContain(
+    `connect-src 'self' ${product.service} ${product.service.replace('http', 'ws')};`,
+  );
+  await alone.page.getByTestId('room-start').click();
+  await expect(alone.page.getByTestId('checkers-board')).toBeVisible();
+  await alone.page.locator('.piece[role="button"]').first().click();
+  await alone.page.locator('[data-target]').first().click();
+  // The bot answers.
+  await expect(
+    alone.page.locator('.piece[role="button"]').first(),
+  ).toBeVisible();
+  expect(asked, 'playing alone asks the service for nothing').toEqual([]);
+
+  await alone.page.goto(`${product.site}/play/checkers`);
+  await alone.page.getByTestId('room-invite').click();
+  await expect(alone.page.getByTestId('room-error')).toBeVisible();
+  expect(asked.length).toBeGreaterThan(0);
+  await alone.page.getByTestId('room-continue').click();
+  await expect(alone.page.getByTestId('checkers-board')).toBeVisible();
+  expect(alone.problems).toEqual([]);
+  await alone.close();
+});
+
+test('an overfilled lobby shows every player and lets the host free a seat', async ({
+  browser,
+}) => {
+  const host = await player(browser);
+  const guest = await player(browser);
+  const extra = await player(browser);
+  try {
+    const link = await openRoom(host.page, product.site);
+    await guest.page.goto(link);
+    await enter(guest.page, 'Derya');
+    await expect(host.page.getByTestId('room-seats')).toContainText('Derya');
+    await extra.page.goto(link);
+    await enter(extra.page, 'Nazlı');
+
+    await expect(host.page.getByTestId('room-seats')).toHaveAccessibleName(
+      /Derya.*Nazlı/,
+    );
+    await expect(host.page.getByTestId('room-start')).toBeDisabled();
+    await expect(host.page.getByTestId('room-over-capacity')).toBeVisible();
+    await host.page
+      .getByTestId('room-remove-player')
+      .filter({ hasText: 'Nazlı' })
+      .click();
+    await expect(host.page.getByTestId('room-over-capacity')).toHaveCount(0);
+    await begin(host.page, guest.page, 'checkers-board');
+  } finally {
+    await Promise.all([extra.close(), guest.close(), host.close()]);
+  }
+});

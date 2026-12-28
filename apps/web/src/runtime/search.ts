@@ -1,5 +1,5 @@
-/* A small opponent for trying the two board games. The rules packages have no bot yet; a stronger
-   one belongs beside the rules and in a worker. It looks two plies ahead and breaks ties by chance. */
+/* A small opponent for checkers and chess, whose modules export no bot. It looks two plies ahead
+   and breaks ties by chance. */
 
 export interface SearchRules<View, Action> {
   readonly moves: (view: View) => readonly Action[];
