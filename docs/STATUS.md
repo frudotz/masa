@@ -9,7 +9,7 @@ Phase 1, wave 2; started 2026-12-28 under the binding zero-cost constraint (mast
 | P-02 SDK, engine, protocol | merged after two independent reviews (`docs/research/P-02-review.md`); 145 tests and three browser engines pass |
 | P-03 room service | merged after three review rounds; 280 tests on local workerd, nothing deployed. Real Cloudflare behaviour stays BLOCKED until the first approved deploy |
 | P-04 transport and recovery | merged after three review rounds; 744 tests. Follow-ups on seats, rosters and offers after a rejoin merged (176 lobby and network tests). Loopback only, real networks wait for G1 |
-| P-06 game runtime | built on `feat/P-06-runtime`; an independent review found a way for a dealer to change a guest's card move and six smaller defects, being fixed before the merge. A relayed race of 4 takes 13 to 14 leases |
+| P-06 game runtime | merged; all five games locally, against bots and online. The review found seven defects, all fixed with regression tests; 603 tests. A relayed race of 4 takes 13 to 14 leases. Not yet connected to the interface |
 | P-09 manual connection | merged as an experimental mode after an independent review. With default settings and STUN off no browser connected; real phones and WebKit are BLOCKED |
 | G-02, G-03 draughts and chess rules | merged (rules only, no UI, bot or clock); perft and an independent capture search agree |
 | G-01 Kızma Birader | classic rules and bot replace the invented race; merged, 71 tests |
