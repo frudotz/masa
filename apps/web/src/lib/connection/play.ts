@@ -161,10 +161,19 @@ export async function seatOnline(snapshot: Snapshot): Promise<void> {
   if (get(session)?.key === start) return;
   const runtime = await onlineRuntime();
   if (get(session)?.key === start) return;
+  const { current } = get(router);
+  const latest = runtime.getSnapshot();
+  if (
+    current.screen !== 'table' ||
+    current.room !== room ||
+    current.gameId !== snapshot.game ||
+    latest.room?.match?.start !== start
+  )
+    return;
   openSession({
     key: start,
     gameId: snapshot.game,
-    names: snapshot.names,
+    names: latest.names,
     shared: false,
     room,
     feed: runtimeFeed(runtime, { shared: false, match: start }),
