@@ -36,17 +36,27 @@ const moves = 150
 console.log(`DO dealer, ${moves} moves (ASSUMED), 2 rows + 1 inbound message per move: +${moves * 2} rows -> ${Math.floor(LIMIT.rowsWritten / (moves * 2 + table['4p measured lifecycle'].rowsWritten))} matches/day`)
 console.log('Requests/s that exhaust the daily quota:', (LIMIT.workerReq / 86400).toFixed(2))
 
-// --- Zero-cost budget (ADR-0007): only part of the account quota belongs to this project ---
+// --- Zero-cost budget (ADR-0007). Structure from R-07's guard: fixed reservations, split and thresholds per resource ---
 const SHARE = 0.5 // ASSUMED default, other projects in the account use the rest
-const SPLIT = { rooms: 0.6, relay: 0.3, reserve: 0.1 } // reserve = resume, leave, clean-up of running rooms
-const worst = table['4p x3 safety']
-const own = Object.fromEntries(Object.entries(LIMIT).map(([k, v]) => [k, v * SHARE]))
-const byRows = own.rowsWritten * (1 - SPLIT.reserve) / worst.rowsWritten // relay writes no rows
-const byReq = own.doReq * SPLIT.rooms / worst.doReq, byWorker = own.workerReq * (1 - SPLIT.reserve) / worst.workerReq
-const roomsDay = Math.floor(Math.min(byRows, byReq, byWorker))
-const relayMsgs = own.doReq * SPLIT.relay * 20, relaySec = own.activeSec * SPLIT.relay
-// Unanimous commit (ADR-0003): guest proposal, one host broadcast fanned out by the relay, one vote per guest, certificate
-const perMove = n => 1 + 1 + (n - 1) + 1
-console.log(`Budget with ${SHARE * 100}% of the account: ${roomsDay} worst-case rooms/day, ${relayMsgs} relayed inbound messages/day, ${(relaySec * 1000 / relayMsgs).toFixed(0)} ms active time allowed per message`)
-console.table([2, 3, 4].flatMap(n => [60, 150, 300].map(moves => ({ players: n, moves, messages: perMove(n) * moves, relayedMatchesPerDay: Math.floor(relayMsgs / (perMove(n) * moves)), perMonth30: 30 * Math.floor(relayMsgs / (perMove(n) * moves)) }))))
-console.log('Worst cases, rooms per day'); console.table([1, 0.5, 0.25, 0].map(s => ({ accountShareLeft: s * 100 + '%', rooms: Math.floor(roomsDay * s / SHARE), relayed4p150: Math.floor(relayMsgs * s / SHARE / (perMove(4) * 150)) })))
+const LEASE = Number(process.argv[2] ?? 300) // relayed inbound messages per lease
+// Relay writes almost no rows, rooms use almost no active time: split each resource by who needs it.
+const SPLIT = {
+  workerReq: { rooms: 0.9, relay: 0, reserve: 0.1 },
+  doReq: { rooms: 0.6, relay: 0.3, reserve: 0.1 },
+  rowsWritten: { rooms: 0.85, relay: 0.05, reserve: 0.1 },
+  activeSec: { rooms: 0.3, relay: 0.6, reserve: 0.1 },
+}
+const w = table['4p x3 safety']
+// One Budget call and one ledger row are included. Active time is ASSUMED: 50 ms per event, 20 s per room.
+// (activeSecPerRoomBudget above is left-over allowance, NOT a cost.)
+const ROOM = { workerReq: w.workerReq, doReq: Math.ceil(w.doReq) + 1, rowsWritten: w.rowsWritten + 1, activeSec: 20 }
+const LEASE_COST = { workerReq: 0, doReq: LEASE / 20 + 1, rowsWritten: 1, activeSec: LEASE * 0.05 + 0.1 }
+const fit = (pool, c, share) => Object.keys(SPLIT).filter(k => c[k] > 0)
+  .map(k => [k, Math.floor(LIMIT[k] * share * SPLIT[k][pool] / c[k])]).sort((a, b) => a[1] - b[1])[0]
+const msgs = (n, moves) => (n + 2) * moves // MEASURED in R-07 for guest moves with the unanimous commit
+console.log(`Lease ${LEASE} messages. Thresholds: relay starts stop at 70%, code rooms at 85%, link rooms and renewals at 95%`)
+console.table([1, SHARE, 0.25, 0].map(share => {
+  const [roomLimit, rooms] = fit('rooms', ROOM, share), [relayLimit, leases] = fit('relay', LEASE_COST, share)
+  const m = (n, moves) => Math.floor(leases * 0.7 / Math.ceil(msgs(n, moves) / LEASE)) // no new relay match after 70%
+  return { share: share * 100 + '%', hardRooms: rooms, linkRooms: Math.floor(rooms * 0.95), roomLimit, leases, relayLimit, relayed2p150: m(2, 150), relayed4p150: m(4, 150), relayed4p300: m(4, 300) }
+}))

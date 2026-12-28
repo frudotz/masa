@@ -21,11 +21,15 @@ Use 1,075 rooms/day as the planning figure. A third of all rows are `setAlarm` c
 | 100 | 800 | 74% | yes, above the 70% alarm |
 | 1,000 | 8,000 | 744% | no |
 
-Not measured: DO active time. The budget is 94 active seconds per room at 1,075 rooms/day. It should hold with hibernation and no timers, and one non-hibernating object uses the daily allowance in about 28 hours. P-03 must measure it.
+Not measured: DO active time. The budget is 94 active seconds per room at 1,075 rooms/day. It is an allowance, not a cost. It should hold with hibernation and no timers, and one non-hibernating object uses the daily allowance in about 28 hours. P-03 must measure it.
 
-## Relay budget (added after the owner's zero-cost mandate)
+## Relay budget (zero-cost mandate, corrected after R-07)
 
-TURN is forbidden and no longer modelled. With half of the account quota for this project (ASSUMED), 483 worst-case rooms per day and 300,000 relayed inbound messages per day fit: about 500 fully relayed 2-player or 333 4-player matches of 150 moves. Messages per move follow the unanimous rule of ADR-0003: proposal, one broadcast, one vote per guest, certificate. Condition: at most 51 ms of active time per message, which R-07 must measure. Tables: `node experiments/r06-cost/model.mjs`; policy: ADR-0007.
+TURN is forbidden and no longer modelled. With half of the account quota (ASSUMED): 429 rooms per day, of which up to 327 relayed 2-player or 218 relayed 4-player matches of 150 moves. The policy and constants are in ADR-0007; `node experiments/r06-cost/model.mjs [lease size]` prints the tables.
+
+Corrections on the way, so that nobody reuses old figures:
+- 483 rooms and 333 relayed matches (first version) ignored lease rounding, thresholds and the budget calls.
+- 304 rooms and 170 to 206 matches (R-07 report) charged 94 s of active time per room. That figure was this model's left-over allowance, not a cost. It also gave relay 30% of the rows it does not need. R-07's code and results are unaffected; its constants are superseded by ADR-0007.
 
 ## A Durable Object dealer for card games
 
