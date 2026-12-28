@@ -1,0 +1,365 @@
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
+import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest';
+import { Storage } from '@masa/storage';
+import { Database } from '@masa/lobby';
+import { startLab } from '../../../../workers/signaling/test/lab';
+import type { Lab } from '../../../../workers/signaling/test/lab';
+import { network } from '../../../../packages/network/test/service';
+import { Locks, TestClock } from '../../../../packages/lobby/test/clock';
+import { Runtime } from './index';
+import type { GameId, Snapshot, Action } from './index';
+import { choose } from './rules';
+
+let lab: Lab;
+beforeAll(async () => {
+  lab = await startLab();
+});
+afterAll(() => lab.stop());
+const clients = new Set<Runtime>();
+afterEach(() => {
+  for (const client of clients) client.close();
+  clients.clear();
+});
+
+function until(
+  client: Runtime,
+  check: (s: Snapshot) => boolean,
+  label: string,
+): Promise<Snapshot> {
+  return new Promise((resolve, reject) => {
+    let stop = () => {};
+    const timer = setTimeout(() => {
+      const { revision, game, turn, seat, busy, waiting, room } =
+        client.getSnapshot();
+      stop();
+      reject(
+        new Error(
+          JSON.stringify({
+            label,
+            revision,
+            game,
+            turn,
+            seat,
+            busy,
+            waiting,
+            status: room?.matchStatus,
+            problem: room?.match?.problem,
+            refused: room?.match?.refusals,
+          }),
+        ),
+      );
+    }, 10000);
+    stop = client.subscribe((s) => {
+      if (!check(s)) return;
+      clearTimeout(timer);
+      queueMicrotask(() => stop());
+      resolve(s);
+    });
+  });
+}
+const games: GameId[] = [
+  'chess',
+  'checkers',
+  'fleet',
+  'color-cards',
+  'race-board',
+];
+test.each(games)(
+  'local %s finishes with only projected bot inputs',
+  async (game) => {
+    const storage = new Storage(new IDBFactory());
+    const client = new Runtime({ storage, thinkMs: 0 });
+    clients.add(client);
+    await client.startLocal(game, [
+      { name: 'A', bot: true },
+      { name: 'B', bot: true },
+    ]);
+    const end = await until(client, (s) => !!s.result, 'bots finish');
+    expect(end.revision).toBeGreaterThan(1);
+    expect(end.room).toBeNull();
+    expect(end.seat).toBeNull();
+    await client.rematch();
+    const next = client.getSnapshot();
+    expect(next.order[next.turn!]).toBe(1);
+    expect(next.result).toBeNull();
+  },
+);
+
+test('hotseat cards close between hands and after reload', async () => {
+  const storage = new Storage(new IDBFactory());
+  const client = new Runtime({ storage });
+  await client.startLocal('color-cards', [{ name: 'A' }, { name: 'B' }]);
+  expect(client.getSnapshot().handoff).toBe(true);
+  client.reveal();
+  expect(await client.act({ type: 'draw' })).toBe('accepted');
+  const before = client.getSnapshot();
+  client.close();
+  const restored = new Runtime({ storage });
+  expect(await restored.restoreLocal()).toBe(true);
+  expect(restored.getSnapshot().handoff).toBe(true);
+  restored.reveal();
+  expect(restored.getSnapshot().view).toEqual(before.view);
+  expect(await restored.act({ type: 'pass' })).toBe('accepted');
+  expect(restored.getSnapshot().view).toMatchObject({ hand: [] });
+  expect(restored.getSnapshot().handoff).toBe(true);
+  await restored.leave();
+  expect(await restored.restoreLocal()).toBe(false);
+});
+
+class Browser {
+  readonly net = network(lab);
+  readonly clock = new TestClock();
+  readonly locks = new Locks();
+  readonly factory = new IDBFactory();
+  client = this.open();
+  open() {
+    const client = new Runtime({
+      ...this.net.options,
+      clock: this.clock,
+      locks: this.locks,
+      rtc: null,
+      storage: new Storage(this.factory),
+      database: new Database(this.factory),
+    });
+    clients.add(client);
+    return client;
+  }
+  get now() {
+    return this.client.getSnapshot();
+  }
+  until(check: (s: Snapshot) => boolean, label: string) {
+    return until(this.client, check, label);
+  }
+  async reload() {
+    this.client.close();
+    this.client = this.open();
+    expect(await this.client.resume()).toBe(true);
+  }
+}
+
+const stable = (s: Snapshot) =>
+  !!s.result || (!s.busy && !!s.view && !s.room?.match?.pending);
+async function begin(players: Browser[], game: GameId) {
+  const [host, ...guests] = players as [Browser, ...Browser[]];
+  for (const guest of guests) {
+    await guest.until(
+      (s) => s.game === game && s.room?.matchStatus === 'lobby',
+      'new table',
+    );
+    guest.client.setReady();
+  }
+  await host.until(
+    (s) =>
+      s.room?.seats.length === players.length &&
+      s.room.seats.every((seat) => seat.ready && seat.connected),
+    'ready',
+  );
+  expect(host.client.startMatch()).toBeNull();
+  await Promise.all(players.map((p) => p.until(stable, 'start')));
+  await vi.waitFor(() =>
+    expect(
+      players.every((p) => !!p.client['session']?.['view']?.match.start),
+    ).toBe(true),
+  );
+}
+async function table(game: GameId, size = 2) {
+  const host = new Browser();
+  const players = [host];
+  const { secret } = await host.client.createRoom(game, 'A');
+  while (players.length < size) {
+    const guest = new Browser();
+    players.push(guest);
+    await guest.client.joinByInvite({
+      roomId: host.now.room!.room!,
+      secret,
+      playerName: 'P' + players.length,
+    });
+    await guest.until((s) => s.game === game, 'join');
+  }
+  await begin(players, game);
+  return players;
+}
+
+async function move(players: Browser[], action?: Action) {
+  const first = players[0]!.now;
+  const actor = players.find((p) => p.now.seat === first.turn)!;
+  const choice = action ?? choose(actor.now.view!, actor.now.seat!)!;
+  const answer = await actor.client.act(choice);
+  if (answer !== 'accepted')
+    throw new Error('Move failed: ' + answer + ' ' + choice.type);
+  await Promise.all(
+    players.map((p) =>
+      p.until(
+        (s) => s.revision > first.revision && stable(s),
+        'commit ' + choice.type,
+      ),
+    ),
+  );
+  return choice.type;
+}
+async function play(players: Browser[]) {
+  let count = 0,
+    rolls = 0;
+  while (!players[0]!.now.result) {
+    if (count % 12 === 11) {
+      await lab.advance(61000);
+      for (const p of players) p.clock.skip(61000);
+    }
+    if ((await move(players)) === 'roll') rolls++;
+    count++;
+  }
+  const result = players[0]!.now.result;
+  for (const p of players) {
+    expect(p.now.result).toEqual(result);
+    expect(p.net.state.errors.filter((code) => code !== 'offline')).toEqual([]);
+  }
+  const frames = players.reduce((sum, p) => sum + p.net.state.frames.length, 0);
+  if (process.env['MEASURE'])
+    console.log({
+      game: players[0]!.now.game,
+      seats: players.length,
+      count,
+      rolls,
+      frames,
+      revision: players[0]!.now.revision,
+    });
+  return frames;
+}
+test.each([
+  ...games.map((game) => [game, 2] as const),
+  ...[3, 4].flatMap((n) =>
+    (['color-cards', 'race-board'] as const).map((game) => [game, n] as const),
+  ),
+])(
+  'workerd %s %i',
+  async (game, n) => {
+    const players = await table(game, n);
+    expect(await play(players)).toBeLessThan(40 * 300);
+  },
+  120000,
+);
+
+test('two seats reload, rematch, rotate while keeping the dealer, and switch games', async () => {
+  const players = await table('color-cards');
+  const [host, guest] = players as [Browser, Browser];
+  await move(players);
+  for (const p of players) {
+    const before = p.now;
+    await p.reload();
+    for (const other of players)
+      await other.until(
+        (s) => stable(s) && s.revision === before.revision,
+        'resume',
+      );
+    expect(p.now.seat).toBe(before.seat);
+    expect(JSON.stringify(p.now.view) === JSON.stringify(before.view)).toBe(
+      true,
+    );
+  }
+  await play(players);
+  const wins = host.now.wins;
+  expect(host.now.suggestNewRoom).toBe(true);
+  expect(await host.client.rematch()).toBeNull();
+  await begin(players, 'color-cards');
+  expect(host.now.seat).toBe(0);
+  expect(guest.now.turn).toBe(1);
+  expect(guest.now.wins).toEqual(wins);
+  await move(players, { type: 'resign' });
+  expect(await host.client.changeGame('checkers')).toBeNull();
+  await begin(players, 'checkers');
+  await play(players);
+});
+
+test('only a granted departure removes a race player and changes the host', async () => {
+  const players = await table('race-board', 3);
+  const [host, heir, other] = players as [Browser, Browser, Browser];
+  const revision = host.now.revision;
+  expect(await host.client.act({ type: 'remove-seat', seat: 1 })).toBe(
+    'illegal-action',
+  );
+  await host.client['session']!.act({
+    type: 'remove-seat',
+    seat: 1,
+    removed: 1,
+  });
+  expect(host.now.revision).toBe(revision);
+  expect(host.now.room?.match?.refusals).toBe(1);
+  host.client.close();
+  await heir.until((s) => s.room?.matchStatus === 'paused', 'paused');
+  heir.clock.skip(8000);
+  await other.until((s) => !!s.room?.match?.removal, 'removal');
+  await vi.waitFor(() =>
+    expect(heir.client['session']?.['view']?.match.away.length).toBe(1),
+  );
+  expect(heir.client.continueWithoutSeat()).toBe(false);
+  await lab.advance(31000);
+  other.net.cut();
+  other.clock.skip(1000);
+  await heir.until((s) => !!s.room?.match?.removal?.possible, 'choice');
+  expect(heir.client.continueWithoutSeat()).toBe(true);
+  await other.until((s) => !!s.room?.match?.removal?.asked, 'consent');
+  expect(other.client.continueWithoutSeat()).toBe(true);
+  for (const p of [heir, other])
+    await p.until(
+      (s) =>
+        stable(s) &&
+        s.view !== null &&
+        'pawns' in s.view &&
+        s.view.status[0] === 'removed',
+      'certified removal',
+    );
+  await move([heir, other]);
+  await play([heir, other]);
+}, 60000);
+
+test('a guest leaves a hidden table without passing the deal', async () => {
+  const [host, guest, other] = (await table('color-cards', 3)) as [
+    Browser,
+    Browser,
+    Browser,
+  ];
+  await guest.client.leave();
+  for (const p of [host, other]) {
+    await p.until((s) => !!s.room?.match?.ended, 'left');
+    expect(p.now.room?.match?.removal).toBeNull();
+    expect(p.now.result).toBeNull();
+  }
+});
+
+test('restart after the draft with the die, before sending the opening', async () => {
+  const [host, guest] = (await table('race-board')) as [Browser, Browser];
+  const match = host.client['session']!.match!;
+  const { store, peers } = match['options'];
+  const save = store.save.bind(store);
+  const sent = vi.spyOn(peers, 'send');
+  let die = 0;
+  let delivered = 0;
+  const crash = Promise.withResolvers<void>();
+  store.save = async (start, version, change) => {
+    const saved = await save(start, version, change);
+    const draft = change.secret?.value as
+      { die: number; public: { s?: string } } | undefined;
+    if (saved && draft?.public.s) {
+      die = draft.die;
+      delivered = sent.mock.calls.length;
+      host.client.close();
+      crash.resolve();
+      throw new Error('Page gone before signing');
+    }
+    return saved;
+  };
+  expect(await host.client.act({ type: 'roll' })).toBe('accepted');
+  await crash.promise;
+  expect(die >= 1 && die <= 6).toBe(true);
+  const disk = await store.load(match.start, 0);
+  expect(disk?.record.localVote?.authorityDraft).toBe(true);
+  expect(disk?.record.head.revision).toBe(2);
+  expect(sent.mock.calls.length).toBe(delivered);
+  expect(guest.now.revision).toBeLessThan(3);
+  await host.reload();
+  for (const p of [host, guest]) {
+    await p.until((s) => stable(s) && s.revision === 3, 'same roll');
+    expect(p.now.events[0]).toMatchObject({ rolled: die });
+  }
+});

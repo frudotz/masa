@@ -28,7 +28,7 @@ import { Port } from './port';
 import type { Intent, Proposal, Table } from './port';
 
 type Detail = { c?: string; s?: string };
-type Draft = { public: Detail; future: string | null };
+type Draft = { die: number | null; public: Detail; future: string | null };
 type Step = {
   entry: Entry | null;
   round: DiceRound | null;
@@ -276,7 +276,11 @@ export class Replay extends Port {
       entry,
       round,
       requested,
-      draft: { public: detail, future },
+      draft: {
+        die: typeof facts === 'number' ? facts : null,
+        public: detail,
+        future,
+      },
       result: engine.result(next),
       event,
     };
