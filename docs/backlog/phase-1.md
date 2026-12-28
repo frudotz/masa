@@ -127,6 +127,8 @@ G1, P-02 ile aynı anda da yürüyebilir. G1 beklenen relay oranını verir; rel
     - Aynı test oyunu hotseat, bot ve çevrimiçi modda aynı motorla çalışır
     - Zar sırrı, sonucu içeren taslak kalıcı yazıldıktan sonra açılır (ADR-0002 madde 3); yeniden başlatmalı test bunu gösterir
     - race-board `remove-seat` girdisinin kanıtı yalnızca doğrulanmış GRANT'tan gelir ve her koltuk bunu denetler; sahte kanıtla koltuk çıkarma reddedilir
+    - Kızma Birader dört kişide yaklaşık 450 zar turu ister (botlarla ölçüldü); relay iletisi maç başına ölçülür, `experiments/r06-cost/model.mjs` güncellenir, sonraki zarın taahhüdü önceki iletiye eklenerek azaltılması denenir
+    - Rövanşta ilk oturan değişir; üç kişilik Kızma Birader'de ilk koltuk botlarla %37 kazanıyor
     - fleet: her cihaz kendi kopyasını yürütür; yerleşim ve tuz taahhüt imzalanmadan önce yalnızca kendi cihazına yazılır, girdi ve motor özetleri karşıya gitmez, ortak karşılaştırma izleyici görünümüyle yapılır
     - fleet: açılışın taahhüde uyduğu bilgisi her cihazda `opens` ile hesaplanır, kurucunun sözü alınmaz; 120 sn sınırını oda doğrular; `FLEET_*` mesajları ile imzalı `ACTION` arasından tek yol seçilir
     - fleet görünümü önce `matchOf` ile açılır; uzun görünümler relay'de tek alıcıya ayrı çerçeveyle gider; ekranda ve `packages/i18n` içinde ad "Amiral Battı", yarış oyununda "Kızma Birader" olur
