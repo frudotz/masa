@@ -9,6 +9,8 @@ import { network } from '../../../../packages/network/test/service';
 import { Locks, TestClock } from '../../../../packages/lobby/test/clock';
 import { Runtime } from './index';
 import type { GameId, Snapshot, Action } from './index';
+import { readPair, unpack } from '../../../../packages/network/src/packet';
+import { parseWire } from '@masa/protocol';
 import { choose } from './rules';
 
 let lab: Lab;
@@ -198,7 +200,42 @@ async function move(players: Browser[], action?: Action) {
   );
   return choice.type;
 }
+/** Count inbound frames at the last plaintext boundary, keeping only message kinds. */
+function meter(players: Browser[]) {
+  const counts: Record<string, number> = {};
+  let phase = 'other';
+  for (const p of players) {
+    const transport = p.client['session']!['transport']!;
+    const send = transport['sendFrame'].bind(transport);
+    transport['sendFrame'] = async (to, packets) => {
+      const kinds = new Set<string>();
+      for (const [, packet] of packets)
+        for (const item of unpack(packet) ?? []) {
+          const wire = readPair(item)?.[0] ?? item;
+          const value = parseWire(wire)?.payload;
+          kinds.add(
+            value
+              ? 'kind' in value
+                ? value.kind
+                : value.body.kind
+              : 'compact',
+          );
+        }
+      const key = phase + ' ' + [...kinds].sort().join('+');
+      counts[key] = (counts[key] ?? 0) + 1;
+      return send(to, packets);
+    };
+  }
+  return {
+    counts,
+    set: (action: Action) => {
+      phase = action.type;
+    },
+  };
+}
+
 async function play(players: Browser[]) {
+  const stats = meter(players);
   let count = 0,
     rolls = 0;
   while (!players[0]!.now.result) {
@@ -206,7 +243,10 @@ async function play(players: Browser[]) {
       await lab.advance(61000);
       for (const p of players) p.clock.skip(61000);
     }
-    if ((await move(players)) === 'roll') rolls++;
+    const actor = players.find((p) => p.now.seat === players[0]!.now.turn)!;
+    const choice = choose(actor.now.view!, actor.now.seat!)!;
+    stats.set(choice);
+    if ((await move(players, choice)) === 'roll') rolls++;
     count++;
   }
   const result = players[0]!.now.result;
@@ -222,6 +262,7 @@ async function play(players: Browser[]) {
       count,
       rolls,
       frames,
+      kinds: stats.counts,
       revision: players[0]!.now.revision,
     });
   return frames;
