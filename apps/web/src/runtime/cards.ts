@@ -144,8 +144,12 @@ export class Cards extends Port {
         data.action.type === 'remove-seat'
       )
         return null;
-      const sealed = await sealAction(sha, at, data.action, data.salt);
-      if (canonical(sealed) !== canonical(action.payload)) return null;
+      // Unlike the signed payload, the opening may hold values that have no canonical form.
+      const sealed = await sealAction(sha, at, data.action, data.salt).catch(
+        () => null,
+      );
+      if (!sealed || canonical(sealed) !== canonical(action.payload))
+        return null;
       const checked = colorCards.validate(engine.state, data.action, {
         actor: name(action.seat),
       });

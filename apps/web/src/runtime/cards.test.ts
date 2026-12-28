@@ -174,3 +174,13 @@ test('the public table has to follow from the move', async () => {
   expect(await check({ turn: 2 })).toBe(false);
   expect(await check({ sizes: [9, 7, 7] })).toBe(false);
 });
+
+test('the dealer refuses an opening without a canonical form', async () => {
+  const game = await deal(2);
+  const opening = {
+    action: { type: 'play', card: 1.5 },
+    salt: 'a'.repeat(64),
+  };
+  const intent = { seat: 1, payload: { sealed: start } } as unknown as Intent;
+  expect(await game.ports[0]!.decide(game.at, intent, opening)).toBeNull();
+});
