@@ -1,0 +1,18 @@
+{
+  "name": "@masa/lobby",
+  "version": "0.0.0",
+  "type": "module",
+  "private": true,
+  "exports": "./src/index.ts",
+  "scripts": {
+    "check:types": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
+  },
+  "dependencies": {
+    "@masa/game-engine": "workspace:*",
+    "@masa/game-sdk": "workspace:*",
+    "@masa/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "6.2.9"
+  }
+}

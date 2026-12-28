@@ -1,0 +1,485 @@
+import { bytesToHex } from '@masa/game-engine';
+import { authenticate, generateRoomKey, webCryptoP256 } from '@masa/protocol';
+import type { Body, Signed } from '@masa/protocol';
+import type { Clock } from './clock';
+import type { SeatRecord, SeatStore } from './seats';
+import { call, RoomError } from './service';
+import type {
+  Command,
+  Failure,
+  Invite,
+  RoomView,
+  ServerMessage,
+  Signal,
+} from './service';
+
+export type RoomDeps = {
+  /** Origin of the room service, without a slash at the end. */
+  readonly service: string;
+  readonly seats: SeatStore;
+  readonly clock: Clock;
+  readonly locks: Pick<LockManager, 'request'>;
+  readonly fetch: typeof fetch;
+  readonly WebSocket: typeof WebSocket;
+};
+
+/** Why the client stopped. It does not reconnect by itself from any of these. */
+export type StopReason =
+  | 'left'
+  /** The same seat was opened in another tab. */
+  | 'replaced'
+  | 'removed'
+  | 'expired'
+  | 'quota'
+  /** Too many failed attempts in a row. */
+  | 'unreachable';
+export type RoomStatus =
+  | { readonly state: 'connecting' | 'open' | 'waiting' }
+  | {
+      readonly state: 'stopped';
+      readonly reason: StopReason;
+      readonly resetAt: number | null;
+    };
+
+export type Roster = Signed<Body<'ROSTER'>>;
+export type RoomEvent =
+  | { readonly type: 'status' | 'view' | 'roster' }
+  | { readonly type: 'signal'; readonly from: number; readonly signal: Signal }
+  /** GRANT or BASE certificate, not yet verified. */
+  | { readonly type: 'evidence'; readonly wire: Uint8Array }
+  | { readonly type: 'frame'; readonly bytes: Uint8Array }
+  | { readonly type: 'failure'; readonly failure: Failure };
+
+const PROTOCOL = 'masa.v1';
+/** The service allows 60 messages in 10 s on one socket and hangs up above that. */
+const PACE = { limit: 50, ms: 10_000 };
+/** The service allows 10 resumes in 10 minutes, so ten tries take a little longer than six. */
+const BACKOFF = { first: 500, last: 120_000, tries: 10, rate: 60_000 };
+/** A connection that lasted this long resets the backoff. */
+const STEADY_MS = 30_000;
+const STOPS: Readonly<Record<number, StopReason>> = {
+  1000: 'left',
+  4001: 'replaced',
+  4003: 'removed',
+  4004: 'expired',
+};
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+const { subtle } = globalThis.crypto;
+
+function newToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replaceAll('=', '');
+}
+const hashOf = async (token: string) =>
+  bytesToHex(
+    new Uint8Array(await subtle.digest('SHA-256', encoder.encode(token))),
+  );
+const rawKey = async (key: CryptoKey) =>
+  bytesToHex(new Uint8Array(await subtle.exportKey('raw', key)));
+
+async function newRecord(room: string, token: string, now: number) {
+  const keys = await generateRoomKey(subtle);
+  return {
+    room,
+    current: token,
+    next: newToken(),
+    keys,
+    signingKey: await rawKey(keys.publicKey),
+    roomKey: null,
+    savedAt: now,
+  } satisfies SeatRecord;
+}
+
+type Entered = { readonly room: string; readonly ticket: string };
+
+/** One seat in one room: its credentials, its socket and the last state it was told. */
+export class RoomClient {
+  view: RoomView | null = null;
+  roster: Roster | null = null;
+  /** Known to the owner until the page is reloaded. Then only `rotate` brings a new one. */
+  invite: Invite | null = null;
+  /** End of the wait for the owner's answer, for a visitor who came with a code. */
+  knockUntil: number | null = null;
+  status: RoomStatus = { state: 'connecting' };
+  /** Fresh for each connection, so a counter never starts again under a used key. */
+  relayKeys: CryptoKeyPair | null = null;
+  private relayKey = '';
+  private socket: WebSocket | null = null;
+  private registered = false;
+  private turn = 0;
+  private failures = 0;
+  private incoming = Promise.resolve();
+  private readonly sent: number[] = [];
+  private backlog: (string | Uint8Array<ArrayBuffer>)[] = [];
+  private cancelDrain = () => {};
+  private cancelRetry = () => {};
+  private cancelSteady = () => {};
+
+  private constructor(
+    private readonly deps: RoomDeps,
+    private record: SeatRecord,
+    private readonly listener: (event: RoomEvent) => void,
+  ) {}
+
+  static async create(
+    deps: RoomDeps,
+    name: string,
+    listener: (event: RoomEvent) => void,
+  ): Promise<RoomClient> {
+    const token = newToken();
+    const answer = await call<Entered & Invite>(
+      deps.fetch,
+      deps.service + '/v1/create',
+      { name, resume: await hashOf(token) },
+      deps.clock.now(),
+    );
+    const client = await RoomClient.seated(deps, answer.room, token, listener);
+    client.invite = { secret: answer.secret, code: answer.code };
+    void client.connect(answer.ticket);
+    return client;
+  }
+
+  /** `invite` is the content of a link, or a code that lets the visitor knock. */
+  static async join(
+    deps: RoomDeps,
+    invite:
+      | { readonly room: string; readonly secret: string }
+      | { readonly code: string },
+    name: string,
+    listener: (event: RoomEvent) => void,
+  ): Promise<RoomClient> {
+    const token = newToken();
+    const resume = await hashOf(token);
+    const enter = () =>
+      call<Entered>(
+        deps.fetch,
+        deps.service + '/v1/join',
+        { ...invite, name, resume },
+        deps.clock.now(),
+      );
+    if ('code' in invite) {
+      const answer = await enter();
+      const client = await RoomClient.seated(
+        deps,
+        answer.room,
+        token,
+        listener,
+      );
+      void client.connect(answer.ticket);
+      return client;
+    }
+    // Stored first: if the answer gets lost, the seat can still be resumed.
+    const client = await RoomClient.seated(deps, invite.room, token, listener);
+    try {
+      const { ticket } = await enter();
+      void client.connect(ticket);
+      return client;
+    } catch (error) {
+      if (error instanceof RoomError && error.code !== 'unreachable')
+        await deps.seats.delete(invite.room).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  /** Takes a stored seat again, by default the last one. Null if there is none. */
+  static async resume(
+    deps: RoomDeps,
+    room: string | null,
+    listener: (event: RoomEvent) => void,
+  ): Promise<RoomClient | null> {
+    const record = await (room ? deps.seats.get(room) : deps.seats.latest());
+    if (!record) return null;
+    const client = new RoomClient(deps, record, listener);
+    void client.connect();
+    return client;
+  }
+
+  private static async seated(
+    deps: RoomDeps,
+    room: string,
+    token: string,
+    listener: (event: RoomEvent) => void,
+  ): Promise<RoomClient> {
+    const record = await newRecord(room, token, deps.clock.now());
+    try {
+      await deps.seats.put(record);
+    } catch {
+      throw new RoomError('storage');
+    }
+    return new RoomClient(deps, record, listener);
+  }
+
+  get room(): string {
+    return this.record.room;
+  }
+  get keys(): CryptoKeyPair {
+    return this.record.keys;
+  }
+  get signingKey(): string {
+    return this.record.signingKey;
+  }
+  get open(): boolean {
+    return this.registered;
+  }
+
+  /** False if there is no connection. Nothing is kept for later: state is sent again instead. */
+  send(message: Command | string | Uint8Array<ArrayBuffer>): boolean {
+    if (!this.registered) return false;
+    this.push(
+      typeof message === 'string' || message instanceof Uint8Array
+        ? message
+        : JSON.stringify(message),
+    );
+    return true;
+  }
+
+  sendWire(wire: Uint8Array): boolean {
+    return this.send(decoder.decode(wire));
+  }
+
+  /** Starts again after `stopped` or during a long wait. */
+  retry(): void {
+    const { status } = this;
+    if (
+      status.state === 'open' ||
+      status.state === 'connecting' ||
+      (status.state === 'stopped' &&
+        ['left', 'removed', 'expired'].includes(status.reason))
+    )
+      return;
+    this.failures = 0;
+    this.cancelRetry();
+    void this.connect();
+  }
+
+  /** Gives the seat up and forgets it. */
+  async leave(): Promise<void> {
+    this.send({ type: 'leave' });
+    this.stop('left');
+    await this.deps.seats.delete(this.room).catch(() => undefined);
+  }
+
+  /** Ends the connection only. The seat can be resumed. */
+  close(): void {
+    this.turn++;
+    this.hangUp();
+    this.cancelRetry();
+  }
+
+  private async connect(first?: string): Promise<void> {
+    const turn = ++this.turn;
+    this.setStatus({ state: 'connecting' });
+    try {
+      const ticket = first ?? (await this.resume());
+      const relayKeys = (await subtle.generateKey(
+        { name: 'ECDH', namedCurve: 'P-256' },
+        false,
+        ['deriveBits'],
+      )) as CryptoKeyPair;
+      const relayKey = await rawKey(relayKeys.publicKey);
+      if (turn !== this.turn) return;
+      const url = this.deps.service.replace(/^http/, 'ws') + '/v1/socket';
+      const socket = new this.deps.WebSocket(url, [
+        PROTOCOL,
+        `${this.room}.${ticket}`,
+      ]);
+      socket.binaryType = 'arraybuffer';
+      this.socket = socket;
+      // The old one still names the relay key of the last connection.
+      this.roster = null;
+      this.relayKeys = relayKeys;
+      this.relayKey = relayKey;
+      socket.onmessage = ({ data }) => {
+        this.incoming = this.incoming.then(async () => {
+          if (this.socket === socket) await this.receive(data);
+        });
+      };
+      socket.onclose = ({ code }) => {
+        this.incoming = this.incoming.then(() => {
+          if (this.socket === socket) this.closed(code);
+        });
+      };
+    } catch (error) {
+      if (turn === this.turn) this.failed(error);
+    }
+  }
+
+  /** ADR-0004: the replacement is stored before it is announced, so a lost answer is harmless. */
+  private async resume(): Promise<string> {
+    const { deps, room } = this;
+    return deps.locks.request('masa-seat:' + room, async () => {
+      const record = await deps.seats.get(room);
+      if (!record) throw new RoomError('refused');
+      const { ticket } = await call<Entered>(
+        deps.fetch,
+        deps.service + '/v1/resume',
+        {
+          room,
+          current: record.current,
+          next: await hashOf(record.next),
+        },
+        deps.clock.now(),
+      );
+      await this.save({
+        ...record,
+        current: record.next,
+        next: newToken(),
+        savedAt: deps.clock.now(),
+      });
+      return ticket;
+    });
+  }
+
+  private async save(record: SeatRecord): Promise<void> {
+    await this.deps.seats.put(record);
+    this.record = record;
+  }
+
+  private failed(error: unknown): void {
+    if (!(error instanceof RoomError)) return this.wait(0);
+    if (error.code === 'refused') {
+      this.stop('expired');
+      void this.deps.seats.delete(this.room).catch(() => undefined);
+    } else if (error.code === 'quota') this.stop('quota', error.resetAt);
+    else this.wait(error.code === 'rate' ? BACKOFF.rate : 0);
+  }
+
+  private closed(code: number): void {
+    this.hangUp();
+    const reason = STOPS[code];
+    if (!reason) return this.wait(code === 4008 ? BACKOFF.rate : 0);
+    this.stop(reason);
+    if (reason !== 'replaced')
+      void this.deps.seats.delete(this.room).catch(() => undefined);
+  }
+
+  private wait(least: number): void {
+    if (this.failures >= BACKOFF.tries) return this.stop('unreachable');
+    const delay = Math.min(BACKOFF.last, BACKOFF.first * 2 ** this.failures++);
+    this.setStatus({ state: 'waiting' });
+    this.cancelRetry = this.deps.clock.after(
+      Math.max(least, delay * (0.75 + Math.random() / 2)),
+      () => void this.connect(),
+    );
+  }
+
+  private stop(reason: StopReason, resetAt: number | null = null): void {
+    this.turn++;
+    this.hangUp();
+    this.cancelRetry();
+    this.setStatus({ state: 'stopped', reason, resetAt });
+  }
+
+  private hangUp(): void {
+    const { socket } = this;
+    this.socket = null;
+    this.registered = false;
+    this.backlog = [];
+    this.cancelDrain();
+    this.cancelSteady();
+    // The service counts a normal close as an absence, not as leaving.
+    if (socket && socket.readyState < 2) socket.close(1000);
+  }
+
+  private setStatus(status: RoomStatus): void {
+    this.status = status;
+    this.listener({ type: 'status' });
+  }
+
+  private push(data: string | Uint8Array<ArrayBuffer>): void {
+    this.backlog.push(data);
+    this.drain();
+  }
+
+  private drain(): void {
+    this.cancelDrain();
+    const now = this.deps.clock.now();
+    while (this.sent.length > 0 && now - this.sent[0]! >= PACE.ms)
+      this.sent.shift();
+    while (this.backlog.length > 0 && this.sent.length < PACE.limit) {
+      this.sent.push(now);
+      this.socket?.send(this.backlog.shift()!);
+    }
+    if (this.backlog.length > 0)
+      this.cancelDrain = this.deps.clock.after(
+        PACE.ms - (now - this.sent[0]!),
+        () => this.drain(),
+      );
+  }
+
+  private async receive(data: unknown): Promise<void> {
+    if (data instanceof ArrayBuffer)
+      return this.listener({ type: 'frame', bytes: new Uint8Array(data) });
+    if (typeof data !== 'string') return;
+    if (data.startsWith('{"payload":')) return this.wire(encoder.encode(data));
+    let message: ServerMessage;
+    try {
+      message = JSON.parse(data) as ServerMessage;
+    } catch {
+      return;
+    }
+    switch (message.type) {
+      case 'room':
+        return this.seen(message);
+      case 'invite':
+        this.invite = { secret: message.secret, code: message.code };
+        return this.listener({ type: 'view' });
+      case 'knock':
+        this.knockUntil = message.until;
+        return this.listener({ type: 'view' });
+      case 'description':
+      case 'candidates': {
+        const { from, ...signal } = message;
+        return this.listener({ type: 'signal', from, signal });
+      }
+      case 'error':
+        return this.listener({ type: 'failure', failure: message });
+    }
+  }
+
+  private async seen(view: RoomView): Promise<void> {
+    if (view.room !== this.room) return;
+    if (this.record.roomKey === null)
+      // Without the pin the seat still works. The next resume stores it.
+      await this.save({ ...this.record, roomKey: view.roomKey }).catch(
+        () => (this.record = { ...this.record, roomKey: view.roomKey }),
+      );
+    if (view.roomKey !== this.record.roomKey) return;
+    this.view = view;
+    this.knockUntil = null;
+    if (!this.registered && this.socket) {
+      this.registered = true;
+      const { signingKey, relayKey } = this;
+      this.push(JSON.stringify({ type: 'register', signingKey, relayKey }));
+      this.cancelSteady = this.deps.clock.after(
+        STEADY_MS,
+        () => (this.failures = 0),
+      );
+      this.setStatus({ state: 'open' });
+    }
+    this.listener({ type: 'view' });
+  }
+
+  private async wire(wire: Uint8Array): Promise<void> {
+    if (!this.view || !this.record.roomKey) return;
+    const { room, record, view } = this;
+    const packet = await authenticate(wire, webCryptoP256(subtle), {
+      room,
+      roomKey: record.roomKey!,
+      match: view.match.id,
+    });
+    const message = packet?.message;
+    if (message && 'body' in message) {
+      if (message.body.kind !== 'ROSTER') return;
+      this.roster = { body: message.body, sig: message.sig };
+      return this.listener({ type: 'roster' });
+    }
+    // Needs the START to be verified. The match does that.
+    this.listener({ type: 'evidence', wire });
+  }
+}
