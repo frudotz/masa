@@ -153,6 +153,6 @@ export type ErrorCode =
   /** The relay frame belongs to another epoch. */
   | 'epoch'
   | 'relay-off'
-  /** The storage failed. Nothing changed. */
+  /** The storage failed or something else came first. Nothing changed. */
   | 'unavailable'
   | 'quota';

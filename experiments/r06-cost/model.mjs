@@ -50,7 +50,7 @@ const w = table['4p x3 safety']
 // One Budget call and one ledger row are included. Active time is ASSUMED: 50 ms per event, 20 s per room.
 // (activeSecPerRoomBudget above is left-over allowance, NOT a cost.)
 const ROOM = { workerReq: w.workerReq, doReq: Math.ceil(w.doReq) + 1, rowsWritten: w.rowsWritten + 1, activeSec: 20 }
-const LEASE_COST = { workerReq: 0, doReq: LEASE / 20 + 1, rowsWritten: 1, activeSec: LEASE * 0.05 + 0.1 }
+const LEASE_COST = { workerReq: 0, doReq: LEASE / 20 + 1, rowsWritten: 2 /* ledger, and the room's own count (P-03) */, activeSec: LEASE * 0.05 + 0.1 }
 const fit = (pool, c, share) => Object.keys(SPLIT).filter(k => c[k] > 0)
   .map(k => [k, Math.floor(LIMIT[k] * share * SPLIT[k][pool] / c[k])]).sort((a, b) => a[1] - b[1])[0]
 const msgs = (n, moves) => (n + 2) * moves // MEASURED in R-07 for guest moves with the unanimous commit
@@ -67,13 +67,13 @@ console.table([1, SHARE, 0.25, 0].map(share => {
 // doReq = calls + alarms + Budget calls + socket messages / 20. Rows include alarms and the ledger.
 const P03_ROOM = {
   2: { workerReq: 8, doReq: 11.85, rowsWritten: 19 },
-  3: { workerReq: 10, doReq: 14.55, rowsWritten: 29 },
-  4: { workerReq: 12, doReq: 17.05, rowsWritten: 33 },
+  3: { workerReq: 10, doReq: 14.6, rowsWritten: 29 },
+  4: { workerReq: 12, doReq: 17.15, rowsWritten: 33 },
 }
 const P03_RELAYED_MATCH = {
-  2: { workerReq: 0, doReq: 32, rowsWritten: 2 },
-  3: { workerReq: 0, doReq: 40.5, rowsWritten: 3 },
-  4: { workerReq: 0, doReq: 48, rowsWritten: 3 },
+  2: { workerReq: 0, doReq: 32, rowsWritten: 4 },
+  3: { workerReq: 0, doReq: 40.5, rowsWritten: 6 },
+  4: { workerReq: 0, doReq: 48, rowsWritten: 6 },
 }
 const P03_UNCOUNTED_ROWS = 1 // later removal of the code row; rows of deleteAll() are not known locally
 console.log('P-03 measured room (create, START, resume, reload, change of members if 3+, end) and relayed match of 150 moves')
@@ -84,3 +84,18 @@ console.table(Object.fromEntries([2, 3, 4].flatMap(n => {
   return [[`${n}p room`, { ...room, ...share(room), 'rooms/day, whole quota, no safety': perDay }],
     [`${n}p relayed match`, { ...P03_RELAYED_MATCH[n], leases: Math.ceil(msgs(n, 150) / LEASE) }]]
 })))
+
+// P-03 limits against one attacker, at the default share. Per action: MEASURED in cost.test.ts ("attacker").
+const P03_CAP = { blocks: 5, leases: 40, entriesPerMinute: 30, createsPerMinute: 5 } // limits.ts and wrangler.toml
+{
+  const [, rooms] = fit('rooms', ROOM, SHARE), [, leases] = fit('relay', LEASE_COST, SHARE)
+  const entries = P03_CAP.entriesPerMinute * 1440, creates = P03_CAP.createsPerMinute * 1440
+  console.log('P-03: most that one attacker can use of a day')
+  console.table({
+    'one room: % of the room blocks': +(100 * P03_CAP.blocks / rooms).toFixed(1),
+    'one room: % of the relay leases': +(100 * P03_CAP.leases / leases).toFixed(1),
+    'one address, joins, resumes, sockets: % of account DO requests': 100 * entries / LIMIT.doReq,
+    'one address, creates (2 DO requests each): % of account DO requests': 100 * creates * 2 / LIMIT.doReq,
+    'one address: minutes until no new rooms today': Math.ceil(rooms * 0.95 / P03_CAP.createsPerMinute),
+  })
+}

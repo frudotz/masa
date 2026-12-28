@@ -36,13 +36,18 @@ export async function lose(lab: Lab, seats: readonly Client[], lost: Client) {
   return others;
 }
 
+/** Every remaining seat asks, and the way back closes. */
+export async function askRemoval(others: readonly Client[], seat: number) {
+  for (const other of others) other.send({ type: 'remove', seat });
+  await seen(others, ({ view }) => view.match.removal?.seat === seat);
+}
+
 const closesTheWayBackFirst: Rule = {
   name: 'the way back is durably closed before seats may consent',
   async check(lab) {
     const { room, seats, start } = await lab.match(3);
     const others = await lose(lab, seats, seats[2]!);
-    others[1]!.send({ type: 'remove', seat: 2 });
-    await seen(others, ({ view }) => view.match.removal !== null);
+    await askRemoval(others, 2);
     // From here an honest seat may promise to sign nothing more. The object may also restart now.
     await lab.evict(room);
     const back = await seats[2]!.reconnect();
@@ -80,8 +85,7 @@ const oneGrantPerEpoch: Rule = {
   async check(lab) {
     const { room, seats, start } = await lab.match(4);
     const others = await lose(lab, seats, seats[3]!);
-    others[0]!.send({ type: 'remove', seat: 3 });
-    await seen(others, ({ view }) => view.match.removal !== null);
+    await askRemoval(others, 3);
     const consents = await Promise.all(
       others.map((seat) => consentOf(seat, 3, start.tip)),
     );

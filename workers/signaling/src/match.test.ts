@@ -15,7 +15,7 @@ import {
   token,
 } from '../test/lab';
 import type { Client, Lab } from '../test/lab';
-import { guest, lose, seen } from '../test/rules';
+import { askRemoval, guest, lose, seen } from '../test/rules';
 
 let lab: Lab;
 beforeAll(async () => {
@@ -32,8 +32,7 @@ async function removeSeat(
 ) {
   const seat = lost.seat;
   const others = await lose(lab, seats, lost);
-  others[0]!.send({ type: 'remove', seat });
-  await seen(others, ({ view }) => view.match.removal !== null);
+  await askRemoval(others, seat);
   for (const other of others)
     other.wire(await consentOf(other, seat, tip, epoch));
   const grant = await others[0]!.when(() =>
@@ -199,10 +198,7 @@ describe('absence', () => {
     expect(await host.outcome(remove)).toBe('refused');
     second.send({ type: 'return' });
     await seen(seats, ({ view }) => view.match.away.length === 1);
-    host.send(remove);
-    await seen(seats, ({ view }) => view.match.removal?.seat === 3);
-    // A second request does not start the 30 s again.
-    expect(await first.outcome(remove)).toBe('refused');
+    await askRemoval([host, first, second], 3);
   });
 
   test.each([
@@ -228,8 +224,7 @@ describe('absence', () => {
     seats[1]!.send({ type: 'leave' });
     const others = [seats[0]!, seats[2]!];
     await seen(others, ({ view }) => view.match.away[0]?.gone === true);
-    others[0]!.send({ type: 'remove', seat: 1 });
-    await seen(others, ({ view }) => view.match.removal?.seat === 1);
+    await askRemoval(others, 1);
   });
 
   test('its number stays reserved until the next match', async () => {
@@ -254,6 +249,19 @@ describe('absence', () => {
     );
   });
 });
+
+/** Waits until everything this seat sent is answered. Returns the number of frames so far. */
+async function answered(seat: Client): Promise<number> {
+  const from = seat.frames.length;
+  seat.send('x');
+  return seat.when(() => {
+    const at = seat.frames.findIndex(
+      (frame, index) =>
+        index >= from && frame.type === 'error' && frame.code === 'format',
+    );
+    return at >= 0 && at + 1;
+  });
+}
 
 describe('change of members', () => {
   test('host lost: GRANT names the lowest seat, BASE opens, and a second change works', async () => {
@@ -319,8 +327,7 @@ describe('change of members', () => {
     const { room, seats, start } = await lab.match(3);
     const others = await lose(lab, seats, seats[2]!);
     await lab.evict(room);
-    others[0]!.send({ type: 'remove', seat: 2 });
-    await seen(others, ({ view }) => view.match.removal !== null);
+    await askRemoval(others, 2);
     const consents = await Promise.all(
       others.map((seat) => consentOf(seat, 2, start.tip)),
     );
@@ -365,8 +372,7 @@ describe('change of members', () => {
     });
     const { room, seats, start } = await crashing.match(3);
     const others = await lose(crashing, seats, seats[2]!);
-    others[0]!.send({ type: 'remove', seat: 2 });
-    await seen(others, ({ view }) => view.match.removal !== null);
+    await askRemoval(others, 2);
     for (const seat of others) seat.wire(await consentOf(seat, 2, start.tip));
     expect(await others[1]!.refusal('x')).toBe('format');
     expect(others[0]!.grants()).toEqual([]);
@@ -388,31 +394,39 @@ describe('change of members', () => {
       const consents = await Promise.all(
         others.map((seat) => consentOf(seat, 2, start.tip)),
       );
-      const messages = [
-        () => back.send({ type: 'return' }),
-        () => others[0]!.send({ type: 'remove', seat: 2 }),
-        () => others[1]!.send({ type: 'remove', seat: 2 }),
-      ];
-      if (round % 2) messages.reverse();
-      for (const send of messages) send();
-      await seen(
-        others,
-        ({ view }) =>
-          view.match.removal !== null || view.match.away.length === 0,
-      );
+      const remove = { type: 'remove', seat: 2 };
+      const returning = () => back.send({ type: 'return' });
+      const removing = () => others.forEach((seat) => seat.send(remove));
+      const decided = () =>
+        seen(
+          others,
+          ({ view }) =>
+            view.match.removal !== null || view.match.away.length === 0,
+        );
+      // Which socket wins a race is up to the machine. So the first two rounds fix the order, one
+      // for each outcome, and the others send everything at once.
+      const [first, second] =
+        round % 2 ? [removing, returning] : [returning, removing];
+      first!();
+      if (round < 2) await decided();
+      second!();
+      await decided();
       const removed = others[0]!.view.match.removal !== null;
+      // Answers to the messages above must not be mistaken for answers to the consents.
+      const from = await Promise.all(others.map(answered));
       others.forEach((seat, index) => seat.wire(consents[index]!));
       if (removed) {
         await seen(others, (seat) => seat.grants().length > 0);
         expect(await back.outcome({ type: 'return' })).toBe('removed');
       } else {
-        for (const seat of others)
-          await seat.when(() =>
-            seat.frames.some(
-              (frame) => frame.type === 'error' && frame.code === 'refused',
-            ),
-          );
-        expect(others.flatMap((seat) => seat.grants())).toEqual([]);
+        await Promise.all(others.map(answered));
+        others.forEach((seat, index) => {
+          const errors = seat.frames
+            .slice(from[index])
+            .flatMap((frame) => (frame.type === 'error' ? [frame.code] : []));
+          expect(errors).toEqual(['refused', 'format']);
+          expect(seat.grants()).toEqual([]);
+        });
       }
       outcomes.add(removed ? 'removed' : 'returned');
     }
@@ -422,8 +436,7 @@ describe('change of members', () => {
   test('a blink of another seat does not cancel the permission', async () => {
     const { seats, start } = await lab.match(4);
     const others = await lose(lab, seats, seats[3]!);
-    others[0]!.send({ type: 'remove', seat: 3 });
-    await seen(others, ({ view }) => view.match.removal !== null);
+    await askRemoval(others, 3);
     others[0]!.send({ type: 'missing', seat: 1 });
     await seen(others, ({ view }) => view.match.away.length === 2);
     others[1]!.send({ type: 'return' });
@@ -452,8 +465,7 @@ describe('change of members', () => {
     await lab.evict(room);
     remaining[1]!.wire(opening);
     await seen(remaining, ({ view }) => view.match.epoch?.open === true);
-    remaining[0]!.send(remove);
-    await seen(remaining, ({ view }) => view.match.removal?.seat === 2);
+    await askRemoval(remaining, 2);
     for (const seat of remaining)
       seat.wire(await consentOf(seat, 2, start.tip, 2));
     const next = await remaining[0]!.when(() =>
@@ -470,8 +482,7 @@ describe('change of members', () => {
     await seen(others, ({ view }) => view.match.epoch?.open === true);
     const [host, late, lost] = others as [Client, Client, Client];
     await lose(lab, others, lost);
-    host.send({ type: 'remove', seat: 2 });
-    await seen([host, late], ({ view }) => view.match.removal !== null);
+    await askRemoval([host, late], 2);
     // `late` was busy and ignored all of that. Now it is done, and the room answers it alone.
     await lab.evict(room);
     const window = {
@@ -562,8 +573,7 @@ describe('change of members', () => {
     expect(await host.refusedWire(await consentOf(host, 3, start.tip))).toBe(
       'refused',
     );
-    host.send({ type: 'remove', seat: 3 });
-    await seen(others, ({ view }) => view.match.removal !== null);
+    await askRemoval(others, 3);
     const foreign = await consentOf(first, 3, start.tip);
     for (const consent of [
       foreign, // sent by another seat
@@ -599,8 +609,7 @@ describe('change of members', () => {
   test('a resumed seat of a running match can still consent', async () => {
     const { room, seats, start } = await lab.match(3);
     const others = await lose(lab, seats, seats[2]!);
-    others[0]!.send({ type: 'remove', seat: 2 });
-    await seen(others, ({ view }) => view.match.removal !== null);
+    await askRemoval(others, 2);
     const next = token();
     const { body } = await lab.post('/v1/resume', {
       room,

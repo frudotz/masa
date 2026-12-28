@@ -4,6 +4,7 @@ import { dayOf } from './ledger';
 import type { Denied } from './ledger';
 import { HTTP_BODY_BYTES } from './limits';
 import { isCreate, isJoin, isKnock, isResume, PROTOCOL } from './messages';
+import { networkOf } from './network';
 import type { Refused, TooOften } from './room';
 import { randomBase32, sha256 } from './secrets';
 
@@ -23,6 +24,7 @@ const STATUS: Readonly<Record<Failed['reason'], number>> = {
   rate: 429,
   daily: 503,
   unknown: 503,
+  room: 503,
 };
 
 /** `quota` always says when to try again. Every refusal by a room looks the same. */
@@ -34,18 +36,16 @@ const failure = (failed: Failed): object =>
 function allowed(origin: string | null, url: URL, env: Env): origin is string {
   return (
     origin !== null &&
-    (origin === url.origin || env.ALLOWED_ORIGINS.split(',').includes(origin))
+    origin !== '' &&
+    (origin === url.origin ||
+      env.ALLOWED_ORIGINS.split(',').some((item) => item.trim() === origin))
   );
 }
 
-/** For the platform's rate limiter only, and never stored. IPv6 is cut to /64. */
+/** For the platform's rate limiter only, and never stored. */
 function clientKey(request: Request): Promise<string> {
-  const address = request.headers.get('CF-Connecting-IP') ?? '';
-  const network = address.includes(':')
-    ? address.split(':').slice(0, 4).join(':')
-    : address;
-  const { pathname } = new URL(request.url);
-  return sha256(`${dayOf(Date.now())} ${pathname} ${network}`);
+  const network = networkOf(request.headers.get('CF-Connecting-IP') ?? '');
+  return sha256(`${dayOf(Date.now())} ${network}`);
 }
 
 async function limited(rate: RateLimit, request: Request): Promise<boolean> {
@@ -87,9 +87,10 @@ async function enter(
   if (path === '/v1/join' && isKnock(input)) {
     if (await limited(env.ENTER_RATE, request)) return tooOften;
     const { code, ...guest } = input;
-    // An unknown code takes the same way as a known one and gets the same answer.
+    // The answer is the same for a wrong code. Only its time may tell, and a code gives a knock.
     const room = await budgetOf(env).resolve(await sha256(code));
-    return env.ROOMS.getByName(room ?? 'unknown').knock(code, guest);
+    if (room === null) return { ok: false, reason: 'refused' };
+    return env.ROOMS.getByName(room).knock(code, guest);
   }
   return malformed;
 }

@@ -54,10 +54,8 @@ describe('admission', () => {
       expect({ status, text }).toEqual(REFUSED);
   });
 
-  test('S-01 known and unknown targets take the same number of steps', async () => {
-    const { room, code, seats } = await lab.table(2);
-    seats[0]!.send({ type: 'lock', locked: true });
-    await seen(seats, ({ view }) => view.locked);
+  test('S-01 known and unknown rooms take the same number of steps', async () => {
+    const { room } = await lab.create().then(({ body }) => body);
     const steps = async (body: object) => {
       await lab.counts();
       await lab.post('/v1/join', { ...body, ...guest().body });
@@ -65,7 +63,6 @@ describe('admission', () => {
       return { requests, budgetRequests, rows };
     };
     const secret = 'A'.repeat(22);
-    expect(await steps({ code })).toEqual(await steps({ code: 'AAAAAAAA' }));
     expect(await steps({ room, secret })).toEqual(
       await steps({ room: 'B'.repeat(24), secret }),
     );
@@ -609,13 +606,12 @@ describe('hostile input', () => {
 
   test('a flood closes the sender only, and hibernation does not reset the count', async () => {
     const { room, seats } = await lab.table(2);
-    for (let index = 0; index < 40; index++) seats[1]!.send('x');
-    await seats[1]!.when(
-      () =>
-        seats[1]!.frames.filter(({ type }) => type === 'error').length === 40,
-    );
+    const valid = { type: 'state', match: null };
+    const { length } = seats[1]!.frames;
+    for (let index = 0; index < 40; index++) seats[1]!.send(valid);
+    await seats[1]!.when(() => seats[1]!.frames.length === length + 40);
     await lab.evict(room);
-    for (let index = 0; index < 21; index++) seats[1]!.send('x');
+    for (let index = 0; index < 21; index++) seats[1]!.send(valid);
     expect(await seats[1]!.closed).toEqual({ code: 4008, reason: 'rate' });
     seats[0]!.send({ type: 'lock', locked: true });
     await seats[0]!.until((view) => view.locked);
