@@ -76,6 +76,8 @@ export interface Game {
   decide(
     position: Position,
     action: Body<'ACTION'> | null,
+    /** Private to the dealer. Verify against the seal in the signed payload. */
+    opening?: Json,
   ): Promise<Decision | null>;
   /** The part of the secret that `seat` needs to check the entry. */
   detail(secret: Json, seat: number): Json;
@@ -280,7 +282,10 @@ export class Match {
   private outbox = new Map<number, Item[]>();
   /** The ends of answers. They can wait for everything else. */
   private late = new Map<number, Item[]>();
-  private readonly inbox = new Map<number, Signed<Body<'ACTION'>>>();
+  private readonly inbox = new Map<
+    number,
+    { signed: Signed<Body<'ACTION'>>; opening: Json }
+  >();
   /** The newest BASE signature of each seat. An honest seat makes one for each epoch. */
   private readonly bases = new Map<
     number,
@@ -333,6 +338,9 @@ export class Match {
 
   get start(): string {
     return this.options.start.id;
+  }
+  get gamePort(): Game {
+    return this.options.game;
   }
   get game(): string {
     return this.options.start.message.start.game;
@@ -396,7 +404,10 @@ export class Match {
    * Stores a move of this seat, then signs and sends it. False if no move is possible now, or if
    * the move is no JSON value or too large to send. Then nothing is stored.
    */
-  act(payload: Json): Promise<boolean> {
+  act(
+    payload: Json,
+    at?: { epoch: number; revision: number; opening?: Json },
+  ): Promise<boolean> {
     return this.run(async () => {
       const { state } = this;
       if (
@@ -408,7 +419,22 @@ export class Match {
         return false;
       if (!current(state).members.includes(this.options.seat)) return false;
       const revision = state.head.revision + 1;
-      const action = { revision, payload };
+      if (
+        at &&
+        (at.epoch !== current(state).number || at.revision !== revision)
+      )
+        return false;
+      const opening = at?.opening;
+      if (
+        opening !== undefined &&
+        (state.information !== 'hidden' ||
+          note({ detail: opening }).length > DETAIL_BYTES)
+      )
+        return false;
+      const action =
+        opening === undefined
+          ? { revision, payload }
+          : { revision, payload, opening };
       if (!isCarried(this.actionBody(action))) return false;
       await this.save(state, [], null, action);
       return true;
@@ -723,7 +749,11 @@ export class Match {
     if ('body' in message) {
       const { body, sig } = message;
       if (body.kind === 'ACTION') {
-        if (body.seat === from) this.inbox.set(from, { body, sig });
+        if (body.seat === from)
+          this.inbox.set(from, {
+            signed: { body, sig },
+            opening: detail ?? null,
+          });
         return;
       }
       if (body.kind === 'BASE') {
@@ -1012,12 +1042,16 @@ export class Match {
     const action = this.ownAction();
     if (action) {
       const signed = await this.sign(action);
-      const decision = await game.decide(position, action);
+      const decision = await game.decide(
+        position,
+        action,
+        this.action?.opening,
+      );
       if (decision) return this.draft(position, decision, signed);
       await this.refuse();
       return true;
     }
-    for (const [from, signed] of this.inbox) {
+    for (const [from, { signed, opening }] of this.inbox) {
       this.inbox.delete(from);
       const { body } = signed;
       if (
@@ -1030,7 +1064,7 @@ export class Match {
       )
         continue;
       const decision = isCarried(body)
-        ? await game.decide(position, body)
+        ? await game.decide(position, body, opening)
         : null;
       if (decision) return this.draft(position, decision, signed);
       this.deny(from, body.revision);
@@ -1192,9 +1226,15 @@ export class Match {
           );
       const action = this.ownAction();
       if (action)
-        await once(`action ${action.epoch} ${action.revision}`, async () =>
-          post(encodeWire(await this.sign(action))),
-        );
+        await once(`action ${action.epoch} ${action.revision}`, async () => {
+          const wire = encodeWire(await this.sign(action));
+          const opening = this.action?.opening;
+          post(
+            opening === undefined
+              ? wire
+              : pair(wire, note({ detail: opening })),
+          );
+        });
     }
     await this.reportEvidence(intents, isHub);
   }
