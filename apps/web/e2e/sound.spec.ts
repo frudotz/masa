@@ -17,6 +17,8 @@ const listen = (page: Page) =>
         super();
         heard.contexts++;
         heard.open++;
+        // Without a sound device, as on a build machine, Firefox never gets it to run.
+        Object.defineProperty(this, 'state', { value: 'running' });
       }
       override close(): Promise<void> {
         heard.open--;
