@@ -31,10 +31,18 @@ export type StopReason =
   | 'removed'
   | 'expired'
   | 'quota'
+  /** This room may not use more, a new one may. */
+  | 'used-up'
   /** Too many failed attempts in a row. */
   | 'unreachable';
 export type RoomStatus =
   | { readonly state: 'connecting' | 'open' | 'waiting' }
+  /** Connected, but the room may not work before `resetAt`, so nothing is sent to it. */
+  | {
+      readonly state: 'quiet';
+      readonly reason: 'quota' | 'used-up';
+      readonly resetAt: number;
+    }
   | {
       readonly state: 'stopped';
       readonly reason: StopReason;
@@ -119,6 +127,13 @@ export class RoomClient {
   private cancelDrain = () => {};
   private cancelRetry = () => {};
   private cancelSteady = () => {};
+  /** Clock of the room minus the own clock. */
+  private offset = 0;
+  /** The room said `quota` for text or relay frames. Sending more would only get this seat cut off. */
+  private readonly quiet = {
+    room: { until: 0, cancel: () => {} },
+    relay: { until: 0, cancel: () => {} },
+  };
 
   private constructor(
     private readonly deps: RoomDeps,
@@ -154,7 +169,7 @@ export class RoomClient {
     listener: (event: RoomEvent) => void,
   ): Promise<RoomClient> {
     const token = newToken();
-    const resume = await hashOf(token);
+    let resume = await hashOf(token);
     const enter = () =>
       call<Entered>(
         deps.fetch,
@@ -173,14 +188,20 @@ export class RoomClient {
       void client.connect(answer.ticket);
       return client;
     }
+    // The same link again, for example after a lost answer: the stored token gives the same seat.
+    const known = await deps.seats.get(invite.room).catch(() => null);
+    if (known) resume = await hashOf(known.current);
     // Stored first: if the answer gets lost, the seat can still be resumed.
-    const client = await RoomClient.seated(deps, invite.room, token, listener);
+    const client = known
+      ? new RoomClient(deps, known, listener)
+      : await RoomClient.seated(deps, invite.room, token, listener);
     try {
       const { ticket } = await enter();
       void client.connect(ticket);
       return client;
     } catch (error) {
-      if (error instanceof RoomError && error.code !== 'unreachable')
+      const { code } = error as RoomError;
+      if (code === 'refused' || (!known && code !== 'unreachable'))
         await deps.seats.delete(invite.room).catch(() => undefined);
       throw error;
     }
@@ -227,9 +248,14 @@ export class RoomClient {
     return this.registered;
   }
 
-  /** False if there is no connection. Nothing is kept for later: state is sent again instead. */
+  /**
+   * False if there is no connection or no quota. Nothing is kept for later: state is sent again
+   * instead. Bytes are relay frames.
+   */
   send(message: Command | string | Uint8Array<ArrayBuffer>): boolean {
-    if (!this.registered) return false;
+    const lane = message instanceof Uint8Array ? 'relay' : 'room';
+    if (!this.registered || this.deps.clock.now() < this.quiet[lane].until)
+      return false;
     this.push(
       typeof message === 'string' || message instanceof Uint8Array
         ? message
@@ -248,8 +274,12 @@ export class RoomClient {
     if (
       status.state === 'open' ||
       status.state === 'connecting' ||
+      status.state === 'quiet' ||
       (status.state === 'stopped' &&
-        ['left', 'removed', 'expired'].includes(status.reason))
+        ['left', 'removed', 'expired'].includes(status.reason)) ||
+      (status.state === 'stopped' &&
+        status.resetAt !== null &&
+        this.deps.clock.now() < status.resetAt)
     )
       return;
     this.failures = 0;
@@ -269,6 +299,8 @@ export class RoomClient {
     this.turn++;
     this.hangUp();
     this.cancelRetry();
+    this.quiet.room.cancel();
+    this.quiet.relay.cancel();
   }
 
   private async connect(first?: string): Promise<void> {
@@ -345,7 +377,8 @@ export class RoomClient {
     if (error.code === 'refused') {
       this.stop('expired');
       void this.deps.seats.delete(this.room).catch(() => undefined);
-    } else if (error.code === 'quota') this.stop('quota', error.resetAt);
+    } else if (error.code === 'quota' || error.code === 'used-up')
+      this.stop(error.code, (error.resetAt ?? 0) - this.offset);
     else this.wait(error.code === 'rate' ? BACKOFF.rate : 0);
   }
 
@@ -369,9 +402,7 @@ export class RoomClient {
   }
 
   private stop(reason: StopReason, resetAt: number | null = null): void {
-    this.turn++;
-    this.hangUp();
-    this.cancelRetry();
+    this.close();
     this.setStatus({ state: 'stopped', reason, resetAt });
   }
 
@@ -438,8 +469,48 @@ export class RoomClient {
         return this.listener({ type: 'signal', from, signal });
       }
       case 'error':
-        return this.listener({ type: 'failure', failure: message });
+        return this.failure(message);
     }
+  }
+
+  private failure(failure: Failure): void {
+    if (failure.code !== 'quota')
+      return this.listener({ type: 'failure', failure });
+    const { clock } = this.deps;
+    const { lane = 'room', reason } = failure;
+    const resetAt = (failure.resetAt ?? 0) - this.offset;
+    const quiet = this.quiet[lane];
+    quiet.until = resetAt;
+    quiet.cancel();
+    quiet.cancel = clock.after(Math.max(0, resetAt - clock.now()), () =>
+      this.speak(lane),
+    );
+    const isText = (item: unknown) => typeof item === 'string';
+    this.backlog = this.backlog.filter(
+      (item) => isText(item) !== (lane === 'room'),
+    );
+    if (lane === 'room')
+      this.setStatus({
+        state: 'quiet',
+        reason: reason === 'room' ? 'used-up' : 'quota',
+        resetAt,
+      });
+    this.listener({ type: 'failure', failure: { ...failure, resetAt } });
+  }
+
+  /** The quota is there again. */
+  private speak(lane: 'room' | 'relay'): void {
+    if (!this.registered) return;
+    if (lane === 'room') {
+      if (!this.roster) this.register();
+      this.setStatus({ state: 'open' });
+    }
+    this.listener({ type: 'view' });
+  }
+
+  private register(): void {
+    const { signingKey, relayKey } = this;
+    this.push(JSON.stringify({ type: 'register', signingKey, relayKey }));
   }
 
   private async seen(view: RoomView): Promise<void> {
@@ -451,11 +522,12 @@ export class RoomClient {
       );
     if (view.roomKey !== this.record.roomKey) return;
     this.view = view;
+    this.offset = view.now - this.deps.clock.now();
     this.knockUntil = null;
     if (!this.registered && this.socket) {
       this.registered = true;
-      const { signingKey, relayKey } = this;
-      this.push(JSON.stringify({ type: 'register', signingKey, relayKey }));
+      this.quiet.room.until = 0;
+      this.register();
       this.cancelSteady = this.deps.clock.after(
         STEADY_MS,
         () => (this.failures = 0),

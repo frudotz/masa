@@ -30,6 +30,8 @@ export type RoomView = {
       readonly seat: number;
       readonly since: number;
       readonly gone: boolean;
+      /** Seats that want to go on without this one. A lost connection ends the wish. */
+      readonly asked: readonly number[];
     }[];
     readonly removal: { readonly seat: number; readonly since: number } | null;
     readonly ended: 'timeout' | 'no-agreement' | 'left' | null;
@@ -67,6 +69,8 @@ export type Failure = {
     | 'unavailable'
     | 'quota';
   readonly lane?: 'room' | 'relay';
+  /** `room`: this room used all it may ever use, and only a new one helps. */
+  readonly reason?: 'daily' | 'unknown' | 'room';
   readonly resetAt?: number;
 };
 export type ServerMessage =
@@ -92,6 +96,8 @@ export type RoomErrorCode =
   | 'refused'
   /** Free daily quota is used up, or its state is unknown. See `resetAt`. */
   | 'quota'
+  /** This room has used all it may ever use. A new room works. */
+  | 'used-up'
   | 'rate'
   | 'format'
   | 'unavailable'
@@ -135,7 +141,10 @@ export async function call<T>(
   if (response.ok && answer) return answer as T;
   const code = answer?.['error'];
   if (code === 'quota')
-    throw new RoomError('quota', Number(answer?.['resetAt']));
+    throw new RoomError(
+      answer?.['reason'] === 'room' ? 'used-up' : 'quota',
+      Number(answer?.['resetAt']),
+    );
   // The Worker always answers in JSON. A bare 429 is the platform's own daily limit (error 1027).
   if (!answer && response.status === 429)
     throw new RoomError('quota', (Math.floor(now / DAY) + 1) * DAY);
