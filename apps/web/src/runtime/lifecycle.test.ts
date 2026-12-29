@@ -198,3 +198,57 @@ test('no relay quota: the lobby says until when, and the room works the next day
   await begin(players, 'chess');
   await moveTiles(players);
 });
+
+test.each([0, 2, 5, 10, 20])(
+  'the host starts %i ms after somebody else has begun to join',
+  async (ms) => {
+    const [host, guest] = await room('color-cards');
+    guest.client.setReady();
+    await host.until(
+      (s) => s.room!.seats.every((p) => p.ready && p.connected),
+      'ready',
+    );
+    const late = new Browser();
+    const { secret } = host.now.room!.invite!;
+    const roomId = host.now.room!.room!;
+    const joining = late.client.joinByInvite({
+      roomId,
+      secret,
+      playerName: 'Nur',
+    });
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    const refused = host.client.startMatch();
+    await joining;
+    await late.until((s) => s.room!.seats.length === 3, 'a seat');
+    if (refused) {
+      // The newcomer sits there already, so the host waits for three.
+      expect(refused).toBe('not-ready');
+      await late.until((s) => s.game === 'color-cards', 'the table');
+      late.client.setReady();
+      await host.until(
+        (s) => s.room!.seats.every((p) => p.ready && p.connected),
+        'all ready',
+      );
+      expect(host.client.startMatch()).toBeNull();
+      return settled([host, guest, late]);
+    }
+    const started = (s: Snapshot) => s.room?.matchStatus === 'playing';
+    for (let tries = 0; tries < 40 && !started(host.now); tries++)
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    if (!started(host.now)) {
+      // The roster changed under the start. It is given up, and the host can press again.
+      await late.until((s) => s.game === 'color-cards', 'the table');
+      late.client.setReady();
+      for (const { clock } of [host, guest, late]) clock.skip(15_000);
+      await host.until(
+        (s) => s.room!.seats.every((p) => p.ready && p.connected),
+        'all ready',
+      );
+      expect(host.client.startMatch()).toBeNull();
+      return settled([host, guest, late]);
+    }
+    await settled([host, guest]);
+    await moveTiles([host, guest]);
+    expect(late.now.room!.visiting).toBe(true);
+  },
+);
