@@ -66,6 +66,7 @@ export const en: Record<keyof typeof tr, string> = {
   roomSeatBot: 'bot',
   roomSeatNotReady: 'not ready',
   roomSeatAway: 'lost connection',
+  roomSeatJoining: 'connecting',
   roomTableLabel: 'Table: {people}',
   roomSeatOpen: 'free chair',
   roomAddBot: 'Add a bot',
@@ -91,6 +92,10 @@ export const en: Record<keyof typeof tr, string> = {
   doorNameLabel: 'Your name',
   doorKnock: 'Knock',
   doorWaiting: 'You knocked. You sit down as soon as somebody lets you in.',
+  doorUnansweredTitle: 'Nobody opened',
+  doorUnansweredBody:
+    'There was no answer within a minute. Tell your friend and knock again.',
+  doorKnockAgain: 'Knock again',
   doorRefusedTitle: 'You were not let in',
   doorRefusedBody:
     'The host turned you away. You can set up a table of your own.',
@@ -366,7 +371,7 @@ export const en: Record<keyof typeof tr, string> = {
   roomLocked: 'The room is locked; nobody else can join.',
   roomNewLink: 'Get a new link',
   roomNewLinkHint:
-    'The page was reloaded. A new link makes the old one invalid.',
+    'This page cannot show the old link. A new link makes the old one invalid.',
   roomRemovePlayer: 'Remove {player}',
   roomMatchOver: 'The match is over.',
   roomWaitNext: 'You can say ready once the host opens a new match.',
@@ -436,6 +441,8 @@ export const en: Record<keyof typeof tr, string> = {
     'This room has used the relay. A new room is a good idea for the next match.',
   connNewRoom: 'Open a new room',
   actBusy: 'One moment, the last move is on its way.',
+  actNotHeard:
+    'The room could not be reached. Try again once you are connected.',
   actStorage: 'It could not be saved. Try again.',
   actNotPlaying: 'You cannot move in this match.',
   actMatchEnded: 'The match is over.',

@@ -85,6 +85,11 @@ type Score = {
   completed: string[];
   relayed: boolean;
 };
+type Table = {
+  readonly game: GameId;
+  readonly first: number;
+  readonly options: Rules;
+};
 const empty = (): Score => ({ wins: {}, completed: [], relayed: false });
 const idle: Snapshot = {
   room: null,
@@ -134,6 +139,7 @@ export class Runtime {
   private judged: string | null = null;
   private relayUsed = false;
   private seen = -1;
+  private tableKept = '';
   /** Also of players who left the room: a running match keeps their seat numbers. */
   private readonly names = new Map<number, string>();
   constructor(private readonly options: Options = {}) {
@@ -163,6 +169,7 @@ export class Runtime {
     this.storageFailed = false;
     this.timedOut = null;
     this.seen = -1;
+    this.tableKept = '';
     this.snapshot = idle;
   }
   async startLocal(game: GameId, people: readonly Person[], rules?: Rules) {
@@ -224,7 +231,26 @@ export class Runtime {
     return this.online().joinByCode(input);
   }
   resume(room?: string) {
-    return this.online().resume(room);
+    // A table is only this page's own note, so without it the owner chooses once more.
+    return this.online().resume(room, async (room) => {
+      const table = await this.store.update<Table>('table:' + room);
+      if (!table || !supports(table.game, 2)) return null;
+      const options = optionsFor(table.game, table.options);
+      return options && terms(table.game, table.first, options);
+    });
+  }
+  /** What the owner has put on the table, for after a reload. */
+  private keepTable(room: SessionSnapshot) {
+    const { agreed } = this;
+    const isOwner = room.seats.some((s) => s.isLocal && s.role === 'host');
+    if (!room.room || !agreed || !isOwner || room.matchStatus !== 'lobby')
+      return;
+    const text = canonical({ room: room.room, ...agreed });
+    if (text === this.tableKept) return;
+    this.tableKept = text;
+    void this.store
+      .update<Table>('table:' + room.room, () => agreed)
+      .catch(() => undefined);
   }
   say(text: string) {
     return this.session?.say(text) ?? false;
@@ -253,17 +279,18 @@ export class Runtime {
     if (canonical(next) === canonical(options)) return null;
     return this.session.nextGame(terms(game, first, next));
   }
+  /** The next four say false if the room cannot hear it now, so that the screen can tell. */
   admit(knock: string, yes: boolean) {
-    this.session?.admit(knock, yes);
+    return this.session?.admit(knock, yes) ?? false;
   }
   lock(yes: boolean) {
-    this.session?.lock(yes);
+    return this.session?.lock(yes) ?? false;
   }
   rotateInvite() {
-    this.session?.rotateInvite();
+    return this.session?.rotateInvite() ?? false;
   }
   removeSeat(seat: number) {
-    this.session?.removeSeat(seat);
+    return this.session?.removeSeat(seat) ?? false;
   }
   continueWithoutSeat() {
     // Okey, 101, Pişti and Batak need everybody: the match then ends at its deadline.
@@ -327,7 +354,12 @@ export class Runtime {
   async leave() {
     this.cancel();
     if (this.local) await this.store.update(localKey, () => undefined);
+    const room = this.session?.getSnapshot().room;
     await this.session?.leaveRoom();
+    if (room)
+      await this.store
+        .update('table:' + room, () => undefined)
+        .catch(() => undefined);
     this.reset();
     this.publish();
   }
@@ -412,6 +444,7 @@ export class Runtime {
       this.timedOut = null;
     }
     this.relayUsed ||= room.mode === 'relay';
+    this.keepTable(room);
     if (key && key !== this.scoreRoom) {
       this.scoreRoom = key;
       void this.store

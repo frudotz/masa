@@ -4,6 +4,7 @@
     readonly role: 'host' | 'guest' | 'bot';
     readonly ready: boolean;
     readonly connected: boolean;
+    readonly joining?: boolean;
     readonly isLocal: boolean;
   }
 </script>
@@ -84,7 +85,8 @@
   const nameOf = (seat: TableSeat) =>
     seat.isLocal ? t('roomSeatYou', { name: seat.name }) : seat.name;
   function stateOf(seat: TableSeat): string {
-    if (!seat.connected) return t('roomSeatAway');
+    if (!seat.connected)
+      return t(seat.joining ? 'roomSeatJoining' : 'roomSeatAway');
     if (seat.role === 'bot') return t('roomSeatBot');
     return seat.ready ? '' : t('roomSeatNotReady');
   }

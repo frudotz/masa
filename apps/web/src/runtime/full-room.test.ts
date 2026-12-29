@@ -21,7 +21,11 @@ async function full(size: number, by: 'link' | 'code', rules?: Rules) {
     // Everybody opens the link at the same moment.
     await Promise.all(
       guests.map((guest, i) =>
-        guest.client.joinByInvite({ roomId, secret, playerName: 'P' + ++i }),
+        guest.client.joinByInvite({
+          roomId,
+          secret,
+          playerName: 'P' + (i + 1),
+        }),
       ),
     );
   else

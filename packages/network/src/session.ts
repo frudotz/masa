@@ -90,6 +90,8 @@ export type SessionSeat = {
   readonly role: 'host' | 'guest';
   readonly ready: boolean;
   readonly connected: boolean;
+  /** Not reached yet since this player came or this page was opened. Nothing got lost. */
+  readonly joining: boolean;
   readonly isLocal: boolean;
 };
 export type SessionSnapshot = {
@@ -105,6 +107,8 @@ export type SessionSnapshot = {
   /** For the owner, until the page is reloaded. */
   readonly invite: Invite | null;
   readonly knocks: readonly Knock[];
+  /** The code this visitor came with, if any. */
+  readonly code: string | null;
   /** Set while the owner has not answered this visitor's knock. */
   readonly knockUntil: number | null;
   /** Nobody else can join. */
@@ -157,8 +161,19 @@ export type StartError = 'not-owner' | 'not-ready' | 'match-running';
 
 const RETURN_ONLY_MS = 30_000;
 const note = (value: Json): Item => canonicalBytes(value);
-const cleanName = (name: string) =>
-  name.normalize('NFC').trim().slice(0, NAME_LENGTH).trim();
+/** Nothing of this can be seen, and the room refuses a name that has it. */
+const UNSEEN =
+  /[\p{Cc}\p{Cs}\p{Co}\p{Cn}\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f]/gu;
+/** As the room wants it. A character that does not fit is left out, never cut in half. */
+function cleanName(name: string): string {
+  const text = name.replace(/\s+/g, ' ').replace(UNSEEN, '').normalize('NFC');
+  let short = '';
+  for (const { segment } of new Intl.Segmenter().segment(text.trim())) {
+    if (short.length + segment.length > NAME_LENGTH) break;
+    short += segment;
+  }
+  return short.trim();
+}
 const { subtle } = globalThis.crypto;
 
 /**
@@ -188,6 +203,10 @@ export class Session {
   private matchId: string | null = null;
   private serial: Promise<unknown> = Promise.resolve();
   private snapshot: SessionSnapshot;
+  /** Seats this page has reached since their player came. */
+  private readonly arrived = new Set<number>();
+  /** The table before a reload, until the room says whether it is still wanted. */
+  private kept: Terms | null = null;
   private readonly unlinkedSince = new Map<number, number>();
   private cancelReport = () => {};
   private cancelChoice = () => {};
@@ -272,25 +291,38 @@ export class Session {
     return this.join({ room: input.roomId, secret: input.secret }, input);
   }
 
-  /** After a reload: takes the last seat again, with its match. False if there is none. */
-  async resume(room: string | null = null): Promise<boolean> {
+  /**
+   * After a reload: takes the last seat again, with its match. False if there is none. `table` gives
+   * what an owner had on the table of a room. It counts only while no match has begun.
+   */
+  async resume(
+    room: string | null = null,
+    table?: (room: string) => Promise<Terms | null>,
+  ): Promise<boolean> {
     this.reset();
     const client = await RoomClient.resume(this.deps, room, this.hear);
-    if (client) this.enter(client);
-    return client !== null;
+    if (!client) return false;
+    this.enter(client);
+    const kept = await table?.(client.room).catch(() => null);
+    if (kept && this.client === client) {
+      this.kept = kept;
+      this.follow();
+    }
+    return true;
   }
 
-  admit(knock: string, accept: boolean): void {
-    this.client?.send({ type: 'admit', knock, accept });
+  /** These say false if the room cannot hear it now. Nothing is kept for later. */
+  admit(knock: string, accept: boolean): boolean {
+    return this.client?.send({ type: 'admit', knock, accept }) ?? false;
   }
-  removeSeat(seat: number): void {
-    this.client?.send({ type: 'kick', seat });
+  removeSeat(seat: number): boolean {
+    return this.client?.send({ type: 'kick', seat }) ?? false;
   }
-  lock(locked: boolean): void {
-    this.client?.send({ type: 'lock', locked });
+  lock(locked: boolean): boolean {
+    return this.client?.send({ type: 'lock', locked }) ?? false;
   }
-  rotateInvite(): void {
-    this.client?.send({ type: 'rotate' });
+  rotateInvite(): boolean {
+    return this.client?.send({ type: 'rotate' }) ?? false;
   }
 
   setGame(terms: Terms): void {
@@ -505,6 +537,8 @@ export class Session {
     this.client = null;
     this.transport = null;
     this.table = null;
+    this.kept = null;
+    this.arrived.clear();
     this.ready.clear();
     this.accepted = null;
     this.wasQuiet = false;
@@ -592,6 +626,9 @@ export class Session {
         this.tell(!this.isOwner);
       }
       transport.update();
+      for (const seat of this.arrived)
+        if (!view.seats.some((item) => item.seat === seat))
+          this.arrived.delete(seat);
       // Before the match hears of a new absence: the choice was about the last one.
       const { choice, accepted } = this;
       if (
@@ -608,6 +645,12 @@ export class Session {
       if (this.matchId === null) {
         this.matchId = view.match.id;
         this.open(null);
+      }
+      const { kept } = this;
+      if (kept) {
+        this.kept = null;
+        if (!this.table && !this.match && view.match.start === null)
+          this.setGame(kept);
       }
       if (this.starting) this.propose();
       this.requestRemoval();
@@ -654,6 +697,7 @@ export class Session {
   }
 
   private linked(seat: number): void {
+    this.arrived.add(seat);
     this.greeted.delete(seat);
     this.stopSearch();
     this.unmet.add(seat);
@@ -1174,12 +1218,13 @@ export class Session {
               : 'playing',
       room: client?.room ?? null,
       invite: client?.invite ?? null,
-      knocks: view?.knocks ?? [],
+      knocks: client?.knocks ?? [],
+      code: client?.code ?? null,
       knockUntil: client?.knockUntil ?? null,
       locked: view?.locked ?? false,
       gameId: this.table?.game ?? this.match?.game ?? null,
       settings: this.table?.terms.settings ?? null,
-      seats: (view?.seats ?? []).map(({ seat, name, online }) => ({
+      seats: (view?.seats ?? []).map(({ seat, name, online, connection }) => ({
         id: 'seat-' + seat,
         seat,
         name,
@@ -1190,6 +1235,11 @@ export class Session {
         connected:
           seat === view!.you ||
           (others.includes(seat) ? this.isLinked(seat) : online),
+        joining:
+          seat !== view!.you &&
+          !this.arrived.has(seat) &&
+          (connection === 0 ||
+            (online && others.includes(seat) && !this.isLinked(seat))),
         isLocal: seat === view!.you,
       })),
       waitingForSeat: absent,

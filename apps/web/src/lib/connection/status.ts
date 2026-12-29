@@ -38,14 +38,16 @@ const nameOf = (snapshot: Snapshot, seat: number | null | undefined) =>
   snapshot.room?.seats.find((item) => item.seat === seat)?.name ?? '';
 
 /** Where this visitor stands with a room that has not seated it yet. */
-export function doorState(snapshot: Snapshot): 'waiting' | 'refused' | null {
+export function doorState(
+  snapshot: Snapshot,
+): 'waiting' | 'refused' | 'unanswered' | null {
   const { room } = snapshot;
   if (!room) return null;
   if (room.knockUntil !== null) return 'waiting';
   const { service } = room;
-  return service?.state === 'stopped' &&
-    service.reason === 'removed' &&
-    room.seats.length === 0
+  if (service?.state !== 'stopped') return null;
+  if (service.reason === 'unanswered') return 'unanswered';
+  return service.reason === 'removed' && room.seats.length === 0
     ? 'refused'
     : null;
 }
