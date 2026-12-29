@@ -27,7 +27,7 @@ Phase 1, wave 2; started 2026-12-28 under the binding zero-cost constraint (mast
 | G-08 101 Okey | merged (PR #34, CI green). Fixed on the way: a resignation between two hands by the leader stopped the match |
 | G-10 Pişti | merged: rules, bot, partners and table; look and house rules wait for the owner |
 | G-10 Batak | merged (PR #33, CI green) |
-| P-12 Rule options | mechanism with Batak (three forms, 11 or 5 hands) done on `feat/P-12-rule-options`; security review by another provider before the merge. Confirmed options for the other games in `research/P-12-rule-options.md` come next. Orchestrator choice: Tavla (single game) and Amiral Battı (one shot per turn) keep their current form as default, evidence for a change is weak |
+| P-12 Rule options | merged with PR #35: Batak, Pişti, Okey, 101 Okey, Kızma Birader and Amiral Battı ask for confirmed house rules in the room. Two independent reviews, all findings fixed; saves from before the options are not read, because nothing was ever deployed. Next: `feat/P-12c-options` with Tavla matches, triple mars, two-pawn blocks, stacked draw cards, Okey colours and rising 101; review before the merge. Large ones left: 101 in pairs, jumping in, chess clock |
 | Q-01 independent QA | done, no blocking finding; small findings fixed (`docs/qa/Q-01-report.md`) |
 | R-07 WebSocket Relay and budget guard | merged; 12/12 tests re-run by the orchestrator, constants corrected in ADR-0007 |
 | R-08 manual connection | merged; ADR-0008 amended after a re-run found that a stock Firefox guest gives up in 5 to 11 s. Default browser settings failed between two contexts on this Mac, so real phones are the release gate |
