@@ -9,3 +9,9 @@ test.each(['Ada', ' İ ', '😀', 'دانا', '\u200fدانا', '.'])(
   'the name %j is one',
   (name) => expect(hasName(name)).toBe(true),
 );
+
+test('a letter that looks like nothing is no name', () => {
+  for (const blank of ['\u3164', ' \u2800 ', '\u200d'])
+    expect(hasName(blank)).toBe(false);
+  for (const name of ['Çağrı', '😀', '7']) expect(hasName(name)).toBe(true);
+});

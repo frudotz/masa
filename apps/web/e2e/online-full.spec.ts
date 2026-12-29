@@ -36,10 +36,10 @@ test('six people join one after the other and play cards through reloads', async
   );
   const seats = host.page.getByTestId('room-seats');
   for (const name of names) await expect(seats).toContainText(name);
-  // Playwright's WebKit has no direct path here, so there it is the relay.
+  // Playwright's WebKit finds a direct path on some computers and takes the relay on others.
   await expect(host.page.getByTestId('connection-state')).toHaveAttribute(
     'data-status',
-    browserName === 'webkit' ? 'relay' : 'direct',
+    browserName === 'webkit' ? /^(relay|direct)$/ : 'direct',
     CONNECT,
   );
   await host.page.getByTestId('room-start').click(CONNECT);

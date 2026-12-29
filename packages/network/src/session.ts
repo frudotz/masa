@@ -191,7 +191,7 @@ const RETURN_ONLY_MS = 30_000;
 const note = (value: Json): Item => canonicalBytes(value);
 /** Nothing of this can be seen, and the room refuses a name that has it. */
 const UNSEEN =
-  /[\p{Cc}\p{Cs}\p{Co}\p{Cn}\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f]/gu;
+  /[\u034f\p{Cc}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\u00ad\u061c\u115f\u1160\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0\ufff9-\ufffb]/gu;
 /** As the room wants it. A character that does not fit is left out, never cut in half. */
 function cleanName(name: string): string {
   const text = name.replace(/\s+/g, ' ').replace(UNSEEN, '').normalize('NFC');
