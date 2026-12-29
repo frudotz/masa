@@ -190,9 +190,11 @@ async function sitDown(
   browser: Parameters<typeof player>[0],
   game: string,
   names: readonly string[],
+  rule?: string,
 ): Promise<Seen[]> {
   const host = await watched(browser);
   const link = await openRoom(host.page, product.site, game);
+  if (rule) await host.page.getByTestId(rule).check();
   const players = [host];
   for (const name of names) {
     const guest = await watched(browser);
@@ -224,73 +226,81 @@ async function rematch(players: readonly Seen[]): Promise<void> {
   }
 }
 
-test('cards: no guest can find the hand of another one, now, at the end or in a rematch', async ({
-  browser,
-}) => {
-  const players = await sitDown(browser, 'color-cards', ['Derya', 'Nazlı']);
-  const [host, rival, observer] = players as [Seen, Seen, Seen];
-
-  let before = '';
-  let last = '';
-  const search = async (moment: string, hand: readonly number[]) => {
-    expect(hand.length, moment).toBeGreaterThanOrEqual(3);
-    const [dealer, owner, other] = await Promise.all(players.map(everything));
-    expect(most(fresh(dealer!, ''), hand), `${moment}: search works`).toBe(
-      hand.length,
+for (const stack of ['no', 'yes'])
+  test(`cards stack=${stack}: no guest can find the hand of another one, now, at the end or in a rematch`, async ({
+    browser,
+  }) => {
+    const players = await sitDown(
+      browser,
+      'color-cards',
+      ['Derya', 'Nazlı'],
+      `rule-stack-${stack}`,
     );
-    expect(most(fresh(owner!, ''), hand), `${moment}: search works`).toBe(
-      hand.length,
-    );
-    const seen = fresh(other!, before);
-    expect(seen.length, moment).toBeGreaterThan(2);
-    // The table also has short lists of small numbers, such as who is ready.
-    const cards = seen.filter((place) => place.some((id) => id > 20));
-    const own = hand.filter((id) => id > 20);
-    expect(own.length, moment).toBeGreaterThan(0);
-    expect(most(cards, own), `${moment}: a card of the hand`).toBe(0);
-    expect(most(seen, hand), `${moment}: a part of the hand`).toBeLessThan(3);
-    last = other!;
-    // The dealer knows it, and its page still shows only its own.
-    const shown = await host.page
-      .locator('[data-card]')
-      .evaluateAll((all) => all.map((card) => card.getAttribute('data-card')));
-    expect(
-      hand.filter((id) => shown.includes(String(id))),
-      moment,
-    ).toEqual([]);
-    expect(most(fresh(host.messages.join(), ''), hand)).toBeLessThan(1);
-    // The digest of a view has no salt, so whoever has it could find a small hand by trying. The
-    // salts of the sealed moves and events are what keeps those from the same fate.
-    const digests = values(owner!, 'digest');
-    const salts = values(dealer!, 'salt');
-    expect(digests.length, `${moment}: digests`).toBeGreaterThan(0);
-    // A deal certifies the public table only. The first secret salt comes with the first move.
-    if (moment !== 'first match, dealt')
-      expect(salts.length, `${moment}: salts`).toBeGreaterThan(0);
-    for (const value of [...digests, ...salts])
-      expect(other!.includes(value), `${moment}: digest or salt`).toBe(false);
-  };
+    const [host, rival, observer] = players as [Seen, Seen, Seen];
 
-  for (const round of ['first match', 'rematch']) {
-    await start(players, 'cards-hand');
-    await search(`${round}, dealt`, await handOf(rival.page));
-    await press(players, CARD_OFFERS, 12, CORNER);
-    const hand = await handOf(rival.page);
-    await search(`${round}, played`, hand);
+    let before = '';
+    let last = '';
+    const search = async (moment: string, hand: readonly number[]) => {
+      expect(hand.length, moment).toBeGreaterThanOrEqual(3);
+      const [dealer, owner, other] = await Promise.all(players.map(everything));
+      expect(most(fresh(dealer!, ''), hand), `${moment}: search works`).toBe(
+        hand.length,
+      );
+      expect(most(fresh(owner!, ''), hand), `${moment}: search works`).toBe(
+        hand.length,
+      );
+      const seen = fresh(other!, before);
+      expect(seen.length, moment).toBeGreaterThan(2);
+      // The table also has short lists of small numbers, such as who is ready.
+      const cards = seen.filter((place) => place.some((id) => id > 20));
+      const own = hand.filter((id) => id > 20);
+      expect(own.length, moment).toBeGreaterThan(0);
+      expect(most(cards, own), `${moment}: a card of the hand`).toBe(0);
+      expect(most(seen, hand), `${moment}: a part of the hand`).toBeLessThan(3);
+      last = other!;
+      // The dealer knows it, and its page still shows only its own.
+      const shown = await host.page
+        .locator('[data-card]')
+        .evaluateAll((all) =>
+          all.map((card) => card.getAttribute('data-card')),
+        );
+      expect(
+        hand.filter((id) => shown.includes(String(id))),
+        moment,
+      ).toEqual([]);
+      expect(most(fresh(host.messages.join(), ''), hand)).toBeLessThan(1);
+      // The digest of a view has no salt, so whoever has it could find a small hand by trying. The
+      // salts of the sealed moves and events are what keeps those from the same fate.
+      const digests = values(owner!, 'digest');
+      const salts = values(dealer!, 'salt');
+      expect(digests.length, `${moment}: digests`).toBeGreaterThan(0);
+      // A deal certifies the public table only. The first secret salt comes with the first move.
+      if (moment !== 'first match, dealt')
+        expect(salts.length, `${moment}: salts`).toBeGreaterThan(0);
+      for (const value of [...digests, ...salts])
+        expect(other!.includes(value), `${moment}: digest or salt`).toBe(false);
+    };
 
-    await resign(observer);
-    await resign(host);
-    for (const { page } of players)
-      await expect(page.getByTestId('screen-result')).toBeVisible();
-    await search(`${round}, result`, hand);
-    before = last;
-    if (round === 'first match') await rematch(players);
-  }
-  for (const { problems, close } of players) {
-    expect(problems).toEqual([]);
-    await close();
-  }
-});
+    for (const round of ['first match', 'rematch']) {
+      await start(players, 'cards-hand');
+      await search(`${round}, dealt`, await handOf(rival.page));
+      await press(players, CARD_OFFERS, 12, CORNER);
+      const hand = await handOf(rival.page);
+      await search(`${round}, played`, hand);
+
+      await resign(observer);
+      await resign(host);
+      for (const { page } of players)
+        await expect(page.getByTestId('screen-result')).toBeVisible();
+      await search(`${round}, result`, hand);
+      before = last;
+      if (round === 'first match') await rematch(players);
+    }
+    for (const { problems, close } of players) {
+      expect(problems).toEqual([]);
+      await close();
+    }
+  });
 
 const tilesOf = (page: Page): Promise<number[]> =>
   page
@@ -333,69 +343,78 @@ const withoutPlaces = (text: string): string =>
     .replace(/faces(\\*"):\[[\d,]*\]/g, 'faces$1:[]')
     .replace(/data-faces=(\\*)"[\d,]*\\*"/g, '');
 
-for (const game of ['okey', 'okey-101'])
-  test(`${game}: no guest can find the rack of another one, or how somebody arranges it`, async ({
-    browser,
-  }) => {
-    const players = await sitDown(browser, game, ['Derya', 'Nazlı']);
-    const [host, rival, observer] = players as [Seen, Seen, Seen];
-    let before = '';
-    for (const round of ['first match', 'rematch']) {
-      await start(players, `${game}-rack`);
-      for (const moment of ['dealt', 'played', 'result']) {
-        if (moment === 'played') await drawAndThrow(players, 5);
-        const hand = await tilesOf(rival.page);
-        const own = hand.filter((id) => id > 20);
-        if (moment === 'result') {
-          await resign(observer);
-          for (const { page } of players)
-            await expect(page.getByTestId('screen-result')).toBeVisible();
+for (const [game, option] of [
+  ['okey', 'colour'],
+  ['okey-101', 'rising'],
+] as const)
+  for (const value of ['no', 'yes'])
+    test(`${game} ${option}=${value}: no guest can find the rack of another one, or how somebody arranges it`, async ({
+      browser,
+    }) => {
+      const players = await sitDown(
+        browser,
+        game,
+        ['Derya', 'Nazlı'],
+        `rule-${option}-${value}`,
+      );
+      const [host, rival, observer] = players as [Seen, Seen, Seen];
+      let before = '';
+      for (const round of ['first match', 'rematch']) {
+        await start(players, `${game}-rack`);
+        for (const moment of ['dealt', 'played', 'result']) {
+          if (moment === 'played') await drawAndThrow(players, 5);
+          const hand = await tilesOf(rival.page);
+          const own = hand.filter((id) => id > 20);
+          if (moment === 'result') {
+            await resign(observer);
+            for (const { page } of players)
+              await expect(page.getByTestId('screen-result')).toBeVisible();
+          }
+          const where = `${round}, ${moment}`;
+          const [dealer, owner, other] = (
+            await Promise.all(players.map(everything))
+          ).map(withoutPlaces);
+          expect(own.length, where).toBeGreaterThan(5);
+          for (const text of [dealer!, owner!])
+            expect(most(fresh(text, ''), hand), `${where}: search works`).toBe(
+              hand.length,
+            );
+          const seen = fresh(other!, before);
+          expect(seen.length, where).toBeGreaterThan(2);
+          const tiles = seen.filter((place) => place.some((id) => id > 20));
+          expect(
+            tiles.filter((place) => most([place], own) > 0),
+            `${where}: a tile of the rack`,
+          ).toEqual([]);
+          for (const value of [
+            ...values(owner!, 'digest'),
+            ...values(dealer!, 'salt'),
+          ])
+            expect(other!.includes(value), `${where}: digest or salt`).toBe(
+              false,
+            );
+          const shown = await tilesOf(host.page);
+          expect(
+            hand.filter((id) => shown.includes(id)),
+            where,
+          ).toEqual([]);
+          // The order on the rack is kept on the device of its owner alone.
+          expect(owner!).toContain(`masa-${game}-racks`);
+          for (const { wire, page } of [host, observer]) {
+            const packets = await page.evaluate(
+              () => (globalThis as unknown as { packets: string[] }).packets,
+            );
+            expect([...wire, ...packets].join()).not.toContain('racks');
+          }
+          if (moment === 'result') before = other!;
         }
-        const where = `${round}, ${moment}`;
-        const [dealer, owner, other] = (
-          await Promise.all(players.map(everything))
-        ).map(withoutPlaces);
-        expect(own.length, where).toBeGreaterThan(5);
-        for (const text of [dealer!, owner!])
-          expect(most(fresh(text, ''), hand), `${where}: search works`).toBe(
-            hand.length,
-          );
-        const seen = fresh(other!, before);
-        expect(seen.length, where).toBeGreaterThan(2);
-        const tiles = seen.filter((place) => place.some((id) => id > 20));
-        expect(
-          tiles.filter((place) => most([place], own) > 0),
-          `${where}: a tile of the rack`,
-        ).toEqual([]);
-        for (const value of [
-          ...values(owner!, 'digest'),
-          ...values(dealer!, 'salt'),
-        ])
-          expect(other!.includes(value), `${where}: digest or salt`).toBe(
-            false,
-          );
-        const shown = await tilesOf(host.page);
-        expect(
-          hand.filter((id) => shown.includes(id)),
-          where,
-        ).toEqual([]);
-        // The order on the rack is kept on the device of its owner alone.
-        expect(owner!).toContain(`masa-${game}-racks`);
-        for (const { wire, page } of [host, observer]) {
-          const packets = await page.evaluate(
-            () => (globalThis as unknown as { packets: string[] }).packets,
-          );
-          expect([...wire, ...packets].join()).not.toContain('racks');
-        }
-        if (moment === 'result') before = other!;
+        if (round === 'first match') await rematch(players);
       }
-      if (round === 'first match') await rematch(players);
-    }
-    for (const { problems, close } of players) {
-      expect(problems).toEqual([]);
-      await close();
-    }
-  });
+      for (const { problems, close } of players) {
+        expect(problems).toEqual([]);
+        await close();
+      }
+    });
 
 for (const game of ['okey', 'okey-101'])
   test(`${game}: moving tiles on the rack sends nothing`, async ({

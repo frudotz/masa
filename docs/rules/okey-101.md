@@ -1,6 +1,6 @@
 # 101 Okey (Yüzbir), rules version 1
 
-**ASSUMED (scope)** Four individual seats, fixed opening thresholds, penalties enabled. No partners, rising thresholds (katlamalı), indicator bonus or double-joker declaration. The lowest cumulative score after the agreed number of hands wins.
+**ASSUMED (scope)** Four individual seats with penalties enabled. Fixed opening thresholds are the default and rising thresholds (katlamalı) are a table option. Partners, indicator bonus and double-joker declaration are outside scope. The lowest cumulative score after the agreed number of hands wins.
 
 ## Sources
 
@@ -14,6 +14,7 @@
 - [E · Deal, pairs and exhaustion](https://www.altinstar.com/okey-nasil-oynanir/okey-101-kurallar)
 - [F · Alternative first turn](https://101sayac.com/101-okey/101-okeyde-sira-duzeni-tas-cekme-atma)
 - [G · First action and fines](https://casualino-jsc.helpshift.com/hc/tr/29-vip-okey/faq/2766-okey-101-how-to-play/)
+- [I · Independent minimums for sets and pairs](https://www.rekoroyun.com/101-okey.html)
 - [H · Alternative exhaustion scoring](https://kuralatlas.com.tr/oyunlar/101-okey/)
 
 ## Deal and turns
@@ -25,9 +26,10 @@
 
 ## Opening and table play
 
-- **SOURCED (T, A, B, C)** Open in one action with at least 101 in runs and groups, or at least five pairs. No mixing in the opening. Count every represented number, including the face occupied by a wild. The thresholds stay fixed (B, C). A run ascends within one colour for at least three tiles. A group has three or four distinct colours of one number. A pair has two matching faces. The 1 is low only (T, A, C). Wilds may complete pairs (A, D). **ASSUMED** Two wilds can declare any matching pair (A), including a face also held elsewhere.
-- **SOURCED (T, A, H)** A player can go out below 101 by laying everything except the discard in new runs and groups at once. No further operations before discarding. This exception also applies after another player has opened. The elden multiplier depends separately on whether anyone had opened before this turn (T, A, B, C).
+- **SOURCED (T, A, B, C)** Open in one action with at least 101 in runs and groups, or at least five pairs. No mixing in the opening. Count every represented number, including the face occupied by a wild. The thresholds stay fixed by default (B, C). A run ascends within one colour for at least three tiles. A group has three or four distinct colours of one number. A pair has two matching faces. The 1 is low only (T, A, C). Wilds may complete pairs (A, D). **ASSUMED** Two wilds can declare any matching pair (A), including a face also held elsewhere.
+- **SOURCED (T, A, H)** A player can go out below 101 by laying everything except the discard in new runs and groups at once. No further operations before discarding. With fixed opening this exception also applies after another player has opened. The elden multiplier depends separately on whether anyone had opened before this turn (T, A, B, C).
 - **SOURCED (T, A, C)** Once open, including later in that turn, add to any player's runs at either end or supply a missing group colour. A pair cannot grow. A sets opener can lay more runs and groups and, once someone has opened pairs, new pairs. A pairs opener may lay only new pairs but may extend runs and groups. **ASSUMED (Q4)** Each extension adds one tile. No turn-wide cap.
+- **SOURCED (B, I)** With `rising=yes`, a new opening needs at least one point above the previous sets opening or one pair above the previous pairs opening, tracking the two minimums separately. Each starts at 101 or five pairs on a new hand. **ASSUMED** Adds and later lays by someone already open do not move either minimum. The existing low sets finish exception applies until the sets minimum has risen and never lowers it.
 - **SOURCED (T, A, C)** Only after opening, replace a table wild with its matching natural, including in a pair. A run's represented numbers stay fixed. In a three-tile group the wild's colour remains ambiguous. Supply the fourth colour first, then replace the wild with the remaining colour (A, C). No fine for taking it (A, C). **ASSUMED (Q5)** The returned wild goes to the rack and may stay there. For two wilds in a full group, their declared positions resolve the exchange.
 - **SOURCED (T, A, C, E)** Four pair openings void the hand. **ASSUMED** Void immediately, cancel fines, redeal the same hand number with the same starter. Otherwise rotate the starter after each hand.
 
@@ -58,11 +60,11 @@
 5. Keep exchanges (T, A, C), forbid them (D), or fine the player who supplied the wild (B)? Include the double-joker finish from T, omitted by C?
 6. Keep flat wild charges and automatic fines (A), or count wilds inside the rack total (D) and require someone to call an offending discard (T)? Should invalid opening attempts incur a fine (T, C)?
 7. Keep the first-opener condition for elden (T, A, B, C), or double every same-turn opening finish (D)?
-8. The length is a choice at the table since 2026-12-29. Offer partners (T, B) or katlamalı (B, C) separately?
+8. The length is a choice at the table since 2026-12-29. Offer partners (T, B) separately?
 
 ## Engine contract
 
-**ASSUMED (API and security design)** Hidden GameModule `okey101`, id `okey-101`, version 1. Pass four distinct player ids in turn order, optional zero-based `first` (default 0) and optional `hands` (1–100). The trusted authority supplies a permutation of 0–105 for creation and each `deal` only. Other facts must be null. The authority sees private tiles and can bias deals. Use sealed actions and event digests per ADR-0002.
+**ASSUMED (API and security design)** Hidden GameModule `okey101`, id `okey-101`, version 1. Pass four distinct player ids in turn order, optional zero-based `first` (default 0) and optional signed `options` (`hands`: 9, 5 or 3, `rising`: `no` or `yes`). The test-only `hands` override accepts 1–100. The trusted authority supplies a permutation of 0–105 for creation and each `deal` only. Other facts must be null. The authority sees private tiles and can bias deals. Use sealed actions and event digests per ADR-0002.
 
 Ids below 104 map to face `id % 52`, with red, yellow, blue and black in blocks of thirteen starting at 1. Ids 104 and 105 are false jokers. Each meld holds parallel `tiles` and `faces` arrays, including represented faces for wilds. Runs are in ascending order. Table rows have stable zero-based indices and an owner.
 
@@ -77,7 +79,7 @@ Ids below 104 map to face `id % 52`, with red, yellow, blue and black in blocks 
 | `deal` | Any seat may start the next hand between hands. |
 | `resign` | Any seat may end the match. Lowest previous total among the others wins. |
 
-In discard phase, lay, add and swap may repeat unless `mustDiscard` is set. Invalid requests have no effect or fine. Committed rows cannot be withdrawn. A take needs at most 22 rack placements plus 22 replacements since only naturals can replace a wild. The public table includes full discard history still in each pile, rows, modes, sizes, indicator, pile count, scores, fines and hand results. A view contains only its owner's sorted rack. A projected event carries a replacement rack only for its actor or the viewer's own new deal. Spectators receive neither. No public draw id or losing rack is sent.
+In discard phase, lay, add and swap may repeat unless `mustDiscard` is set. Invalid requests have no effect or fine. Committed rows cannot be withdrawn. A take needs at most 22 rack placements plus 22 replacements since only naturals can replace a wild. The public table includes full discard history still in each pile, rows, modes, sizes, indicator, pile count, scores, fines and hand results. Signed options are public when provided, and a rising table records the two current opening minimums. Each opening verifies them against the laid melds. A view contains only its owner's sorted rack. A projected event carries a replacement rack only for its actor or the viewer's own new deal. Spectators receive neither. No public draw id or losing rack is sent.
 
 ## Bot and tests
 

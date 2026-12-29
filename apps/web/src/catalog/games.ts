@@ -3,6 +3,7 @@ import type { GameUi } from '../games/types';
 import {
   backgammonQuestions,
   batakQuestions,
+  colorCardsQuestions,
   okey101Questions,
   fleetQuestions,
   okeyQuestions,
@@ -100,6 +101,7 @@ export const GAME_CATALOG: readonly GameManifest[] = [
     minPlayers: 2,
     maxPlayers: 6,
     hiddenInformation: 'trusted-dealer',
+    questions: colorCardsQuestions,
     loadUi: async () => (await import('../games/color-cards/ui')).ui,
   },
   {

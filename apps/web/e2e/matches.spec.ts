@@ -1,4 +1,5 @@
 import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import {
@@ -13,6 +14,13 @@ import {
   playTavlaGame,
   seedRandom,
 } from './matches';
+
+const demonstrations: Readonly<Record<string, string>> = {
+  'rule-stack-yes': '[data-pending-draw]',
+  'rule-colour-yes': '[data-testid="okey-colour-hand"]',
+  'rule-rising-yes':
+    '[data-opening-sets]:not([data-opening-sets="101"]) [data-testid="okey-101-opening-minimums"], [data-opening-pairs]:not([data-opening-pairs="5"]) [data-testid="okey-101-opening-minimums"]',
+};
 
 const GAMES: readonly {
   readonly id: string;
@@ -44,8 +52,21 @@ const GAMES: readonly {
   { id: 'fleet', bots: 1, rules: ['rule-hit-again'], play: playFleet },
   { id: 'color-cards', bots: 1, play: playCards },
   { id: 'color-cards', bots: 5, play: playCards },
+  { id: 'color-cards', bots: 1, rules: ['rule-stack-yes'], play: playCards },
   { id: 'okey', bots: 3, play: (page) => playOkey(page) },
   { id: 'okey-101', bots: 3, play: (page) => playOkey101(page) },
+  {
+    id: 'okey',
+    bots: 3,
+    rules: ['rule-colour-yes', 'rule-points-10'],
+    play: (page) => playOkey(page),
+  },
+  {
+    id: 'okey-101',
+    bots: 3,
+    rules: ['rule-rising-yes', 'rule-hands-3'],
+    play: (page) => playOkey101(page),
+  },
   { id: 'pisti', bots: 1, play: (page) => playPisti(page) },
   { id: 'pisti', bots: 3, play: (page) => playPisti(page) },
 ];
@@ -54,6 +75,7 @@ test.describe('Complete matches against bots through the interface', () => {
   test.setTimeout(150_000);
 
   for (const { id, bots, rules = [], play } of GAMES) {
+    const selector = rules.map((rule) => demonstrations[rule]).find(Boolean);
     test(`${[id, ...rules].join(' ')} with ${bots} bot(s) runs to its end`, async ({
       page,
       browserName,
@@ -62,9 +84,10 @@ test.describe('Complete matches against bots through the interface', () => {
         browserName !== 'chromium' &&
           !(
             browserName === 'webkit' &&
-            rules.some((rule) => /rule-(target-[35]|block-yes)/.test(rule))
+            (selector ||
+              rules.some((rule) => /rule-(target-[35]|block-yes)/.test(rule)))
           ),
-        'The new board options also run on WebKit.',
+        'Every match runs in Chromium, the ones with new rules also in WebKit.',
       );
       const problems: string[] = [];
       page.on('pageerror', (error) => problems.push(error.message));
@@ -84,7 +107,38 @@ test.describe('Complete matches against bots through the interface', () => {
           await page.getByTestId('room-add-bot').click();
       await page.getByTestId('room-start').click();
 
-      const presses = await play(page);
+      let demonstrated = false;
+      const observe = async () => {
+        if (!selector || demonstrated) return;
+        const rule = page.locator(selector);
+        if (!(await rule.isVisible())) return;
+        demonstrated = true;
+        const directory = process.env['OPTION_SHOTS'];
+        const viewport = page.viewportSize()!;
+        for (const width of [390, 1280, 320]) {
+          const height = width === 1280 ? 800 : 844;
+          await page.setViewportSize({ width, height });
+          await expect(rule).toBeInViewport({ ratio: 1 });
+          if (directory && browserName === 'chromium' && width !== 320) {
+            await mkdir(directory, { recursive: true });
+            await page.screenshot({
+              path: join(directory, `c-${id}-${width}.png`),
+            });
+          }
+        }
+        await page.setViewportSize(viewport);
+      };
+      const presses = !selector
+        ? await play(page)
+        : id === 'color-cards'
+          ? await playCards(page, observe)
+          : id === 'okey'
+            ? await playOkey(page, Infinity, observe)
+            : await playOkey101(page, Infinity, async () => {
+                await observe();
+                return false;
+              });
+      if (selector) expect(demonstrated).toBe(true);
       if (
         rules.some(
           (rule) => rule === 'rule-target-3' || rule === 'rule-target-5',

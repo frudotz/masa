@@ -1,7 +1,6 @@
 import 'fake-indexeddb/auto';
 import { expect, test } from 'vitest';
 import { Deal, deal } from './dealer.test-helper';
-import { tableOf, type Table } from './port';
 import { readSettings, terms } from './rules';
 
 /* The length of a match is chosen at the table and signed in START. */
@@ -11,7 +10,7 @@ const okeyEnd = ({ scores }: { scores: readonly number[] }) =>
 test.each([20, 10])(
   'Okey from %i points',
   async (points) => {
-    const game = await deal('okey', 4, 0, { points });
+    const game = await deal('okey', 4, 0, { points, colour: 'no' });
     expect(game.table.scores).toEqual(Array(4).fill(points));
     while (!game.table.end) {
       expect(okeyEnd(game.table) && game.table.phase === 'over').toBe(false);
@@ -25,7 +24,7 @@ test.each([20, 10])(
 test.each([9, 5, 3])(
   '101 over %i hands',
   async (hands) => {
-    const game = await deal('okey-101', 4, 0, { hands });
+    const game = await deal('okey-101', 4, 0, { hands, rising: 'no' });
     while (!game.table.end) await game.step();
     expect(game.table.hand).toBe(hands);
   },
@@ -47,11 +46,13 @@ test.each([101, 151])(
 );
 
 test.each([
-  ['okey', { points: 20 }, { points: 10 }],
-  ['okey-101', { hands: 9 }, { hands: 3 }],
+  ['okey', { points: 20, colour: 'no' }, { points: 10, colour: 'no' }],
+  ['okey-101', { hands: 9, rising: 'no' }, { hands: 3, rising: 'no' }],
+  ['okey', { points: 20, colour: 'yes' }, { points: 20, colour: 'no' }],
+  ['okey-101', { hands: 9, rising: 'yes' }, { hands: 9, rising: 'no' }],
   ['pisti', { target: 101 }, { target: 151 }],
 ] as const)(
-  '%s: a guest refuses a first table of another length than the signed one',
+  '%s: a guest refuses a first table of with different rules from those signed',
   async (kind, signed, dealt) => {
     const agreed = new Deal(kind, 2, 0, signed);
     const other = new Deal(kind, 2, 0, dealt);
@@ -70,6 +71,12 @@ test.each([
 );
 
 test.each([
+  ['color-cards', { stack: true }],
+  ['color-cards', {}],
+  ['okey', { points: 20, colour: 'red' }],
+  ['okey', { points: 20 }],
+  ['okey-101', { hands: 9, rising: 'on' }],
+  ['okey-101', { hands: 9 }],
   ['okey', { points: 15 }],
   ['okey', {}],
   ['okey-101', { hands: 1 }],
@@ -89,26 +96,3 @@ test.each([
   expect(readSettings(game, { first: 0, options })).toBeNull();
   expect(readSettings(game, terms(game).settings)).not.toBeNull();
 });
-
-test.each([
-  ['backgammon', { first: 0 }, {}],
-  ['race-board', { first: 0 }, {}],
-  [
-    'race-board',
-    { first: 0, options: { tries: 1, hit: 'again' } },
-    { tries: 1, hit: 'again' },
-  ],
-] as const)(
-  '%s can reopen a certificate with earlier settings',
-  (game, settings, options) => {
-    const start = {
-      ...terms(game),
-      settings,
-      authority: 0,
-    } as unknown as Table['start'];
-    expect(tableOf(start, 0, [0, 1], null as never)).toBeNull();
-    expect(tableOf(start, 0, [0, 1], null as never, true)?.options).toEqual(
-      options,
-    );
-  },
-);

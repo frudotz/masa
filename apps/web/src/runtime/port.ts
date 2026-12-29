@@ -7,7 +7,6 @@ import {
   chairs,
   isDealt,
   readSettings,
-  readSavedSettings,
   rotate,
   terms,
   supports,
@@ -51,13 +50,10 @@ export function tableOf(
   me: number,
   seats: readonly number[],
   storage: Storage,
-  saved = false,
 ): Table | null {
   const { game, authority, settings } = start;
   if (!supports(game, seats.length) || !seats.includes(authority)) return null;
-  const chosen =
-    readSettings(game, settings) ??
-    (saved ? readSavedSettings(game, settings) : null);
+  const chosen = readSettings(game, settings);
   if (!chosen || chosen.first >= chairs(game, seats.length)) return null;
   const { first, options } = chosen;
   const expected = terms(game, first, options);

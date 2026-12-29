@@ -25,65 +25,66 @@ import type { CardAction, CardEvent, CardFacts } from './index';
 const sha256 = async (bytes: Uint8Array) =>
   new Uint8Array(createHash('sha256').update(bytes).digest());
 
-it.each([2, 3, 4, 5, 6])(
-  'replays a complete %i-seat bot match with the same checkpoint hash',
-  async (n) => {
-    const players = names.slice(0, n);
-    const facts = (
-      await fc.sample(fc.shuffledSubarray(ids, { minLength: 108 }), {
-        seed: n,
-        numRuns: 1,
-      })
-    )[0]!;
-    const matchId = 'cards';
-    const live = await Authority.create(game, sha256, {
-      matchId,
-      players,
-      epoch: 0,
-      at: 0,
-      config: { players },
-      facts,
-    });
-    const checkpoint = await live.checkpoint();
-    let state = checkpoint.state;
-    inventory(state);
-    const entries: AuthorityEntry<CardEvent>[] = [];
-    while (!live.result()) {
-      const { revision, epoch } = live.position;
-      expect(revision).toBeLessThan(3 * turnLimit + 2 * n - 3);
-      const actor = players[state.table.turn]!;
-      const { view } = await live.snapshot(player(state.table.turn));
-      const action = chooseAction(view)!;
-      expect(action).toEqual(chooseAction(view));
-      const prepared = await live.prepare(
-        actor,
-        {
-          version: ENGINE_VERSION,
-          matchId,
-          epoch,
-          expectedRevision: revision,
-          actionId: revision + 1,
-          action,
-        },
-        () => ({
-          at: revision,
-          facts: needsShuffle(state, action) ? ids : null,
-        }),
-      );
-      if (!prepared.ok || prepared.value.duplicate)
-        throw new Error('Bot action rejected');
-      const { entry } = prepared.value;
-      entries.push(entry);
-      state = apply(state, entry.event);
-      await live.applyCertified(entry);
-    }
-    expect(state.table.end?.reason).toBe('empty');
-    const replay = await Authority.resume(game, sha256, checkpoint, entries);
-    expect((await live.checkpoint()).checkpointHash).toBe(
-      (await replay.checkpoint()).checkpointHash,
+it.each(
+  [2, 3, 4, 5, 6].flatMap((n) =>
+    (['no', 'yes'] as const).map((stack) => [n, stack] as const),
+  ),
+)('replays a complete %i-seat bot match with stacking %s', async (n, stack) => {
+  const players = names.slice(0, n);
+  const facts = (
+    await fc.sample(fc.shuffledSubarray(ids, { minLength: 108 }), {
+      seed: n,
+      numRuns: 1,
+    })
+  )[0]!;
+  const matchId = 'cards';
+  const live = await Authority.create(game, sha256, {
+    matchId,
+    players,
+    epoch: 0,
+    at: 0,
+    config: { players, options: { stack } },
+    facts,
+  });
+  const checkpoint = await live.checkpoint();
+  let state = checkpoint.state;
+  inventory(state);
+  const entries: AuthorityEntry<CardEvent>[] = [];
+  while (!live.result()) {
+    const { revision, epoch } = live.position;
+    expect(revision).toBeLessThan(3 * turnLimit + 2 * n - 3);
+    const actor = players[state.table.turn]!;
+    const { view } = await live.snapshot(player(state.table.turn));
+    const action = chooseAction(view)!;
+    expect(action).toEqual(chooseAction(view));
+    const prepared = await live.prepare(
+      actor,
+      {
+        version: ENGINE_VERSION,
+        matchId,
+        epoch,
+        expectedRevision: revision,
+        actionId: revision + 1,
+        action,
+      },
+      () => ({
+        at: revision,
+        facts: needsShuffle(state, action) ? ids : null,
+      }),
     );
-  },
-);
+    if (!prepared.ok || prepared.value.duplicate)
+      throw new Error('Bot action rejected');
+    const { entry } = prepared.value;
+    entries.push(entry);
+    state = apply(state, entry.event);
+    await live.applyCertified(entry);
+  }
+  expect(state.table.end?.reason).toBe('empty');
+  const replay = await Authority.resume(game, sha256, checkpoint, entries);
+  expect((await live.checkpoint()).checkpointHash).toBe(
+    (await replay.checkpoint()).checkpointHash,
+  );
+});
 
 it('conserves every id across arbitrary plays, draws, catches and departures', async () => {
   await fc.assert(
@@ -128,16 +129,22 @@ it('conserves every id across arbitrary plays, draws, catches and departures', a
   );
 });
 
-it('bounds a hostile draw/pass loop even after stock exhaustion', () => {
-  let state = game.create({ players: names.slice(0, 2) }, ids);
-  let entries = 0;
-  while (!state.table.end) {
-    if (++entries > 2 * turnLimit) throw new Error('Unbounded');
-    state = act(state, { type: state.table.afterDraw ? 'pass' : 'draw' });
-  }
-  expect(state.table.turns).toBe(turnLimit);
-  expect(state.table.end.reason).toBe('limit');
-});
+it.each(['no', 'yes'] as const)(
+  'bounds a hostile draw/pass loop with stacking %s',
+  (stack) => {
+    let state = game.create(
+      { players: names.slice(0, 2), options: { stack } },
+      ids,
+    );
+    let entries = 0;
+    while (!state.table.end) {
+      if (++entries > 2 * turnLimit) throw new Error('Unbounded');
+      state = act(state, { type: state.table.afterDraw ? 'pass' : 'draw' });
+    }
+    expect(state.table.turns).toBe(turnLimit);
+    expect(state.table.end.reason).toBe('limit');
+  },
+);
 
 type Step = { actor: string; action: CardAction; facts: CardFacts; at: number };
 function trace(order: number[]) {

@@ -14,7 +14,6 @@ import {
   name,
   optionsFor,
   player,
-  readSavedSettings,
   rollFacts,
   rotate,
   salt,
@@ -99,15 +98,7 @@ export class Local {
     const record = await store.update<RecordOfPlay>(localKey);
     if (!record) return null;
     const { game, save, order, first } = record;
-    const legacy = readSavedSettings(
-      game,
-      record.options && Reflect.ownKeys(record.options).length > 0
-        ? { first, options: record.options }
-        : { first },
-    );
-    const options =
-      optionsFor(game, record.options) ??
-      (legacy && { ...optionsFor(game), ...legacy.options });
+    const options = optionsFor(game, record.options);
     if (!options) return null;
     return new Local(
       store,

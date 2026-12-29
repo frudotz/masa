@@ -482,14 +482,17 @@ async function play(players: Browser[], beforeMove?: () => Promise<void>) {
   return frames;
 }
 test.each([
-  ...games.map((game) => [game, 2] as const),
+  ...games.map((game) => [game, 2, undefined] as const),
+  ['color-cards', 4, { stack: 'yes' }] as const,
   ...[3, 4].flatMap((n) =>
-    (['color-cards', 'race-board'] as const).map((game) => [game, n] as const),
+    (['color-cards', 'race-board'] as const).map(
+      (game) => [game, n, undefined] as const,
+    ),
   ),
 ])(
-  'workerd %s %i',
-  async (game, n) => {
-    const players = await table(game, n);
+  'workerd %s %i %o',
+  async (game, n, options?: Rules) => {
+    const players = await table(game, n, options);
     expect(await play(players)).toBeLessThan(40 * 300);
   },
   120000,
@@ -577,6 +580,8 @@ test.each<readonly [GameId, number, Rules?]>([
   ...(['okey', 'okey-101', 'pisti', 'batak'] as const).flatMap((game) =>
     [2, 3, 4].map((n) => [game, n] as const),
   ),
+  ['okey', 4, { points: 20, colour: 'yes' }],
+  ['okey-101', 4, { hands: 9, rising: 'yes' }],
   ...[2, 3, 4].map((n) => ['batak', n, pairs] as const),
   ['batak', 2, spades],
   ['batak', 4, { ...spades, hands: 11 }],
@@ -888,7 +893,7 @@ test('a local match keeps its rules, and one saved without any goes on with the 
   expect(await again.restoreLocal()).toBe(true);
   expect(again.getSnapshot().rules).toEqual(pairs);
   await again.changeGame('color-cards');
-  expect(again.getSnapshot().rules).toEqual({});
+  expect(again.getSnapshot().rules).toEqual({ stack: 'no' });
 
   // As it lay on the disk before there were options: neither the record nor the table has any.
   await client.startLocal('batak', people);
@@ -925,39 +930,6 @@ test('a local match keeps its rules, and one saved without any goes on with the 
   expect(await before.act({ type: 'pass' })).toBe('accepted');
   await until(before, (s) => s.revision > 2, 'the bots go on');
 }, 30000);
-
-test.each([
-  ['backgammon', {}, { target: 1, mars: 2 }],
-  ['race-board', {}, { tries: 3, hit: 'pass', block: 'no' }],
-  [
-    'race-board',
-    { tries: 1, hit: 'again' },
-    { tries: 1, hit: 'again', block: 'no' },
-  ],
-] as const)(
-  'a saved %s board with earlier settings can be played',
-  async (game, oldOptions, defaults) => {
-    const storage = new Storage(new IDBFactory());
-    const old = await rules.Engine.create(game, 'old', [0, 1], 0, oldOptions);
-    const save = await old.save();
-    await storage.update('local', () => ({
-      game,
-      people: [{ name: 'A' }, { name: 'B' }],
-      order: [0, 1],
-      first: 0,
-      tally: [0, 0],
-      options: oldOptions,
-      save,
-    }));
-    const client = new Runtime({ storage });
-    clients.add(client);
-    expect(await client.restoreLocal()).toBe(true);
-    const before = client.getSnapshot();
-    expect(before.rules).toEqual(defaults);
-    expect(await client.act({ type: 'roll' })).toBe('accepted');
-    expect(client.getSnapshot().revision).toBe(before.revision + 1);
-  },
-);
 
 test('a Tavla pair and a turn in its own order survive a reload', async () => {
   const players = await table('backgammon');
@@ -1521,7 +1493,7 @@ test('a guest refuses a swapped move, directly and by SYNC after a reload', asyn
 });
 
 test('a member who leaves after the first turn moved on does not block the table', async () => {
-  const players = await table('color-cards', 3);
+  const players = await table('color-cards', 3, { stack: 'yes' });
   const [host, guest, other] = players as [Browser, Browser, Browser];
   for (const again of [true, false]) {
     await move(players, { type: 'resign' });
@@ -1529,19 +1501,17 @@ test('a member who leaves after the first turn moved on does not block the table
     expect(await host.client.rematch()).toBeNull();
     if (again) await begin(players, 'color-cards');
   }
-  await guest.until(
-    (s) => JSON.stringify(s.room?.settings) === '{"first":2}',
-    'third game',
-  );
+  const agreed = (first: number) => (s: Snapshot) => {
+    const settings = rules.readSettings('color-cards', s.room?.settings);
+    return settings?.first === first && settings.options['stack'] === 'yes';
+  };
+  await guest.until(agreed(2), 'third game');
   await other.client.leave();
   await host.until((s) => s.room?.seats.length === 2, 'two seats');
   guest.client.setReady();
   await host.until((s) => s.room!.seats.every((seat) => seat.ready), 'ready');
   expect(host.client.startMatch()).toBe('not-ready');
-  await guest.until(
-    (s) => JSON.stringify(s.room?.settings) === '{"first":0}',
-    'new terms',
-  );
+  await guest.until(agreed(0), 'new terms');
   await begin([host, guest], 'color-cards');
   expect(host.now.turn).toBe(0);
 });

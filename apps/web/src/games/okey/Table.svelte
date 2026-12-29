@@ -2,6 +2,7 @@
   import {
     bestPairs,
     bestSets,
+    doublesForColour,
     isPair,
     isWinningLayout,
     layoutFor,
@@ -822,7 +823,14 @@
 
       <div class="status">
         <p class="headline" data-testid="turn">{headline}</p>
-        <p class="line" data-testid="okey-line">{line}</p>
+        <p class="line" data-testid="okey-line">
+          {line}
+          {#if doublesForColour(table)}
+            <strong data-testid="okey-colour-hand">
+              {t('okeyColourHand')}
+            </strong>
+          {/if}
+        </p>
         <p class="sr-only" aria-live="polite">
           {free && !problem ? note : ''}
           {headline}
@@ -1114,6 +1122,10 @@
     font-size: clamp(16px, 2.4vh, 20px);
     line-height: 1.3;
     text-wrap: balance;
+  }
+
+  .line strong {
+    display: block;
   }
 
   /* ---- the own side ---- */

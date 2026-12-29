@@ -161,6 +161,8 @@ console.table([
     ['chess', 2, 250], ['checkers', 2, 61], ['fleet', 2, 387],
     ['color-cards', 2, 427], ['color-cards', 3, 163], ['color-cards', 4, 544],
     ['backgammon', 2, 405], ['backgammon 5 / mars 2', 2, 3144], ['backgammon 5 / mars 3', 2, 3398],
+    ['color-cards stack', 4, 220],
+    ['okey colour', 4, 4301], ['okey-101 rising', 4, 3724],
     ['okey', 2, 1557], ['okey', 3, 3667], ['okey', 4, 4495],
     ['okey-101', 2, 1387], ['okey-101', 3, 2622], ['okey-101', 4, 3837],
     ['batak', 2, 1888], ['batak', 3, 3503], ['batak', 4, 5093],
@@ -168,6 +170,9 @@ console.table([
     ['pisti', 2, 1890], ['pisti', 3, 2587], ['pisti', 4, 3818],
     ['race-board', 2, 733], ['race-board', 3, 1776], ['race-board', 4, 3751], ['race-board blocks', 4, 4319], ['race-board blocks and roll again', 4, 4128],
   ]
+  // P-12 cards and tiles, same command with -t 'workerd.*(stack|colour|rising)'.
+  // One four-person match per option: 220 frames for stacking, 4301 for colour at 20 points,
+  // and 3724 for rising over nine hands. All finished within the enforced room quota.
   console.log('P-06 measured relay traffic and additional budget costs, excluding room signaling')
   console.table(matches.map(([game, seats, frames]) => {
     const leases = Math.ceil(frames / LEASE)

@@ -119,33 +119,6 @@ export function terms(game: GameId, first = 0, options = optionsFor(game)!) {
   const settings = known ? { first, options } : { first };
   return { game, information, rules, settings };
 }
-/** Earlier saves may still carry the former settings. Live offers use readSettings. */
-export function readSavedSettings(game: GameId, settings: unknown) {
-  if (typeof settings !== 'object' || settings === null) return null;
-  const first = (settings as { first?: unknown }).first;
-  if (
-    (game === 'backgammon' || game === 'race-board') &&
-    Reflect.ownKeys(settings).join() === 'first'
-  ) {
-    const chosen = readSettings(game, { first, options: optionsFor(game) });
-    return chosen && { first: chosen.first, options: {} };
-  }
-  if (
-    game === 'race-board' &&
-    Reflect.ownKeys(settings).sort().join() === 'first,options'
-  ) {
-    const options = (settings as { options?: unknown }).options;
-    const old = readOptions(
-      modules['race-board'].manifest.options!.slice(0, 2),
-      options,
-    );
-    const chosen =
-      old && readSettings(game, { first, options: { ...old, block: 'no' } });
-    return chosen && { first: chosen.first, options: old };
-  }
-  return null;
-}
-
 /** Settings as somebody else sent them: exactly the known keys and values, or null. */
 export function readSettings(game: GameId, settings: unknown) {
   if (typeof settings !== 'object' || settings === null) return null;
@@ -446,10 +419,9 @@ export class Engine {
           players,
           epoch: 1,
           at: 0,
-          config:
-            manifestOf(game).options && Object.keys(options).length > 0
-              ? { players, first, options }
-              : { players, first },
+          config: manifestOf(game).options
+            ? { players, first, options }
+            : { players, first },
           facts,
         });
     return new Engine(rules, engine, (await engine.checkpoint()).state);

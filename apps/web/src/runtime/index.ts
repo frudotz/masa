@@ -200,8 +200,8 @@ export class Runtime {
       ...options,
       ...link?.(),
       service,
-      game: (start, me, seats, saved) => {
-        const table = tableOf(start, me, seats, this.store, saved);
+      game: (start, me, seats) => {
+        const table = tableOf(start, me, seats, this.store);
         if (!table) return null;
         if (table.game === 'color-cards') return new Cards(table);
         if (table.game === 'batak') return new Batak(table);

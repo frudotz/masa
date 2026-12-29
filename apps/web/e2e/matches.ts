@@ -18,6 +18,7 @@ async function playOn(
   choose: (count: number, turn: number) => number,
   position?: { readonly x: number; readonly y: number },
   finish = RESULT,
+  observe?: () => Promise<void>,
 ): Promise<number> {
   const result = page.locator(finish);
   const offer = page.locator(offers);
@@ -27,6 +28,7 @@ async function playOn(
     for (let i = 0; i < 300 && !(await result.or(offer.first()).count()); i++)
       await page.clock.runFor(500);
     if (await result.count()) return turn;
+    await observe?.();
     const count = await offer.count();
     if (count === 0) throw new Error(`Nothing to press after ${turn} presses`);
     // The offer can go away between counting and pressing, for example when the match ends.
@@ -93,13 +95,18 @@ export const CARD_OFFERS = [
   '.cloth:not(:has([data-testid="card-playable"])) [data-testid="cards-deck"][aria-disabled="false"]',
 ].join(', ');
 /** Plays what fits, says "tek kart", names colours in turn and draws when nothing fits. */
-export const playCards = (page: Page): Promise<number> =>
+export const playCards = (
+  page: Page,
+  observe?: () => Promise<void>,
+): Promise<number> =>
   playOn(
     page,
     CARD_OFFERS,
     (count, turn) => turn % count,
     // Only the corner of a card in the hand is free.
     { x: 30, y: 40 },
+    undefined,
+    observe,
   );
 
 /** What an Okey table asks its player for now: nothing, a draw, a throw or the next deal. */
@@ -168,7 +175,11 @@ export async function okeyDo(page: Page, action: OkeyAction): Promise<void> {
     .click();
 }
 /** Plays as a bot would, until a hand (or the match) is over. Only the test moves the clock. */
-export async function playOkey(page: Page, hands = Infinity): Promise<number> {
+export async function playOkey(
+  page: Page,
+  hands = Infinity,
+  observe?: () => Promise<void>,
+): Promise<number> {
   for (let presses = 0, over = 0; presses < 2000; presses++) {
     let asks: string | null = null;
     for (let i = 0; i < 100 && !asks; i++) {
@@ -177,6 +188,7 @@ export async function playOkey(page: Page, hands = Infinity): Promise<number> {
       if (!asks) await page.clock.runFor(400);
     }
     if (!asks) throw new Error(`Nothing to press after ${presses} presses`);
+    await observe?.();
     if (asks === 'deal') {
       if (++over === hands) return presses;
       await page.getByTestId('okey-next').click();
@@ -207,6 +219,8 @@ export async function okey101Advice(page: Page): Promise<Okey101Action> {
           Number(tile.getAttribute('data-thrown')),
         );
     const table = document.querySelector('[data-testid="okey-101-table"]')!;
+    const sets = table.getAttribute('data-opening-sets');
+    const pairs = table.getAttribute('data-opening-pairs');
     return {
       discards,
       rows: [...document.querySelectorAll('[data-row]')]
@@ -226,6 +240,9 @@ export async function okey101Advice(page: Page): Promise<Okey101Action> {
       seat: ids('[data-own]', 'data-corner')[0]!,
       drawing: table.getAttribute('data-ask') === 'draw',
       mode: table.getAttribute('data-mode'),
+      ...(sets && pairs
+        ? { openings: { sets: Number(sets), pairs: Number(pairs) } }
+        : {}),
     };
   });
   const { hand, seat, discards, rows, drawing, mode, ...rest } = seen;

@@ -2,6 +2,7 @@ import { readOptions } from '@masa/game-sdk';
 import type { GameModule, Outcome, Viewer } from '@masa/game-sdk';
 import { isWinningLayout, solvePairs, solveSets } from './sets';
 import {
+  colourOf,
   faceCount,
   isFalseJoker,
   isOkey,
@@ -52,6 +53,7 @@ type End = {
   readonly winners: readonly number[];
 };
 export type Table = {
+  readonly options?: OkeyOptions;
   readonly players: readonly string[];
   /** Counts from 1. */
   readonly hand: number;
@@ -295,6 +297,11 @@ function leaders(scores: readonly number[], out: number | null): number[] {
   return open.filter((i) => scores[i] === best);
 }
 
+export function doublesForColour({ options, indicator }: Table): boolean {
+  const colour = colourOf(indicator % faceCount);
+  return options?.colour === 'yes' && (colour === 'red' || colour === 'black');
+}
+
 /** Closes the hand, and the match when the score or the hand limit says so. */
 function finishHand(table: Table, result: HandResult): Table {
   const scores = table.scores.map((score, i) =>
@@ -389,7 +396,10 @@ function decide(
         pairs,
         okey: double,
         sets: action.sets,
-        points: (pairs ? 4 : 2) * (double ? 2 : 1),
+        points:
+          (pairs ? 4 : 2) *
+          (double ? 2 : 1) *
+          (doublesForColour(table) ? 2 : 1),
       });
     } else if (table.turns >= turnLimit) {
       table = finishHand(table, withoutWinner('limit'));
@@ -430,12 +440,17 @@ export const okey: GameModule<
     information: 'hidden',
     options: okeyOptions,
   },
-  create(
-    { players, first = 0, options = defaultOptions, points = options.points },
-    order,
-  ) {
+  create({ players, first = 0, options: input, points: override }, order) {
+    const options =
+      input === undefined
+        ? undefined
+        : (readOptions(okeyOptions, input) as OkeyOptions | null);
+    const points =
+      override === undefined
+        ? (options?.points ?? defaultOptions.points)
+        : override;
     if (
-      !readOptions(okeyOptions, options) ||
+      options === null ||
       players.length !== seats ||
       new Set(players).size !== seats ||
       ![...players].every(
@@ -458,6 +473,7 @@ export const okey: GameModule<
       table: {
         ...table,
         players: [...players],
+        ...(options ? { options } : {}),
         hand: 1,
         scores: players.map(() => points),
         end: null,

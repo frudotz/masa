@@ -95,6 +95,7 @@ export class Tiles extends Dealer<OkeyView, OkeyViewEvent> {
     return okey.reduceView(view, event, 0);
   }
   protected follows(view: OkeyView, event: OkeyViewEvent) {
+    const options = this.table.options as OkeyOptions;
     const { action, actor, drawn, hand, table } = event;
     const dealt = action.type === 'deal';
     const from = view.table.discards[(actor + 3) % 4]?.at(-1);
@@ -102,7 +103,10 @@ export class Tiles extends Dealer<OkeyView, OkeyViewEvent> {
       action.type === 'take'
         ? drawn === from
         : (drawn !== null) === (action.type === 'draw' && actor === this.seat);
-    const next = expected(view, event);
+    const next = expected(
+      { ...view, table: { ...view.table, options } },
+      event,
+    );
     return (
       next !== null &&
       isDrawn &&

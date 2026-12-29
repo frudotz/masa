@@ -1,12 +1,17 @@
+import { readOptions } from '@masa/game-sdk';
 import type { GameModule, Outcome, Viewer } from '@masa/game-sdk';
 import { cards, colours, isOrder, points } from './cards';
 import type { Colour } from './cards';
+
+import { colorCardsOptions } from './options';
+import type { ColorCardsOptions } from './options';
 
 export const turnLimit = 1000;
 export type CardConfig = {
   readonly players: readonly string[];
   /** Rematches rotate the first turn without moving the dealer from seat zero. */
   readonly first?: number;
+  readonly options?: ColorCardsOptions;
 };
 export type CardAction =
   | {
@@ -23,7 +28,7 @@ type End = {
   readonly winners: readonly number[];
   readonly score: number | null;
 };
-type Table = Pick<CardConfig, 'players'> & {
+type Table = Pick<CardConfig, 'players' | 'options'> & {
   readonly status: readonly ('playing' | 'resigned' | 'removed')[];
   readonly sizes: readonly number[];
   readonly top: number;
@@ -32,6 +37,8 @@ type Table = Pick<CardConfig, 'players'> & {
   readonly turn: number;
   readonly turns: number;
   readonly afterDraw: boolean;
+  /** Cards owed by the current player. The top card gives the required rank. */
+  readonly pendingDraw?: number;
   readonly catchable: number | null;
   readonly end: End | null;
 };
@@ -81,6 +88,7 @@ function project(state: CardState, viewer: Viewer): CardView {
 
 function playable({ table, hand }: CardView, id: number) {
   const { colour, rank } = cards[id]!;
+  if (table.pendingDraw && rank !== cards[table.top]!.rank) return false;
   if (rank === 'draw-four')
     return !hand.some((other) => cards[other]!.colour === table.colour);
   return (
@@ -222,21 +230,24 @@ function updateHand(
   return recipient === seat ? [...hand, ...drawn] : hand;
 }
 
-function drawCount(action: CardAction): number {
-  if (action.type === 'draw') return 1;
+export function drawCount(table: Table, action: CardAction): number {
+  if (action.type === 'draw') return table.pendingDraw ?? 1;
   if (action.type === 'catch') return 2;
   if (action.type !== 'play') return 0;
   const rank = cards[action.card]!.rank;
-  return rank === 'draw-four' ? 4 : rank === 'draw-two' ? 2 : 0;
+  const count = rank === 'draw-four' ? 4 : rank === 'draw-two' ? 2 : 0;
+  if (!count || table.options?.stack !== 'yes') return count;
+  // A finishing draw card settles the debt before opponents' cards are scored.
+  return table.sizes[table.turn] === 1 ? count + (table.pendingDraw ?? 0) : 0;
 }
 
 /** Dealer only, after validation. Supply a fresh permutation when true. */
 export function needsShuffle(
-  { stock, discard }: CardState,
+  { table, stock, discard }: CardState,
   action: CardAction,
 ): boolean {
   return (
-    drawCount(action) > stock.length &&
+    drawCount(table, action) > stock.length &&
     (discard.length > 1 || action.type === 'play')
   );
 }
@@ -260,7 +271,8 @@ function decide(
     return seat;
   }
   let recipient: number | null = null;
-  const count = drawCount(action);
+  const count = drawCount(table, action);
+  let pendingDraw = table.pendingDraw;
   let finish = false;
   const leaving = departure(actor, action);
   if (leaving !== null) {
@@ -287,8 +299,15 @@ function decide(
       )
         turn = next(turn);
       if (card.rank === 'draw-two' || card.rank === 'draw-four') {
-        turn = next(turn);
-        recipient = turn;
+        if (table.options?.stack === 'yes') {
+          const added = card.rank === 'draw-four' ? 4 : 2;
+          pendingDraw = (pendingDraw ?? 0) + added;
+        }
+        if (count) {
+          turn = next(turn);
+          recipient = turn;
+          pendingDraw = undefined;
+        }
       }
     } else if (action.type === 'draw') {
       recipient = actor;
@@ -315,9 +334,12 @@ function decide(
     ...recycled.slice(0, Math.max(0, count - stock.length)),
   ];
   if (recipient !== null) sizes[recipient] = sizes[recipient]! + drawn.length;
-  if (action.type === 'draw' && drawn.length) {
-    finish = false;
-    afterDraw = true;
+  if (action.type === 'draw') {
+    if (pendingDraw) pendingDraw = undefined;
+    else if (drawn.length) {
+      finish = false;
+      afterDraw = true;
+    }
   }
   if (finish) {
     turn = next(turn);
@@ -350,8 +372,11 @@ function decide(
       score: null,
     };
   }
+  const { pendingDraw: previousDebt, ...rest } = table;
+  void previousDebt;
   const updated = {
-    ...table,
+    ...rest,
+    ...(!end && pendingDraw ? { pendingDraw } : {}),
     status,
     sizes,
     turn,
@@ -386,9 +411,19 @@ export const colorCards: GameModule<
   CardConfig,
   readonly number[]
 > = {
-  manifest: { id: 'color-cards', version: 1, information: 'hidden' },
-  create({ players, first = 0 }, order) {
+  manifest: {
+    id: 'color-cards',
+    version: 1,
+    information: 'hidden',
+    options: colorCardsOptions,
+  },
+  create({ players, first = 0, options: input }, order) {
+    const options =
+      input === undefined
+        ? undefined
+        : (readOptions(colorCardsOptions, input) as ColorCardsOptions | null);
     if (
+      options === null ||
       !Number.isInteger(first) ||
       first < 0 ||
       first >= players.length ||
@@ -414,6 +449,7 @@ export const colorCards: GameModule<
       discard: rest.slice(0, index + 1),
       table: {
         players: [...players],
+        ...(options ? { options } : {}),
         status: players.map(() => 'playing'),
         sizes: players.map(() => 7),
         top,
