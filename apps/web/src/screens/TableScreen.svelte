@@ -287,9 +287,13 @@
         {@attach (node) => node.querySelector('button')?.focus()}
       >
         <h2 role="status">{t('handoffTitle', { player: cover })}</h2>
-        <p>{t('handoffBody', { player: cover })}</p>
+        <p>
+          {t(gameId === 'okey' ? 'handoffBody' : 'handoffCardsBody', {
+            player: cover,
+          })}
+        </p>
         <Button variant="main" big testId="handoff-open" onclick={reveal}>
-          {t('handoffOpen')}
+          {t(gameId === 'okey' ? 'handoffOpen' : 'handoffCardsOpen')}
         </Button>
       </section>
     {/if}

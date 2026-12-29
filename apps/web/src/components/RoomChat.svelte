@@ -168,7 +168,8 @@
     top: 66px;
     left: 10px;
   }
-  :global(:root[data-surface='okey']) .playing:not(.open) {
+  :global(:root:is([data-surface='okey'], [data-surface='pisti']))
+    .playing:not(.open) {
     top: 8px;
     left: 62px;
   }

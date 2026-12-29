@@ -3,7 +3,12 @@
   import { untrack } from 'svelte';
   import type { MessageKey } from '@masa/i18n';
   import { Button, Notice, TextField } from '@masa/ui/components';
-  import { GAME_CATALOG, getGameById, peopleNeeded } from '../catalog/games';
+  import {
+    chairsFor,
+    GAME_CATALOG,
+    getGameById,
+    peopleNeeded,
+  } from '../catalog/games';
   import ConnectionNote from '../components/ConnectionNote.svelte';
   import GameChooser from '../components/GameChooser.svelte';
   import NetworkChoice from '../components/NetworkChoice.svelte';
@@ -113,11 +118,13 @@
         )
       : [],
   );
+  /** How many chairs the match will have, once enough people are here. */
+  const size = $derived(chairsFor(game, seats.length));
   /** With the bots that will take the empty chairs, two people opposite each other. */
   const chairs = $derived.by<TableSeat[]>(() => {
-    if (!game.botsFill || seats.length === 0) return seats;
+    if (!game.chairs || seats.length === 0) return seats;
     const bots = Array.from(
-      { length: Math.max(0, game.maxPlayers - seats.length) },
+      { length: seats.length < 2 ? 0 : size - seats.length },
       (_, i): TableSeat => ({
         name: `Masa Bot ${i + 1}`,
         role: 'bot',
@@ -126,7 +133,7 @@
         isLocal: false,
       }),
     );
-    return seats.length === 2
+    return seats.length === 2 && bots.length === 2
       ? [seats[0]!, bots[0]!, seats[1]!, bots[1]!]
       : [...seats, ...bots];
   });
@@ -167,10 +174,10 @@
         ? t('roomNeedLink')
         : !allReady
           ? t('roomNeedReady')
-          : game.botsFill && count < game.maxPlayers
+          : count < size
             ? t('roomStartWithBots', {
                 people: count,
-                bots: game.maxPlayers - count,
+                bots: size - count,
               })
             : game.maxPlayers > 2
               ? t('roomStartWith', { count })
@@ -465,7 +472,7 @@
 
     <div class="start">
       {#if trust}<p class="trust" data-testid="trust-note">{trust}</p>{/if}
-      {#if game.botsFill && count < game.maxPlayers && room!.matchStatus === 'lobby'}
+      {#if (game.chairs?.length === 1 || count > 1) && count < size && room!.matchStatus === 'lobby'}
         <p class="trust" data-testid="room-bots-fill">{t('roomBotsFill')}</p>
       {/if}
       {#if overCapacity && room!.matchStatus === 'lobby'}

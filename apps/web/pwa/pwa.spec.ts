@@ -21,6 +21,7 @@ const games = [
   ['checkers', 'checkers-board'],
   ['backgammon', 'tavla-board'],
   ['okey', 'okey-rack'],
+  ['pisti', 'pisti-hand'],
 ] as const;
 type Game = (typeof games)[number];
 type Site = Awaited<ReturnType<typeof startSite>>;
@@ -94,6 +95,13 @@ async function move(page: Page, game: Game) {
       ).toHaveCount(1);
       break;
     }
+    case 'pisti':
+      await expect(
+        page.locator('[data-testid="pisti-table"][data-ask="play"]'),
+      ).toBeVisible();
+      await page.getByTestId('pisti-card').first().click();
+      await expect(page.getByTestId('pisti-card')).toHaveCount(3);
+      break;
     case 'fleet':
       await page.getByTestId('fleet-ready').click();
       await expect(page.getByTestId('target-sea')).toBeVisible();

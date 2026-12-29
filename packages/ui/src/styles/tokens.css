@@ -58,6 +58,12 @@
   --focus: #fff4c9;
   --focus-halo: #0b231b;
 }
+:root[data-surface='pisti'] {
+  --ground: #1f4460; /* peştemal of a summer house */
+  --text: #f6f0e2;
+  --focus: #ffe9b0;
+  --focus-halo: #0b1c29;
+}
 :root[data-surface='fleet'] {
   --ground: #fdfdfb; /* squared paper */
 }
