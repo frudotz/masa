@@ -54,6 +54,7 @@ table.close();
 
 Create separate instances in separate browser profiles. Supply the room service
 origin without a trailing slash. The transport tries direct links before capped relay.
+Call `relink()` when the choice behind the `link` option changes: an open room follows it at once.
 Online bots exist only in Okey, 101, Batak and Pişti, see below.
 
 ```ts
