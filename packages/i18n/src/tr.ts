@@ -1,4 +1,14 @@
 export const tr = {
+  chatTitle: 'Oda sohbeti',
+  chatUnread: 'Yeni mesaj',
+  chatText: 'Mesajın',
+  chatSend: 'Gönder',
+  chatMute: 'Sustur',
+  chatUnmute: 'Sesi aç',
+  chatEmpty: 'İlk mesajı sen yaz.',
+  chatFailed: 'Gönderilemedi. Biraz bekleyip tekrar dene.',
+  chatRelay: 'Aktarıcıda mesajlar gecikebilir veya ulaşmayabilir.',
+  chatClose: 'Sohbeti kapat',
   appName: 'masa',
   skipToContent: 'İçeriğe geç',
 

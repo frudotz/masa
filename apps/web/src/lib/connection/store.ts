@@ -1,3 +1,4 @@
+import { receive } from './chat';
 import { createToastController } from '@masa/ui';
 import { Storage } from '@masa/storage';
 import { get, writable } from 'svelte/store';
@@ -81,6 +82,7 @@ export const onlineRuntime = once(online, async () => {
   await preferencesReady;
   return {
     service: ROOM_SERVICE,
+    onChat: receive,
     fetch: roomFetch,
     paced: true,
     link: () => {
