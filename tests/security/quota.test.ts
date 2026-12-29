@@ -251,9 +251,25 @@ describe('the relay budget is closed', () => {
       net.state.sent.filter((item) => typeof item === 'number'),
     );
     expect(frames.length).toBeLessThanOrEqual(4);
-    expect(
-      relayed.flatMap(({ net }) => net.state.sent).length,
-    ).toBeLessThanOrEqual(20);
+    // A page reports the other seat three times at most (REPORTS in session.ts), and answers each
+    // report about itself once. Every start and end of an absence moves the deadline of the match,
+    // and a page asks the room once per deadline: six absences, and the turn itself. How many of
+    // them happen depends on how fast the room answers.
+    for (const { net } of relayed) {
+      const count = (type: string) =>
+        net.state.sent.filter(
+          (item) =>
+            typeof item === 'string' &&
+            (JSON.parse(item) as { type: string }).type === type,
+        ).length;
+      const [missing, back, asked] = ['missing', 'return', 'state'].map(count);
+      expect(missing).toBeLessThanOrEqual(3);
+      expect(back).toBeLessThanOrEqual(3);
+      expect(asked).toBeLessThanOrEqual(2 * 6 + 1);
+      expect(
+        net.state.sent.filter((item) => typeof item === 'string'),
+      ).toHaveLength(missing! + back! + asked!);
+    }
     for (const { net } of relayed) net.state.sent.length = 0;
     await pass(relayed, 180, 30);
     expect(relayed.flatMap(({ net }) => net.state.sent)).toEqual([]);
