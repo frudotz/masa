@@ -114,8 +114,12 @@ export async function startSite() {
             transform(source, id) {
               if (variant !== 'broken' || id !== join(web, 'src/main.ts'))
                 return;
+              const start =
+                'mount(isFramedByOthers() ? Framed : App, { target });';
+              if (!source.includes(start))
+                throw new Error('main.ts no longer starts the app this way');
               return source.replace(
-                'mount(App, { target });',
+                start,
                 'throw new Error("PWA test startup failure");',
               );
             },
