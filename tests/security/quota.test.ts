@@ -31,6 +31,9 @@ const MINUTE = 60_000;
 /** What a client may ask in one outage: ten tries, and the one that found out. */
 const TRIES = 11;
 
+/** Requests that the service has not answered yet. */
+let underWay = 0;
+
 /** Between the players and the service. Counts every request, answered or not. */
 class Gate {
   requests: string[] = [];
@@ -41,10 +44,18 @@ class Gate {
       if (this.state === 'unreachable') throw new TypeError('Failed to fetch');
       if (this.state === '1027')
         return new Response('error code: 1027', { status: 429 });
-      return lab.fetch(new URL(url).pathname, {
-        method: init.method!,
-        body: init.body as string,
-      });
+      underWay++;
+      try {
+        const answer = await lab.fetch(new URL(url).pathname, {
+          method: init.method!,
+          body: init.body as string,
+        });
+        const body = await answer.arrayBuffer();
+        const { status, headers } = answer;
+        return new Response(body, { status, headers: [...headers] });
+      } finally {
+        underWay--;
+      }
     }) as unknown as typeof fetch,
   };
   /** Requests since the last call. */
@@ -124,7 +135,11 @@ afterEach(async () => {
   await lab.advance(86_400_000);
 });
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+/** The clocks of the pages stand still until every answer of the real service is there. */
+const settle = async () => {
+  do await new Promise((resolve) => setTimeout(resolve, 5));
+  while (underWay > 0);
+};
 /** Lets the clocks of all pages run. Every timer that is due fires. */
 async function pass(players: readonly Player[], minutes: number, step = 3) {
   for (let at = 0; at < minutes; at += step) {
@@ -153,11 +168,6 @@ describe.each(outages)('$name', ({ begin, create, back, most }) => {
     const first = gate.take();
     expect(first).toBeLessThanOrEqual(most * players.length);
     await pass(players, 14 * 60, 60);
-    // On a slow computer the last tries of the first hour end up in here.
-    expect(gate.take()).toBeLessThanOrEqual(
-      back === null ? 2 : most * players.length - first,
-    );
-    await pass(players, 60);
     expect(gate.take()).toBeLessThanOrEqual(back === null ? 2 : 0);
 
     for (const { now } of players) {
@@ -241,9 +251,25 @@ describe('the relay budget is closed', () => {
       net.state.sent.filter((item) => typeof item === 'number'),
     );
     expect(frames.length).toBeLessThanOrEqual(4);
-    expect(
-      relayed.flatMap(({ net }) => net.state.sent).length,
-    ).toBeLessThanOrEqual(20);
+    // A page reports the other seat three times at most (REPORTS in session.ts), and answers each
+    // report about itself once. Every start and end of an absence moves the deadline of the match,
+    // and a page asks the room once per deadline: six absences, and the turn itself. How many of
+    // them happen depends on how fast the room answers.
+    for (const { net } of relayed) {
+      const count = (type: string) =>
+        net.state.sent.filter(
+          (item) =>
+            typeof item === 'string' &&
+            (JSON.parse(item) as { type: string }).type === type,
+        ).length;
+      const [missing, back, asked] = ['missing', 'return', 'state'].map(count);
+      expect(missing).toBeLessThanOrEqual(3);
+      expect(back).toBeLessThanOrEqual(3);
+      expect(asked).toBeLessThanOrEqual(2 * 6 + 1);
+      expect(
+        net.state.sent.filter((item) => typeof item === 'string'),
+      ).toHaveLength(missing! + back! + asked!);
+    }
     for (const { net } of relayed) net.state.sent.length = 0;
     await pass(relayed, 180, 30);
     expect(relayed.flatMap(({ net }) => net.state.sent)).toEqual([]);
