@@ -195,7 +195,7 @@ export async function seatOnline(snapshot: Snapshot): Promise<void> {
   openSession({
     key: start,
     gameId: snapshot.game,
-    names: latest.names,
+    names: latest.names.map((name) => name || t('unnamedPlayer')),
     shared: false,
     room,
     feed: runtimeFeed(runtime, { shared: false, match: start }),
@@ -238,7 +238,9 @@ export async function noticeAction(action: NoticeAction): Promise<void> {
   }
   await inRoom((runtime) => {
     const room = runtime.getSnapshot().room;
-    if (action === 'retry') runtime.retryConnection();
+    if (action === 'room') {
+      if (room?.room) router.navigate(`/room/${room.room}`);
+    } else if (action === 'retry') runtime.retryConnection();
     else if (action === 'continue') runtime.continueWithoutSeat();
     else if (action === 'take-back')
       return inRoomOrder(async () => {

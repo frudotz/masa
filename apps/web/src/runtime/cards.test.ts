@@ -3,7 +3,12 @@ import { IDBFactory } from 'fake-indexeddb';
 import { expect, test } from 'vitest';
 import { hash } from '@masa/game-engine';
 import type { Json } from '@masa/game-sdk';
-import type { CardAction, CardView } from '@masa/game-color-cards';
+import type {
+  CardAction,
+  CardView,
+  CardViewEvent,
+  CardState,
+} from '@masa/game-color-cards';
 import type { Position } from '@masa/network';
 import { Storage } from '@masa/storage';
 import { Cards } from './cards';
@@ -195,3 +200,80 @@ test('the dealer refuses an opening without a canonical form', async () => {
   const intent = { seat: 1, payload: { sealed: start } } as unknown as Intent;
   expect(await game.ports[0]!.decide(game.at, intent, opening)).toBeNull();
 });
+
+test.each([3, 4, 5, 6])(
+  'only the granted departure can change a %i-seat table',
+  async (size) => {
+    const game = await deal(size);
+    const [dealer, guest] = game.ports as [Cards, Cards, ...Cards[]];
+    const before = game.at;
+    const lost = size - 1;
+    const members = before.members.slice(0, -1);
+    const initial = {
+      number: 1,
+      authority: 0,
+      base: { revision: 0, hash: start },
+      opening: start,
+      grant: null,
+      members: before.members,
+    };
+    const opened = { ...initial, number: 2, grant: start, members };
+    const at = { ...before, epoch: 2, members, epochs: [initial, opened] };
+    const unproven = { ...at, epochs: [initial, { ...opened, grant: null }] };
+    expect(
+      await dealer.submit(before, { type: 'remove-seat', seat: lost }),
+    ).toBeNull();
+    expect(await dealer.decide(unproven, null)).toBeNull();
+    const decision = (await dealer.decide(at, null))!;
+    const body = decision as unknown as Proposal;
+    const detail = dealer.detail(decision.secret, 1) as {
+      view: CardView;
+      event: CardViewEvent;
+      digest: string;
+    };
+    expect(await guest.check(before, body, null, detail)).toBe(false);
+    expect(await guest.check(unproven, body, null, detail)).toBe(false);
+    expect(await guest.check(at, body, { seat: 0 } as Intent, detail)).toBe(
+      false,
+    );
+    for (const seat of members.slice(1)) {
+      const own = dealer.detail(decision.secret, seat);
+      expect(await game.ports[seat]!.check(at, body, null, own)).toBe(true);
+      expect(own).toMatchObject({
+        view: { hand: game.view(seat).hand },
+        event: { drawn: [], recipient: null },
+      });
+    }
+    const { view, event } = detail;
+    const table = { ...view.table, turn: 1 };
+    for (const change of [
+      { table },
+      { action: { type: 'remove-seat', seat: 1 } },
+      { actor: 1 },
+      { drawn: game.view(lost).hand },
+    ]) {
+      const forged = [
+        { ...view, table: change.table ?? view.table },
+        { ...event, ...change },
+      ] as const;
+      const digest = await hash(sha, 'card-view', [
+        at.start,
+        at.revision,
+        1,
+        ...forged,
+      ]);
+      expect(
+        await guest.check(at, body, null, {
+          view: forged[0],
+          event: forged[1],
+          digest,
+        }),
+      ).toBe(false);
+    }
+    const hand = game.view(lost).hand;
+    await dealer.apply(at, body, null, decision.secret);
+    const full = dealer['dealer']!.state as CardState;
+    expect(full.hands[lost]).toEqual([]);
+    expect(full.stock.slice(-hand.length)).toEqual(hand);
+  },
+);

@@ -205,15 +205,16 @@ describe('absence', () => {
   });
 
   test.each([
-    ['two seats', 2, 'open'],
-    ['hidden information', 3, 'hidden'],
+    ['two seats', 2, 'open', 1],
+    ['two hidden seats', 2, 'hidden', 1],
+    ['dealer lost', 3, 'hidden', 0],
   ] as const)(
     '%s: no removal, and the end after 120 s',
-    async (_, size, information) => {
+    async (_, size, information, seat) => {
       const { seats } = await lab.match(size, information);
-      const lost = seats.at(-1)!;
+      const lost = seats[seat]!;
       const others = await lose(lab, seats, lost);
-      const remove = { type: 'remove', seat: size - 1 };
+      const remove = { type: 'remove', seat };
       expect(await others[0]!.outcome(remove)).toBe('refused');
       await lab.advance(90_000);
       const back = await lost.reconnect();
@@ -243,13 +244,26 @@ describe('absence', () => {
     expect(await join()).toBe(1);
   });
 
-  test('a kick ends a hidden-information match', async () => {
+  test('a kicked guest still requires unanimous removal', async () => {
     const { seats } = await lab.match(3, 'hidden');
     seats[0]!.send({ type: 'kick', seat: 1 });
-    await seen(
-      [seats[0]!, seats[2]!],
-      ({ view }) => view.match.ended === 'left',
-    );
+    const others = [seats[0]!, seats[2]!];
+    await seen(others, ({ view }) => view.match.away[0]?.gone === true);
+    await askRemoval(others, 1);
+  });
+
+  test('a hidden guest cannot rejoin after the same dealer opens the next epoch', async () => {
+    const { seats, start } = await lab.match(4, 'hidden');
+    const { others, grant } = await removeSeat(seats, seats[1]!, start.tip);
+    expect(grant.grant.body).toMatchObject({
+      epoch: 2,
+      authority: 0,
+      members: [0, 2, 3],
+    });
+    others[0]!.wire(await openingOf(others, grant, start.tip));
+    await seen(others, ({ view }) => view.match.epoch?.open === true);
+    const back = await seats[1]!.reconnect();
+    expect(await back.outcome({ type: 'return' })).toBe('removed');
   });
 });
 

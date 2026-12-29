@@ -64,7 +64,12 @@ test('link, a whole match, rematch and another game', async ({ browser }) => {
 
   // Rematch: the host opens the table again, and the other one starts.
   await host.page.getByTestId('result-again').click();
-  await expect(guest.page.getByTestId('screen-result')).toContainText('Kurucu');
+  // This match was played far faster than people play. Over the relay that can use up the minute's
+  // allowance of messages, and then the client holds the next one back until the minute is over.
+  await expect(guest.page.getByTestId('screen-result')).toContainText(
+    'Kurucu',
+    { timeout: 65_000 },
+  );
   await guest.page.getByTestId('result-again').click();
   await begin(host.page, guest.page, 'checkers-board');
   await expect(
@@ -221,5 +226,78 @@ test('an overfilled lobby shows every player and lets the host free a seat', asy
     await begin(host.page, guest.page, 'checkers-board');
   } finally {
     await Promise.all([extra.close(), guest.close(), host.close()]);
+  }
+});
+
+test('two players continue a card match after a guest disconnects', async ({
+  browser,
+}) => {
+  const host = await player(browser);
+  const guest = await player(browser, 390);
+  const lost = await player(browser);
+  const link = await openRoom(host.page, product.site, 'color-cards');
+  for (const [page, name] of [
+    [guest.page, 'Derya'],
+    [lost.page, 'Can'],
+  ] as const) {
+    await page.goto(link);
+    await enter(page, name);
+    await expect(host.page.getByTestId('room-seats')).toContainText(name);
+  }
+  await lost.page.getByTestId('room-ready').click(CONNECT);
+  await begin(host.page, guest.page, 'cards-hand');
+  await expect(lost.page.getByTestId('cards-hand')).toBeVisible(CONNECT);
+  // Keep the returning player’s storage in memory only.
+  const url = lost.page.url();
+  const storageState = await lost.page
+    .context()
+    .storageState({ indexedDB: true });
+  await lost.close();
+  // First detect the disconnect, then wait for the 30-second return window.
+  await expect(host.page.locator('[data-status="away"]')).toBeVisible(CONNECT);
+  const choice = host.page.getByTestId('note-continue');
+  await expect(choice).toHaveText('Can olmadan devam et', { timeout: 39_000 });
+  await choice.click();
+  await expect(host.page.getByTestId('table-note')).toContainText(
+    'Diğerlerinin onayı bekleniyor.',
+  );
+  await guest.page.getByTestId('note-continue').click();
+  const pages = [host.page, guest.page];
+  for (const page of pages) {
+    const rival = page.getByTestId('rival-2');
+    await expect(rival).toContainText('Maç dışı', CONNECT);
+    await expect(rival.locator('use')).toHaveCount(0);
+    await expect(rival).not.toHaveAttribute('aria-current', 'true');
+    await expect(page.getByTestId('table-note')).toBeHidden();
+  }
+  // A draw and a pass alternate turns regardless of the shuffled cards.
+  for (let turn = 0; turn < 3; turn++) {
+    const page = pages[turn % 2]!;
+    const hand = page.getByTestId('cards-hand').locator('li');
+    const before = await hand.count();
+    await page.getByTestId('cards-deck').click(CONNECT);
+    await expect(hand).toHaveCount(before + 1, CONNECT);
+    const pass = page.getByTestId('cards-pass');
+    const next = pages[(turn + 1) % 2]!.getByTestId('cards-deck');
+    await expect
+      .poll(
+        async () => (await pass.isVisible()) || (await next.isEnabled()),
+        CONNECT,
+      )
+      .toBe(true);
+    if (await pass.isVisible()) await pass.click();
+  }
+  const context = await browser.newContext({ storageState, locale: 'tr-TR' });
+  const back = await context.newPage();
+  await back.goto(url);
+  await expect(back.getByTestId('note-room')).toBeVisible(CONNECT);
+  await expect(back.getByTestId('cards-hand')).toHaveCount(0);
+  await back.getByTestId('note-room').click();
+  await expect(back.getByTestId('room-seats')).toBeVisible(CONNECT);
+  await expect(back.getByTestId('room-to-table')).toHaveCount(0);
+  await context.close();
+  for (const p of [guest, host]) {
+    expect(p.problems).toEqual([]);
+    await p.close();
   }
 });

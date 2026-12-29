@@ -18,6 +18,7 @@
   ): string => tLocale($preferences.locale, key, params);
 
   const labels: Readonly<Record<NoticeAction, MessageKey>> = {
+    room: 'homeBackToRoom',
     retry: 'actionRetry',
     'take-back': 'connTakeBack',
     home: 'actionHome',
@@ -27,11 +28,16 @@
     end: 'connEndMatch',
     reload: 'connReload',
   };
+  const params = $derived(
+    notice.params['player'] === ''
+      ? { ...notice.params, player: t('unnamedPlayer') }
+      : notice.params,
+  );
 </script>
 
 <!-- Only what a player has to know. A good connection says nothing here. -->
-<Notice title={t(notice.title, notice.params)} testId="connection-note">
-  {#if notice.body}<p>{t(notice.body, notice.params)}</p>{/if}
+<Notice title={t(notice.title, params)} testId="connection-note">
+  {#if notice.body}<p>{t(notice.body, params)}</p>{/if}
   {#snippet actions()}
     {#each notice.actions as action (action)}
       <Button
@@ -39,7 +45,7 @@
         testId="note-{action}"
         onclick={() => onaction(action)}
       >
-        {t(labels[action], notice.params)}
+        {t(labels[action], params)}
       </Button>
     {/each}
   {/snippet}

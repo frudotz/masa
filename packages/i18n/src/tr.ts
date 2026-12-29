@@ -357,13 +357,19 @@ export const tr = {
   connLostLayoutTitle: 'Filonun kaydı bu cihazda yok',
   connLostLayoutBody:
     'Yerleşim olmadan atışlara cevap veremezsin. Menüden pes edebilirsin.',
+  unnamedPlayer: 'Bir oyuncu',
+  connOutTitle: 'Maç dışı kaldın',
+  connOwnLoss: 'Bağlantın koptu',
+  connOwnLossDetail: 'Diğerleri sensiz devam edebilir.',
+  connOutBody: 'Bağlantın koptu, masadakiler sensiz devam ediyor.',
+  cardsRemoved: 'Maç dışı',
   connWatchingTitle: 'Artık izliyorsun',
   connWatchingBody: 'Masadakiler sensiz devam ediyor.',
   connStalledGuestDetail: 'Yeniden iste ya da masadan kalk.',
+  connRemovalChoice: 'Herkes onaylarsa maç onsuz devam eder.',
   connRemovalWait: 'Diğerlerinin onayı bekleniyor.',
   connRemovalAsked: 'Diğerleri {player} olmadan devam etmek istiyor.',
-  connRemovalLater:
-    'Dönmezse saat {time} sonrası {player} olmadan devam edebilirsiniz.',
+  connRemovalLater: 'Saat {time} sonrasında onsuz devam edebilirsin.',
   connContinueWithout: '{player} olmadan devam et',
   connDeadline:
     'Bağlantısı koptu. Saat {time} olana kadar dönmezse maç sonuçsuz biter.',
