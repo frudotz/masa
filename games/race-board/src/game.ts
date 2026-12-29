@@ -31,9 +31,12 @@ export type RaceAction =
 
 /** A die for `roll`, the certified removal for `remove-seat`, null for everything else. */
 export type RaceFacts = number | { readonly removed: number } | null;
+/** A previously signed table may still contain only the first two options. */
+type SavedOptions = Pick<RaceOptions, 'tries' | 'hit'> &
+  Partial<Pick<RaceOptions, 'block'>>;
 export type RaceConfig = {
   readonly players: readonly string[];
-  readonly options?: RaceOptions;
+  readonly options?: SavedOptions;
 };
 export type RaceEvent = {
   readonly seat: number;
@@ -47,7 +50,7 @@ export type EndReason = 'finished' | 'round-limit' | 'last-player';
 
 type Match = {
   /** The house rules. Missing in a match from before there was a choice. */
-  readonly options?: RaceOptions;
+  readonly options?: SavedOptions;
   /** Seats in turn order, clockwise. */
   readonly players: readonly string[];
   readonly status: readonly SeatStatus[];
@@ -73,29 +76,55 @@ type Match = {
 export type RaceState = Match & FullState;
 export type RaceView = Match & ViewState;
 
-export const optionsOf = (match: Match): RaceOptions =>
-  match.options ?? defaultOptions;
+export const optionsOf = (match: Match): RaceOptions => ({
+  ...defaultOptions,
+  ...match.options,
+});
 
 /** Progress after moving a pawn, or null if it cannot move by this die. */
 export function destination(
   own: readonly number[],
   from: number,
   die: number,
+  block = false,
 ): number | null {
   if (from === 0 && die !== 6) return null;
   const to = from === 0 ? 1 : from + die;
-  if (to > lastHome || own.includes(to)) return null;
+  if (to > lastHome) return null;
+  const occupants = own.filter((at) => at === to).length;
+  if (occupants >= (block && to <= trackLength ? 2 : 1)) return null;
   // Pawns may be passed on the track, but not at home.
   const jumped = own.some((at) => at > trackLength && at > from && at < to);
   return jumped ? null : to;
 }
 
+/** Rival blocks apply to each track cell visited, including a yard entry. */
+export function moveTo(match: Match, from: number, die: number): number | null {
+  const { pawns, turn } = match;
+  const block = optionsOf(match).block === 'yes';
+  const to = destination(pawns[turn]!, from, die, block);
+  if (!block || to === null) return to;
+  const corner = cornerOf(turn, pawns.length);
+  for (let at = from + 1; at <= Math.min(to, trackLength); at++) {
+    const cell = trackIndex(corner, at);
+    const closed = pawns.some(
+      (group, seat) =>
+        seat !== turn &&
+        group.filter(
+          (progress) =>
+            trackIndex(cornerOf(seat, pawns.length), progress) === cell,
+        ).length === 2,
+    );
+    if (closed) return null;
+  }
+  return to;
+}
+
 function movesOf(match: Match): Move[] {
   const { rolled, turn } = match;
   if (match.end || rolled === null) return [];
-  const own = match.pawns[turn]!;
-  return [...new Set(own)]
-    .filter((from) => destination(own, from, rolled) !== null)
+  return [...new Set(match.pawns[turn]!)]
+    .filter((from) => moveTo(match, from, rolled) !== null)
     .map((from) => ({ type: 'move', from }));
 }
 
@@ -228,7 +257,7 @@ function roll<M extends Match>(match: M, die: number): M {
 /** The pawns after the seat to move plays `from`, with a rival it hits back in the yard. */
 export function pawnsAfter(match: Match, { from }: Move): number[][] {
   const { pawns, players, turn } = match;
-  const to = destination(pawns[turn]!, from, match.rolled!)!;
+  const to = moveTo(match, from, match.rolled!)!;
   const cell = trackIndex(cornerOf(turn, players.length), to);
   return pawns.map((group, seat) => {
     if (seat === turn) {
@@ -324,7 +353,11 @@ export const raceBoard: GameModule<
       )
     )
       throw new Error('Invalid player roster');
-    if (options && !readOptions(raceOptions, options))
+    if (
+      options !== undefined &&
+      !readOptions(raceOptions, options) &&
+      !readOptions(raceOptions.slice(0, 2), options)
+    )
       throw new Error('Unknown options');
     if (facts !== null) throw new Error('The race takes no initial facts');
     return {

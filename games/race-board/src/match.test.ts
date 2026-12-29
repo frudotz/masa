@@ -10,7 +10,7 @@ import { gameConformance } from '@masa/test-fixtures';
 import * as fc from 'fast-check';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { cornerOf, pawnCount, pointOf } from './board';
+import { cornerOf, pawnCount, pointOf, trackLength } from './board';
 import { act, generator, names, position } from './board.test-helper';
 import { chooseAction } from './bot';
 import { legalActions, raceBoard, roundLimit } from './game';
@@ -41,12 +41,24 @@ function checkPosition(state: RaceState): void {
       state.status[seat] === 'playing' ? pawnCount : 0,
     ),
   );
-  const drawn = state.pawns.flatMap((pawns, seat) =>
-    pawns.map((at, place) =>
-      pointOf(cornerOf(seat, state.players.length), at, place).join(),
-    ),
-  );
-  expect(new Set(drawn).size).toBe(drawn.length);
+  const drawn = new Map<string, { seat: number; count: number }>();
+  state.pawns.forEach((pawns, seat) => {
+    pawns.forEach((progress, place) => {
+      const cell = pointOf(
+        cornerOf(seat, state.players.length),
+        progress,
+        place,
+      ).join();
+      const prior = drawn.get(cell);
+      if (prior) {
+        expect(prior).toEqual({ seat, count: 1 });
+        expect(state.options?.block).toBe('yes');
+        expect(progress).toBeGreaterThan(0);
+        expect(progress).toBeLessThanOrEqual(trackLength);
+      }
+      drawn.set(cell, { seat, count: (prior?.count ?? 0) + 1 });
+    });
+  });
 }
 
 function step(state: RaceState, seat: number, action: RaceAction, die: number) {
@@ -150,6 +162,7 @@ describe('matches', () => {
           fc.record({
             tries: fc.constantFrom(1, 3),
             hit: fc.constantFrom('pass', 'again'),
+            block: fc.constantFrom('no', 'yes'),
           }) as fc.Arbitrary<RaceOptions>,
           { nil: undefined },
         ),

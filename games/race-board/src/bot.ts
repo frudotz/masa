@@ -1,5 +1,5 @@
 import { corners, cornerOf, trackIndex, trackLength } from './board';
-import { legalActions, pawnsAfter } from './game';
+import { legalActions, moveTo, optionsOf, pawnsAfter } from './game';
 import type { Move, RaceAction, RaceView } from './game';
 
 /**
@@ -14,19 +14,30 @@ const total = (pawns: readonly number[]) =>
 
 /** How many single rolls of the rivals would hit a pawn on this track cell. */
 function danger(
+  view: RaceView,
   pawns: readonly (readonly number[])[],
   turn: number,
   cell: number,
 ): number {
+  const blocks = optionsOf(view).block === 'yes';
   let rolls = 0;
   pawns.forEach((group, seat) => {
     if (seat === turn) return;
     const corner = cornerOf(seat, pawns.length);
-    if (group.includes(0) && corners[corner]!.start === cell) rolls++;
+    if (
+      group.includes(0) &&
+      corners[corner]!.start === cell &&
+      (!blocks || moveTo({ ...view, pawns, turn: seat }, 0, 6) !== null)
+    )
+      rolls++;
     for (const at of new Set(group)) {
       if (at === 0) continue;
       for (let die = 1; die <= 6; die++)
-        if (trackIndex(corner, at + die) === cell) rolls++;
+        if (
+          trackIndex(corner, at + die) === cell &&
+          (!blocks || moveTo({ ...view, pawns, turn: seat }, at, die) !== null)
+        )
+          rolls++;
     }
   });
   return Math.min(rolls, 6);
@@ -39,7 +50,7 @@ function score(view: RaceView, move: Move): number {
   let value = 12 * total(pawns[turn]!);
   for (const at of pawns[turn]!)
     if (at > 0 && at <= trackLength)
-      value -= danger(pawns, turn, trackIndex(corner, at)!) * worth(at);
+      value -= danger(view, pawns, turn, trackIndex(corner, at)!) * worth(at);
   pawns.forEach((group, seat) => {
     if (seat !== turn) value -= 24 * total(group);
   });
