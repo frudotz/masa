@@ -36,7 +36,16 @@ function naturalSet(faces: number[]): boolean {
 const playing = (tile: number, okey: number) =>
   tile >= 104 ? okey : tile % 52 === okey ? null : tile % 52;
 
+/** Many partitions share a block, so each answer is worked out once. */
+const known = new Map<string, boolean>();
 function bruteSet(block: number[], okey: number): boolean {
+  const key = `${okey}:${block.join()}`;
+  const answer = known.get(key) ?? tryFaces(block, okey);
+  known.set(key, answer);
+  return answer;
+}
+
+function tryFaces(block: number[], okey: number): boolean {
   const faces = block.map((tile) => playing(tile, okey));
   const fill = (at: number): boolean => {
     if (at === faces.length) return naturalSet(faces as number[]);
