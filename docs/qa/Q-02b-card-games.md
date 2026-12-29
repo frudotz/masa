@@ -27,7 +27,7 @@
 ## Findings
 
 - **MEASURED · medium · fixed** The 101 bot discarded with a 115 minimum because sorting preferred a 111 finish over a legal 119 opening. The new regression failed before the change and passed after it. Bot and rack sorting pass the applicable threshold to the new optional sixth `solve` argument. Existing callers keep the 101 default. No wire change.
-- **MEASURED · low · open** Okey's Turkish hand result says everyone loses points even though the winner keeps theirs. In `packages/i18n/src/tr.ts:602,606–609`, replace `Herkesten/herkesten` with `Diğer oyunculardan/diğer oyunculardan`. At `packages/i18n/src/en.ts:600`, change `from everybody` to `from everybody else`. These files belong to another package.
+- **MEASURED · low · fixed** Okey's Turkish hand result said everyone loses points even though the winner keeps theirs. Corrected by the orchestrator while merging.
 
 **MEASURED** Built app, `PLAYWRIGHT_PORT=4521 corepack pnpm exec playwright test q2tmp --project chromium --project webkit --workers 3`, 34/34 passed at 360×640, 390×844 and 1280×800. Each game ran at each size, rotating option values. Covered rules, mid-hand reload, home and resume, a hand or match, scoring and resignation. No page or console errors in this run. Reviewed 14 screenshots across both engines. No blocked controls or horizontal overflow observed. The first run had 21 failures. The harness expected an immediate result after a multiplayer resignation and WebKit logged a stylesheet CSP error per screenshot. Waiting for remaining bots and separating screenshots from console checks resolved both without changing CSP.
 

@@ -597,7 +597,7 @@ export const en: Record<keyof typeof tr, string> = {
   okeyDrew: '{player} drew from the pile.',
   okeyTook: '{player} took {tile}',
   okeyThrew: '{player} threw {tile}',
-  okeyShowed: '{player} showed the indicator, 1 point from everybody.',
+  okeyShowed: '{player} showed the indicator, 1 point from everybody else.',
   okeyDealt: 'Hand {hand} has been dealt.',
   okeyResigned: '{player} left the table.',
   okeyWonHand: '{player} finished',
