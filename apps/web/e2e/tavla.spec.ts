@@ -132,13 +132,27 @@ test.describe('Tavla', () => {
   }) => {
     test.setTimeout(90_000);
     await page.clock.install();
+    // With these dice a checker usually cannot come in after a few turns.
+    await seedRandom(page, 7);
     await page.goto('./table/backgammon');
     await expect(roll(page)).toBeVisible();
+    // Only this test moves the time, or a slow computer could miss the words.
+    const pause = async () =>
+      page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+    await pause();
     const hint = page.getByTestId('tavla-hint');
     const offers = page.locator(
       '[data-testid="tavla-roll"], [data-target], [data-testid="tavla-board"]:not(:has([data-target])) [data-from]',
     );
-    for (let i = 0; i < 900; i++) {
+    const again = page.getByTestId('result-again');
+    for (let i = 0; i < 3_000; i++) {
+      // A match may end without such a roll.
+      if (await again.isVisible()) {
+        await page.clock.resume();
+        await again.click();
+        await expect(roll(page)).toBeVisible();
+        await pause();
+      }
       if (
         /Kırık pulun giremiyor|oynayacak pulun yok/.test(await hint.innerText())
       )
@@ -149,7 +163,7 @@ test.describe('Tavla', () => {
           .nth((i * 7 + 3) % count)
           .click({ timeout: 1_000 })
           .catch(() => undefined);
-      else await page.clock.runFor(200);
+      await page.clock.runFor(200);
     }
     await expect(hint).toHaveText(/^\d-\d.*Sıra geçiyor\.$/);
     await expect(page.getByTestId('turn')).toHaveText('Sıra sende');

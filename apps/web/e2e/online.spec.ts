@@ -141,7 +141,7 @@ test('two players throw and move in Tavla, through a reload to the end', async (
   const mine = (name: string) => (spot: string) => spot.includes(`: ${name}`);
   // Everybody sees the own home at the lower right, so both hear the same start.
   for (const [page, own] of [
-    [host.page, 'Oyuncu'],
+    [host.page, 'Ada'],
     [guest.page, 'Derya'],
   ] as const)
     expect(await tavlaSpots(page)).toContain(`6. hane: ${own}, 5 pul`);
