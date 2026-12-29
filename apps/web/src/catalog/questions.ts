@@ -1,6 +1,9 @@
 import type { GameOption, Options, OptionValue } from '@masa/game-sdk';
 import type { MessageKey } from '@masa/i18n';
 import type { batakOptions } from '@masa/game-batak/options';
+import type { okeyOptions } from '@masa/game-okey/options';
+import type { okey101Options } from '@masa/game-okey-101/options';
+import type { pistiOptions } from '@masa/game-pisti/options';
 
 /* Only the types come from the games, so the first page loads none of their code. The compiler sees to
    it that the values here are the declared ones. */
@@ -40,6 +43,38 @@ export const batakQuestions: readonly RuleQuestion[] = [
     {
       11: { label: 'batakHands11' },
       5: { label: 'batakHands5' },
+    },
+  ),
+];
+
+export const okeyQuestions: readonly RuleQuestion[] = [
+  ask<(typeof okeyOptions)[0]>(
+    { id: 'points', values: [20, 10], default: 20 },
+    'okeyPointsAsk',
+    {
+      20: { label: 'okeyPoints20' },
+      10: { label: 'okeyPoints10', hint: 'okeyPoints10Hint' },
+    },
+  ),
+];
+export const okey101Questions: readonly RuleQuestion[] = [
+  ask<(typeof okey101Options)[0]>(
+    { id: 'hands', values: [9, 5, 3], default: 9 },
+    'okey101HandsAsk',
+    {
+      9: { label: 'okey101Hands9' },
+      5: { label: 'okey101Hands5' },
+      3: { label: 'okey101Hands3' },
+    },
+  ),
+];
+export const pistiQuestions: readonly RuleQuestion[] = [
+  ask<(typeof pistiOptions)[0]>(
+    { id: 'target', values: [101, 151], default: 101 },
+    'pistiTargetAsk',
+    {
+      101: { label: 'pistiTarget101' },
+      151: { label: 'pistiTarget151', hint: 'pistiTarget151Hint' },
     },
   ),
 ];

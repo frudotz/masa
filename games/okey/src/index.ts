@@ -29,7 +29,6 @@ export {
   layoutFor,
   needsShuffle,
   seats,
-  startingPoints,
   turnLimit,
   handLimit,
 } from './game';
@@ -43,3 +42,5 @@ export type {
   Table,
 } from './game';
 export { chooseAction } from './bot';
+export { okeyOptions, defaultOptions } from './options';
+export type { OkeyOptions } from './options';

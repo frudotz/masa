@@ -2,7 +2,7 @@
 
 Goal: lay your tiles on the table, go out, and collect the fewest points over all hands.
 
-- Four people play nine hands. The starter gets 22 tiles, the others 21. The starter only throws one tile.
+- Four people play nine hands, or five or three if the table chose so. The starter gets 22 tiles, the others 21. The starter only throws one tile.
 - On your turn draw a tile from the middle, or take the one your left neighbour has just thrown. At the end throw a tile to your right.
 - The next number after the indicator in the same colour is the okey, which stands for any tile. If the indicator is a 13, the okey is the 1.
 - To open, lay runs and groups worth at least 101 together, or at least five pairs.
@@ -10,7 +10,7 @@ Goal: lay your tiles on the table, go out, and collect the fewest points over al
 - Once open you may lay more sets, add tiles to any set on the table, and take an okey by putting the real tile in its place.
 - Whoever throws their last tile ends the hand and loses 101 points. Those who have opened get the numbers left on their rack, those who have not get 202.
 - Ending with the okey, with pairs, or by laying everything at once before anybody has opened doubles the points.
-- After nine hands the lowest total wins.
+- After the last hand the lowest total wins.
 
 ## Often mixed up
 

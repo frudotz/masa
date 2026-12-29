@@ -8,7 +8,7 @@ Amaç: 14 taşını perlere dizip son taşınla eli bitirmek ve rakiplerin puan�
 - Seri per: aynı renkten art arda en az üç taş. 12, 13, 1 olur, 13, 1, 2 olmaz.
 - Aynı sayı per: farklı renklerden üç ya da dört aynı sayı.
 - Bitmek için 14 taşı perlere ya da yedi çifte diz, kalan taşı göstergenin üstüne koy.
-- Herkes 20 puanla başlar. Biten, ötekilerden 2 puan düşürür. Okey atarak ya da çiftle biterse 4, ikisi birden olursa 8 puan düşürür.
+- Herkes 20 puanla başlar, masa isterse 10 ile. Biten, ötekilerden 2 puan düşürür. Okey atarak ya da çiftle biterse 4, ikisi birden olursa 8 puan düşürür.
 - Birinin puanı bitince maç biter, puanı en yüksek olan kazanır.
 
 ## Karıştırılanlar

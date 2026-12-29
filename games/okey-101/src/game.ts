@@ -1,3 +1,4 @@
+import { readOptions } from '@masa/game-sdk';
 import type { GameModule, Outcome, Viewer } from '@masa/game-sdk';
 import { applyMove, extensions, parseMove, record } from './moves';
 import type { Mode, Move, Rack, Row } from './moves';
@@ -10,12 +11,16 @@ import {
   okeyFace,
   playsAs,
 } from './tiles';
+import { defaultOptions, okey101Options } from './options';
+import type { Okey101Options } from './options';
 
 export const seats = 4;
-export const defaultHands = 9;
 export type Okey101Config = {
   readonly players: readonly string[];
   readonly first?: number;
+  /** The house rules. */
+  readonly options?: Okey101Options;
+  /** Another number than the rules offer, for short matches in tests. */
   readonly hands?: number;
 };
 export type Okey101Action =
@@ -359,9 +364,18 @@ export const okey101: GameModule<
   Okey101Config,
   readonly number[]
 > = {
-  manifest: { id: 'okey-101', version: 1, information: 'hidden' },
-  create({ players, first = 0, hands = defaultHands }, order) {
+  manifest: {
+    id: 'okey-101',
+    version: 1,
+    information: 'hidden',
+    options: okey101Options,
+  },
+  create(
+    { players, first = 0, options = defaultOptions, hands = options.hands },
+    order,
+  ) {
     if (
+      !readOptions(okey101Options, options) ||
       players.length !== seats ||
       new Set(players).size !== seats ||
       ![...players].every(

@@ -1,3 +1,4 @@
+import { readOptions } from '@masa/game-sdk';
 import type { GameModule, Outcome, Viewer } from '@masa/game-sdk';
 import {
   cardCount,
@@ -7,8 +8,9 @@ import {
   points,
   rankOf,
 } from './cards';
+import { defaultOptions, pistiOptions } from './options';
+import type { PistiOptions } from './options';
 
-export const defaultTarget = 151;
 /** Hands after which the match ends on the current score. */
 export const handLimit = 100;
 
@@ -17,7 +19,9 @@ export type PistiConfig = {
   readonly players: readonly string[];
   /** The seat that plays first in the first hand. */
   readonly first?: number;
-  /** Match score that ends the match at the end of a hand. */
+  /** The house rules. */
+  readonly options?: PistiOptions;
+  /** Another number than the rules offer, for short matches in tests. */
   readonly target?: number;
 };
 export type PistiAction =
@@ -522,9 +526,18 @@ export const pisti: GameModule<
   PistiConfig,
   readonly number[]
 > = {
-  manifest: { id: 'pisti', version: 1, information: 'hidden' },
-  create({ players, first = 0, target = defaultTarget }, order) {
+  manifest: {
+    id: 'pisti',
+    version: 1,
+    information: 'hidden',
+    options: pistiOptions,
+  },
+  create(
+    { players, first = 0, options = defaultOptions, target = options.target },
+    order,
+  ) {
     if (
+      !readOptions(pistiOptions, options) ||
       (players.length !== 2 && players.length !== 4) ||
       new Set(players).size !== players.length ||
       ![...players].every(

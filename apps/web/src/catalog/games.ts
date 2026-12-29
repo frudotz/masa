@@ -1,6 +1,12 @@
 import type { MessageKey } from '@masa/i18n';
 import type { GameUi } from '../games/types';
-import { batakQuestions, type RuleQuestion } from './questions';
+import {
+  batakQuestions,
+  okey101Questions,
+  okeyQuestions,
+  pistiQuestions,
+  type RuleQuestion,
+} from './questions';
 
 export type HiddenInfoModel = 'open' | 'per-player-commit' | 'trusted-dealer';
 
@@ -108,6 +114,7 @@ export const GAME_CATALOG: readonly GameManifest[] = [
     supportedModes: { online: true, bots: true, hotseat: true },
     hiddenInformation: 'trusted-dealer',
     chairs: [4],
+    questions: okeyQuestions,
     loadUi: async () => (await import('../games/okey/ui')).ui,
   },
   {
@@ -119,6 +126,7 @@ export const GAME_CATALOG: readonly GameManifest[] = [
     supportedModes: { online: true, bots: true, hotseat: true },
     hiddenInformation: 'trusted-dealer',
     chairs: [4],
+    questions: okey101Questions,
     loadUi: async () => (await import('../games/okey-101/ui')).ui,
   },
   {
@@ -142,6 +150,7 @@ export const GAME_CATALOG: readonly GameManifest[] = [
     supportedModes: { online: true, bots: true, hotseat: true },
     hiddenInformation: 'trusted-dealer',
     chairs: [2, 4],
+    questions: pistiQuestions,
     loadUi: async () => (await import('../games/pisti/ui')).ui,
   },
 ];

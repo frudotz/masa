@@ -116,7 +116,7 @@ test('a guest sees the rules, agrees to them again after a change, and a rematch
 test('a game without a choice asks and says nothing', async ({ browser }) => {
   const host = await player(browser);
   const guest = await player(browser, 320);
-  await guest.page.goto(await openRoom(host.page, product.site, 'pisti'));
+  await guest.page.goto(await openRoom(host.page, product.site, 'checkers'));
   await enter(guest.page, 'Derya');
   await expect(guest.page.getByTestId('room-ready')).toBeVisible();
   await expect(guest.page.getByTestId('room-ready')).toBeEnabled(CONNECT);

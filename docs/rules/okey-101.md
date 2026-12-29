@@ -45,7 +45,7 @@
 
 - **SOURCED (A, B)** Opened losers sum the numbers left, with false jokers worth the wild face's number. Each remaining real wild costs another 101. **ASSUMED (Q6, following A)** Add wild charges outside all multipliers and only for opened losers. The unopened charge is fixed.
 - **SOURCED (A, B, C, G)** Add 101 for each nonfinal discard of a wild or a tile immediately extendable on any row, even before opening. Check the table after this turn's moves. **ASSUMED (Q6, following A)** Fines are flat and automatic. A replacement alone is not an extension. An ambiguous group accepts either missing colour. The final discard is exempt. A false joker gets no special finish bonus.
-- **SOURCED (B, D, T)** Sum hands over a fixed match and prefer the lowest total. **ASSUMED** Default nine hands (D), ties share victory, negative totals are allowed.
+- **SOURCED (B, D, T)** Sum hands over a fixed match and prefer the lowest total. The table chooses nine (default), five or three hands (read on 2026-12-29, see `docs/research/P-12-rule-options.md`). **ASSUMED** Nine as default (D), ties share victory, negative totals are allowed.
 
 ## House-rule questions for the owner
 
@@ -58,7 +58,7 @@
 5. Keep exchanges (T, A, C), forbid them (D), or fine the player who supplied the wild (B)? Include the double-joker finish from T, omitted by C?
 6. Keep flat wild charges and automatic fines (A), or count wilds inside the rack total (D) and require someone to call an offending discard (T)? Should invalid opening attempts incur a fine (T, C)?
 7. Keep the first-opener condition for elden (T, A, B, C), or double every same-turn opening finish (D)?
-8. Keep nine individual hands (D), choose another length, or offer partners (T, B) or katlamalı (B, C) separately?
+8. The length is a choice at the table since 2026-12-29. Offer partners (T, B) or katlamalı (B, C) separately?
 
 ## Engine contract
 

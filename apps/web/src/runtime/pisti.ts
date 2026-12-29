@@ -6,7 +6,12 @@ import {
   pisti,
   sideOf,
 } from '@masa/game-pisti';
-import type { PistiState, PistiView, PistiViewEvent } from '@masa/game-pisti';
+import type {
+  PistiOptions,
+  PistiState,
+  PistiView,
+  PistiViewEvent,
+} from '@masa/game-pisti';
 import { Dealer } from './dealer';
 
 type Table = PistiView['table'];
@@ -120,10 +125,11 @@ export class Pisti extends Dealer<PistiView, PistiViewEvent> {
   }
   protected isDeal({ known, table }: PistiView) {
     const { first } = this.table;
+    const options = this.table.options as PistiOptions;
     const { players } = table;
     return (
       known.length === 0 &&
-      isOpening(pisti.create({ players, first }, order).table, table)
+      isOpening(pisti.create({ players, first, options }, order).table, table)
     );
   }
   protected after(view: PistiView, event: PistiViewEvent) {

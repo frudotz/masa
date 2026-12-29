@@ -1,20 +1,29 @@
 import { batak } from '@masa/game-batak';
+import { okey } from '@masa/game-okey';
+import { okey101 } from '@masa/game-okey-101';
+import { pisti } from '@masa/game-pisti';
 import { defaultsOf } from '@masa/game-sdk';
 import { messages, type MessageKey } from '@masa/i18n';
 import { describe, expect, it } from 'vitest';
 import { GAME_CATALOG } from './games';
 import { defaultRules, rulesHints, rulesInWords } from './questions';
 
+const modules = [batak, okey, okey101, pisti];
+
 describe('the questions before a game', () => {
   const asked = GAME_CATALOG.filter(({ questions }) => questions);
 
-  it('ask Batak about everything its rules leave open, and other games nothing', () => {
-    expect(asked.map(({ gameId }) => gameId)).toEqual(['batak']);
-    const { questions } = asked[0]!;
-    expect(questions!.map(({ option }) => option)).toEqual(
-      batak.manifest.options,
+  it('ask about everything the rules of a game leave open, and other games nothing', () => {
+    expect(asked.map(({ gameId }) => gameId).sort()).toEqual(
+      modules.map(({ manifest }) => manifest.id).sort(),
     );
-    expect(defaultRules(questions)).toEqual(defaultsOf(batak.manifest.options));
+    for (const { manifest } of modules) {
+      const { questions } = GAME_CATALOG.find(
+        ({ gameId }) => gameId === manifest.id,
+      )!;
+      expect(questions!.map(({ option }) => option)).toEqual(manifest.options);
+      expect(defaultRules(questions)).toEqual(defaultsOf(manifest.options!));
+    }
     expect(defaultRules()).toEqual({});
   });
 
@@ -36,7 +45,7 @@ describe('the questions before a game', () => {
   });
 
   it('are answered in one short line, with what it means below', () => {
-    const { questions } = asked[0]!;
+    const { questions } = asked.find(({ gameId }) => gameId === 'batak')!;
     const rules = { form: 'pairs', hands: 5 };
     expect(rulesInWords(questions, rules, (key) => messages.tr[key])).toBe(
       'Eşli, 5 el',

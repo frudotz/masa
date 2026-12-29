@@ -1,6 +1,6 @@
 # Pişti
 
-Amaç: yerdeki kartları toplayıp 151 puana rakipten önce ulaşmak.
+Amaç: yerdeki kartları toplayıp masada seçilen puana (101 ya da 151) rakipten önce ulaşmak.
 
 - İki kişi ya da eşli dört kişi oynar. Dört kişide karşılıklı oturanlar ortaktır, topladıkları ve puanları birdir.
 - Yere dört kart konur, en üstteki açılır. Herkese dört kart dağıtılır. Eller bitince dörder kart daha verilir, yere bir daha kart konmaz.
@@ -8,7 +8,7 @@ Amaç: yerdeki kartları toplayıp 151 puana rakipten önce ulaşmak.
 - Yerde tek kart varken onu aynı sayıyla alırsan pişti olur, 10 puan. Tek valeyi valeyle almak 20 puandır.
 - Her as ve her vale 1, sinek 2 iki, karo 10 üç puandır. 26'dan çok kart toplayan taraf 3 puan daha alır.
 - El bitince yerde kalan kartlar son alan tarafındır.
-- Bir el sonunda 151'e ulaşan taraf maçı kazanır. İki taraf da ulaştıysa puanı çok olan kazanır.
+- Bir el sonunda bu puana ulaşan taraf maçı kazanır. İki taraf da ulaştıysa puanı çok olan kazanır.
 
 ## Karıştırılanlar
 

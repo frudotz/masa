@@ -2,6 +2,7 @@ import { canonical } from '@masa/game-engine';
 import { faceCount, isFalseJoker, okey, tileCount } from '@masa/game-okey';
 import type {
   OkeyAction,
+  OkeyOptions,
   OkeyState,
   OkeyView,
   OkeyViewEvent,
@@ -83,7 +84,9 @@ export class Tiles extends Dealer<OkeyView, OkeyViewEvent> {
   }
   protected isDeal({ table }: OkeyView) {
     const { first } = this.table;
-    const fresh = okey.create({ players: table.players, first }, order).table;
+    const options = this.table.options as OkeyOptions;
+    const { players } = table;
+    const fresh = okey.create({ players, first, options }, order).table;
     return (
       canonical(table) === canonical({ ...fresh, indicator: table.indicator })
     );
