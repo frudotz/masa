@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
 import { startLab } from '../../../workers/signaling/test/lab';
 import type { Lab } from '../../../workers/signaling/test/lab';
-import { Player, toy } from '../test/service';
+import { Player, playing, toy } from '../test/service';
 
 let lab: Lab;
 beforeAll(async () => {
@@ -154,6 +154,20 @@ test('a player who is still coming in is not one whose connection broke', async 
   await next.session.joinByInvite({ ...input, playerName: 'Next' });
   await host.until('linked', ({ seats }) => !!seats[1]?.connected);
   expect(states).not.toContain('lost');
+});
+
+test('a visitor of a running match knows that it is not theirs', async () => {
+  const players = await playing(lab, 2);
+  expect(players.map(({ now }) => now.visiting)).toEqual([false, false]);
+  const [host] = players as [Player];
+  const late = new Player(lab, 'Late');
+  await late.session.joinByInvite({
+    roomId: host.now.room!,
+    secret: host.now.invite!.secret,
+    playerName: 'Late',
+  });
+  const { gameId } = await late.until('a seat', ({ visiting }) => visiting);
+  expect(gameId).toBeNull();
 });
 
 test('a command that cannot reach the room says so', async () => {

@@ -22,7 +22,7 @@ const TYPES: Readonly<Record<string, string>> = {
   '.woff2': 'font/woff2',
 };
 
-export async function startProduct() {
+export async function startProduct(rate = 1_000) {
   const output = mkdtempSync(join(tmpdir(), 'masa-online-'));
   const server = createServer((request, response) => {
     const path = normalize(new URL(request.url!, 'http://x').pathname);
@@ -47,8 +47,8 @@ export async function startProduct() {
   );
   const site = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   // All players of a file share one address and open more rooms a minute than a home does. The real
-  // limits are tested with the service itself.
-  const lab = await startLab({ vars: { ALLOWED_ORIGINS: site }, rate: 1_000 });
+  // limits are tested with the service itself, and with one full room.
+  const lab = await startLab({ vars: { ALLOWED_ORIGINS: site }, rate });
   const service = (await lab.mf.ready).origin;
   process.env['VITE_ROOM_SERVICE'] = service;
   try {

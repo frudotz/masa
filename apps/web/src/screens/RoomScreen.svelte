@@ -620,6 +620,8 @@
         </Button>
         {#if local?.ready}
           <p role="status">{t('roomWaitHost')}</p>
+        {:else if room!.visiting}
+          <p role="status">{t('roomWaitNext')}</p>
         {:else if !table!.game}
           <p role="status">{t('roomGuestNoTable')}</p>
         {/if}

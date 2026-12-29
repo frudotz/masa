@@ -117,6 +117,8 @@ export type SessionSnapshot = {
   readonly settings: Json;
   readonly seats: readonly SessionSeat[];
   readonly waitingForSeat: number | null;
+  /** The others play a match that began without this seat. */
+  readonly visiting: boolean;
   /** Whether the room service is reachable. A direct match goes on without it. */
   readonly service: RoomStatus | null;
   /** Why a seat cannot be reached, and what is left to do. */
@@ -1243,6 +1245,10 @@ export class Session {
         isLocal: seat === view!.you,
       })),
       waitingForSeat: absent,
+      visiting:
+        !this.match &&
+        !!view?.match.start &&
+        view.match.epoch?.members.includes(view.you) === false,
       service: status,
       obstacle: obstacle && { ...obstacle, ways: ['retry', 'manual', 'local'] },
       match: this.match && state && this.describeMatch(this.match),
