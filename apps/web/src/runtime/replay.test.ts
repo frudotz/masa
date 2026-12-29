@@ -5,8 +5,9 @@ import type { Json } from '@masa/game-sdk';
 import type { Position } from '@masa/network';
 import { Storage } from '@masa/storage';
 import type { Intent, Proposal, Table } from './port';
-import { Replay } from './replay';
-import { terms } from './rules';
+import { diceCommitment, diceRound } from '@masa/protocol';
+import { openRoll, Replay } from './replay';
+import { salt, sha, terms } from './rules';
 
 const start = 'masa-json-i1-sha256-v1:' + '0'.repeat(64);
 test('two members leave before the first removal is committed, then the dice go on', async () => {
@@ -81,4 +82,38 @@ test('two members leave before the first removal is committed, then the dice go 
   const payload = await ports[3]!.reply(ask);
   await commit(3, { ...ask, seat: 3, payload }, 3);
   expect(ports[3]!.events[0]).toMatchObject({ rolled: expect.any(Number) });
+});
+
+test('one opening gives a pair of independent dice and refuses another secret', async () => {
+  const counts = Array<number>(36).fill(0);
+  const rolls = 3600;
+  const scope = {
+    room: 'r',
+    start,
+    epoch: 1,
+    authority: 0,
+    members: [0, 1],
+    roller: 1,
+  };
+  for (let roll = 1; roll <= rolls; roll++) {
+    // Fixed inputs, so that the sample is the same on every run.
+    const secret = roll.toString(16).padStart(64, '0');
+    const nonce = (roll * 7919).toString(16).padStart(64, 'a');
+    const round = {
+      ...diceRound({ ...scope, roll }),
+      commitment: await diceCommitment(sha, start, roll, secret),
+    };
+    const pair = await openRoll(round, 1, nonce, secret, true);
+    if (!Array.isArray(pair)) throw new Error('Expected a pair');
+    expect(await openRoll(round, 1, nonce, secret, false)).toBe(pair[0]);
+    counts[(pair[0] - 1) * 6 + pair[1] - 1]!++;
+    if (roll === 1) {
+      expect(await openRoll(round, 1, nonce, salt(), true)).toBeNull();
+      expect(await openRoll(round, 0, nonce, secret, true)).toBeNull();
+    }
+  }
+  const mean = rolls / 36;
+  const spread = counts.reduce((sum, n) => sum + (n - mean) ** 2 / mean, 0);
+  // Chi-squared with 35 degrees of freedom: 66.6 is passed once in a thousand samples.
+  expect(spread).toBeLessThan(66.6);
 });

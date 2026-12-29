@@ -1,5 +1,4 @@
 import { canonical } from '@masa/game-engine';
-import { chess } from '@masa/game-chess';
 import { matchOf, verifyMatch } from '@masa/game-fleet';
 import type { Verdict } from '@masa/game-fleet';
 import { systemClock } from '@masa/lobby';
@@ -15,7 +14,15 @@ import { Replay } from './replay';
 import { Port, tableOf } from './port';
 import { Local, localKey } from './local';
 import type { Person } from './local';
-import { canPlace, commitFleet, legal, supports, terms, turns } from './rules';
+import {
+  canPlace,
+  commitFleet,
+  legal,
+  supports,
+  terms,
+  turns,
+  variant,
+} from './rules';
 import type { GameId, Action, View, Projection, Result } from './rules';
 
 export type { GameId, Action, View, Person };
@@ -284,17 +291,7 @@ export class Runtime {
           canonical({ ...item, announce: false }) ===
             canonical({ ...action, announce: false })),
     );
-    if (
-      !allowed &&
-      !(
-        action.type === 'claim-draw' &&
-        'ep' in view &&
-        chess.validate({ ...view, kind: 'full' }, action, {
-          actor: view.players[seat]!,
-        }).ok
-      )
-    )
-      return 'illegal-action';
+    if (!allowed && !variant(view, seat, action)) return 'illegal-action';
     if (
       action.type === 'place' &&
       action.layout !== undefined &&

@@ -22,13 +22,18 @@ import {
   salt,
   sha,
   spectator,
+  throwsPair,
 } from './rules';
 import type { Action, Entry } from './rules';
 import { Port } from './port';
 import type { Intent, Proposal, Table } from './port';
 
 type Detail = { c?: string; s?: string };
-type Draft = { die: number | null; public: Detail; future: string | null };
+type Draft = {
+  die: number | [number, number] | null;
+  public: Detail;
+  future: string | null;
+};
 type Step = {
   entry: Entry | null;
   forced: Entry | null;
@@ -41,6 +46,25 @@ type Step = {
 const validHash = (value: string | undefined) =>
   typeof value === 'string' &&
   /^masa-json-i1-sha256-v1:[a-f0-9]{64}$/.test(value);
+
+/**
+ * The dice that a commitment and its nonce stand for. A pair takes the second die from the same
+ * opening under attempt 0: real attempts are numbered by epoch, from 1, so the two never share a
+ * hash input and neither can be chosen after the nonce is known.
+ */
+export async function openRoll(
+  round: DiceRound,
+  seat: number,
+  nonce: string,
+  secret: string,
+  pair: boolean,
+): Promise<number | [number, number] | null> {
+  const first = await openCommittedRoll(sha, round, seat, nonce, secret);
+  if (first === null || !pair) return first;
+  const other = { ...round, attempt: 0 };
+  const second = await openCommittedRoll(sha, other, seat, nonce, secret);
+  return second === null ? null : [first, second];
+}
 
 /** Every voter runs an Authority. Only the public projection has to agree in fleet. */
 export class Replay extends Port {
@@ -66,7 +90,7 @@ export class Replay extends Port {
     if (
       !round ||
       !this.view ||
-      !('pawns' in this.view) ||
+      !('rolled' in this.view) ||
       this.requested ||
       action.epoch !== round.epoch ||
       action.seat !== round.authority ||
@@ -100,13 +124,10 @@ export class Replay extends Port {
   }
   override get waiting() {
     return (
-      this.table.game === 'race-board' &&
+      this.view !== null &&
+      'rolled' in this.view &&
       (this.requested ||
-        (!this.round &&
-          this.view !== null &&
-          'pawns' in this.view &&
-          this.view.rolled === null &&
-          !this.view.end))
+        (!this.round && this.view.rolled === null && !this.view.end))
     );
   }
 
@@ -157,7 +178,7 @@ export class Replay extends Port {
       action &&
       this.round &&
       this.view &&
-      'pawns' in this.view &&
+      'rolled' in this.view &&
       this.table.order[this.view.turn] === this.round.authority &&
       (action.payload as Action | null)?.type === 'roll' &&
       asked !== action.seat
@@ -244,10 +265,15 @@ export class Replay extends Port {
     )
       return null;
 
-    if ('pawns' in state) {
-      const removed = order.findIndex(
-        (seat, i) => !members.includes(seat) && state.status[i] !== 'removed',
-      );
+    if ('rolled' in state) {
+      // Only the race goes on without a seat. With two players a departure ends the match.
+      const removed =
+        'pawns' in state
+          ? order.findIndex(
+              (seat, i) =>
+                !members.includes(seat) && state.status[i] !== 'removed',
+            )
+          : -1;
       if (removed >= 0) {
         if (intent || epoch <= 1) return null;
         input = { type: 'remove-seat', seat: removed };
@@ -283,7 +309,13 @@ export class Replay extends Port {
             return null;
           const secret = received ? received.s : this.future;
           if (typeof secret !== 'string') return null;
-          facts = await openCommittedRoll(sha, round, actor, nonce, secret);
+          facts = await openRoll(
+            round,
+            actor,
+            nonce,
+            secret,
+            throwsPair(state),
+          );
           if (facts === null) return null;
           detail.s = secret;
           actor = roller;
@@ -318,7 +350,7 @@ export class Replay extends Port {
       order.every(
         (seat, i) => members.includes(seat) || next.status[i] === 'removed',
       );
-    if ('pawns' in next && !next.end && next.rolled === null && isSettled) {
+    if ('rolled' in next && !next.end && next.rolled === null && isSettled) {
       const roller = order[next.turn]!;
       if (round && !members.includes(round.roller)) {
         round = { ...round, roller };
@@ -364,7 +396,7 @@ export class Replay extends Port {
       round,
       requested,
       draft: {
-        die: typeof facts === 'number' ? facts : null,
+        die: detail.s ? (facts as Draft['die']) : null,
         public: detail,
         future,
       },
