@@ -42,7 +42,7 @@ for (const solo of [false, true]) {
     let state = batak.create({ players }, shuffle(random));
     let guard = 0;
     while (!state.table.end) {
-      if (++guard > 330) throw new Error('Unbounded match');
+      if (++guard > 726) throw new Error('Unbounded match');
       const seat = state.table.turn;
       const actor = players[seat];
       const view = batak.project(state, { kind: 'player', playerId: actor });

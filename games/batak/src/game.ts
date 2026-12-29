@@ -2,7 +2,7 @@ import type { GameModule, Outcome, Viewer } from '@masa/game-sdk';
 import { isOrder, suits, suitOf, strength } from './cards';
 import type { Suit } from './cards';
 
-export const handLimit = 5;
+export const handLimit = 11;
 const seats = [0, 1, 2, 3];
 const next = (seat: number) => (seat + 1) % 4;
 export type BatakConfig = {
