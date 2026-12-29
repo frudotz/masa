@@ -51,7 +51,18 @@ class Deal {
       this.at,
       action,
     ))!;
-    const intent = { seat, payload } as Intent;
+    const { epoch, revision } = this.at;
+    const intent: Intent = {
+      kind: 'ACTION',
+      room: 'r',
+      start,
+      epoch,
+      revision,
+      previous: start,
+      actionId: revision,
+      seat,
+      payload,
+    };
     return { intent, opening: opening as Json };
   }
   /** What each guest says to the entry. */

@@ -41,3 +41,9 @@
 **MEASURED.** Sonuçlanan altı maçın 24 ASCII davet/yanıt kodu. Chromium 164–165 bayt (12), Firefox 257 bayt (12). **SOURCED.** Bu boyutlar tek QR'a sığar. Bayt modunda ve M hata düzeltmesinde Chromium örnekleri sürüm 9'a, Firefox örnekleri sürüm 12'ye sığar. Tabloya erişim 2026-12-28. [DENSO WAVE kapasite tablosu](https://www.denso-wave.com/fsys/en/adcd/download/category/catalog/autoid_products/2022_05.pdf#page=45)
 
 **BLOCKED.** Fiziksel iPhone/Android, stok tarayıcılarla iki ayrı fiziksel cihazda Wi-Fi ve farklı ağlar, QR tarama başarı oranı ve telefon ekranı boyutları bu çalışma ortamında ölçülemedi. Playwright WebKit, R-08'de aday toplayamadığı için P-09 maç testlerinde atlanır.
+
+## Son doğrulama
+
+**MEASURED · 2026-12-29, aynı Mac, `972a8ef`.** `corepack pnpm install --frozen-lockfile`, `corepack pnpm check`, `./scripts/check-zero-cost`, `corepack pnpm test`, `corepack pnpm build` ve `corepack pnpm check:bundle` geçti. Vitest 759 geçti, 1 atlandı.
+
+**MEASURED · tam tarayıcı paketi.** İlk `corepack pnpm test:e2e --workers=1` koşusunda 68 geçti, 11 atlandı ve 17 Firefox testi “Could not find profile folder” hatasıyla başarısız oldu. Son koşu aynı komutu geçici bir `--config` ile çalıştırdı. Bu yapılandırma yalnızca yerel önizleme portunu ve Firefox başlatma ortamındaki `HOME` ile `CFFIXED_USER_HOME` değerlerini değiştirdi. Tek işçide 85 geçti, 11 atlandı ve 0 başarısız oldu. Sekiz P-09 testi geçti, dört Playwright WebKit P-09 testi atlandı.

@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vite';
 import { rulesText } from './rules-text';
+import { pwa } from './pwa/plugin';
 import {
   contentSecurityPolicy,
   roomService,
@@ -20,6 +21,7 @@ export default defineConfig({
   base: process.env.VITE_BASE ?? '/',
   plugins: [
     svelte(),
+    pwa(),
     rulesText(resolve(workspace, 'docs/rules/short')),
     {
       // The built page may talk to itself and to this one room service.
@@ -30,7 +32,7 @@ export default defineConfig({
           tag: 'meta',
           attrs: {
             'http-equiv': 'Content-Security-Policy',
-            content: contentSecurityPolicy(service),
+            content: `${contentSecurityPolicy(service)}; manifest-src 'self'; worker-src 'self'`,
           },
           injectTo: 'head-prepend',
         },

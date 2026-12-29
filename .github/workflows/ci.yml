@@ -103,3 +103,8 @@ jobs:
           # Firefox refuses to start when HOME belongs to another user.
           HOME: /root
         run: corepack pnpm test:e2e --project "$ENGINE"
+      - name: Run offline and update scenarios on built versions
+        env:
+          ENGINE: ${{ matrix.engine }}
+          HOME: /root
+        run: corepack pnpm test:pwa --project "$ENGINE"
