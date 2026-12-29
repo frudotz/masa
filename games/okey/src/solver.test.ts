@@ -2,7 +2,15 @@
 // and every face a wild could be.
 import * as fc from 'fast-check';
 import { expect, it } from 'vitest';
-import { isSet, isWinningLayout, solvePairs, solveSets } from './index';
+import {
+  bestPairs,
+  bestSets,
+  isPair,
+  isSet,
+  isWinningLayout,
+  solvePairs,
+  solveSets,
+} from './index';
 
 const colourOf = (face: number) => Math.floor(face / 13);
 const numberOf = (face: number) => (face % 13) + 1;
@@ -184,4 +192,39 @@ it('agrees with brute force on seven pairs', () => {
     { numRuns: 1000, seed: 7 },
   );
   expect(found).toBeGreaterThan(40);
+});
+
+it('sorts a rack into as many set tiles as brute force finds', () => {
+  const okey = 3;
+  // Few faces, so that sets are frequent. Wild tiles and false jokers included.
+  const pool = [0, 1, 2, 3, 4, 5, 13, 14, 26, 27, 40, 52, 53, 55, 65, 104];
+  fc.assert(
+    fc.property(
+      fc.uniqueArray(fc.constantFrom(...pool), { minLength: 3, maxLength: 7 }),
+      (hand) => {
+        const { sets, rest } = bestSets(hand, okey);
+        expect(sets.every((set) => isSet(set, okey))).toBe(true);
+        expect([...sets.flat(), ...rest].sort()).toEqual([...hand].sort());
+        const most = Math.max(
+          ...partitions(hand).map((blocks) =>
+            blocks
+              .filter((block) => bruteSet(block, okey))
+              .reduce((sum, block) => sum + block.length, 0),
+          ),
+        );
+        expect(sets.flat()).toHaveLength(most);
+      },
+    ),
+    { numRuns: 150, seed: 3 },
+  );
+});
+
+it('sorts pairs and keeps wild tiles loose', () => {
+  const { sets, rest } = bestPairs([7, 59, 3, 55, 104, 105, 20, 9], 3);
+  expect(sets).toEqual([
+    [104, 105],
+    [7, 59],
+  ]);
+  expect(rest).toEqual([9, 20, 3, 55]);
+  expect(sets.every((set) => isPair(set, 3))).toBe(true);
 });

@@ -165,6 +165,67 @@ export function solvePairs(
   return place(hand, okey, layout);
 }
 
+export type Sorted = {
+  readonly sets: readonly (readonly number[])[];
+  /** Tiles that are in none of them, by colour and number, wild ones last. */
+  readonly rest: readonly number[];
+};
+
+function leftOver(
+  hand: readonly number[],
+  okey: number,
+  sets: readonly (readonly number[])[],
+): Sorted {
+  const used = new Set(sets.flat());
+  const place = (tile: number) => playsAs(tile, okey) ?? faceCount;
+  return {
+    sets,
+    rest: hand
+      .filter((tile) => !used.has(tile))
+      .sort((a, b) => place(a) - place(b) || a - b),
+  };
+}
+
+/** The runs and groups that take in most of the hand. For sorting a rack, not for finishing. */
+export function bestSets(hand: readonly number[], okey: number): Sorted {
+  const { faces, wild } = count(hand, okey);
+  type Best = { tiles: number; sets: (number | null)[][] };
+  const known = new Map<string, Best>();
+  function best(from: number, wilds: number): Best {
+    let first = from;
+    while (first < faceCount && !faces[first]) first++;
+    if (first === faceCount) return { tiles: 0, sets: [] };
+    const key = `${first}/${faces.join('')}/${wilds}`;
+    const seen = known.get(key);
+    if (seen) return seen;
+    faces[first]!--;
+    let most = best(first, wilds);
+    faces[first]!++;
+    for (const shape of shapesWith[first]!) {
+      const set = shape.map((face) => (faces[face] ? face : null));
+      const missing = set.filter((face) => face === null).length;
+      if (missing > wilds) continue;
+      for (const face of set) if (face !== null) faces[face]!--;
+      const next = best(first, wilds - missing);
+      for (const face of set) if (face !== null) faces[face]!++;
+      const tiles = next.tiles + set.length;
+      if (tiles > most.tiles) most = { tiles, sets: [set, ...next.sets] };
+    }
+    known.set(key, most);
+    return most;
+  }
+  return leftOver(hand, okey, place(hand, okey, best(0, wild).sets));
+}
+
+/** Identical tiles side by side. Wild tiles stay loose, because they pair with anything. */
+export function bestPairs(hand: readonly number[], okey: number): Sorted {
+  const { faces } = count(hand, okey);
+  const pairs = faces.flatMap((n, face) =>
+    Array.from({ length: n >> 1 }, () => [face, face]),
+  );
+  return leftOver(hand, okey, place(hand, okey, pairs));
+}
+
 export function isWinningLayout(
   layout: readonly (readonly number[])[],
   okey: number,
