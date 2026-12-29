@@ -74,6 +74,10 @@
   let dialog = $state<'menu' | 'rules' | 'resign' | 'leave' | null>(null);
   let shownRevision = $state(0);
   let ending = false;
+  let closed = false;
+  $effect(() => () => {
+    closed = true;
+  });
 
   // The address was opened directly, or the page was reloaded.
   $effect(() => {
@@ -190,7 +194,10 @@
   }
 
   async function act(intent: unknown): Promise<ActResult> {
-    if (!match) return { ok: false, code: 'match-ended' };
+    if (!match) {
+      toastController.push(t(actMessage('busy')), 'warn');
+      return { ok: false, code: 'busy' };
+    }
     const answer = await match.feed.act(intent);
     if (!answer.ok) toastController.push(t(actMessage(answer.code)), 'warn');
     return answer;
@@ -198,15 +205,21 @@
 
   async function resign(): Promise<void> {
     dialog = null;
-    // After a reload the table takes a moment to find the others. The choice is made, so it waits.
+    // After a reload the table takes a moment to open and to find the others. The choice is made, so
+    // it waits, but only for this match.
     // Only in a room: on one device somebody else may have the table by then.
-    const from = match;
-    for (let tries = 0; from && from.room !== null && tries < 40; tries++) {
-      const answer = await from.feed.act({ type: 'resign' });
-      if (answer.ok || match !== from) return;
-      if (answer.code !== 'busy') break;
+    const room = roomId;
+    let from = match;
+    for (let tries = 0; room !== null && tries < 60; tries++) {
+      if (from) {
+        const answer = await from.feed.act({ type: 'resign' });
+        if (answer.ok || match !== from) return;
+        if (answer.code !== 'busy') break;
+      }
       await new Promise((resolve) => setTimeout(resolve, 500));
-      if (match !== from) return;
+      if (closed || roomId !== room) return;
+      if (from && match !== from) return;
+      from = match;
     }
     await act({ type: 'resign' });
   }
