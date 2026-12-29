@@ -2,13 +2,13 @@ import { canonical, hash } from '@masa/game-engine';
 import type { Json } from '@masa/game-sdk';
 import type { Decision, Position } from '@masa/network';
 import { eventDigest, sealAction } from '@masa/protocol';
-import { botMove } from './bots';
+import { think } from './think';
 import { Port } from './port';
 import type { Intent, Proposal } from './port';
 import { Engine, dealFacts, name, player, salt, sha, shuffle } from './rules';
 import type { Action, Entry, View } from './rules';
 
-/** What the views of both dealt games have in common. */
+/** What the views of the dealt games have in common. */
 type Seen = View & {
   readonly kind: 'view';
   readonly seat: number | null;
@@ -122,12 +122,12 @@ export abstract class Dealer<V extends Seen, E extends Happened> extends Port {
   }
 
   /** A bot sees its own hand only, like a player in its place. */
-  private botEntry(engine: Engine, at: Position) {
+  private async botEntry(engine: Engine, at: Position) {
     const { order, bots } = this.table;
     const { turn, end } = (engine.project(null) as V).table;
     const id = order[turn]!;
     if (end || !bots.includes(id)) return null;
-    const move = botMove(engine.project(id), turn);
+    const move = await think(engine.project(id), turn);
     if (!move || peopleOnly.includes(move.type)) return null;
     return engine.prepare(
       id,

@@ -495,26 +495,27 @@
       </p>
     </div>
 
-    <svelte:element
-      this={stage.known.length ? 'button' : 'div'}
-      type={stage.known.length ? 'button' : undefined}
-      role={stage.known.length ? undefined : 'img'}
-      class="heap ours"
-      aria-label={stage.known.length
-        ? `${heapLabel(sides[0])}. ${t('pistiCentreShow')}`
-        : heapLabel(sides[0])}
-      aria-expanded={stage.known.length ? peek : undefined}
-      data-heap={sides[0]}
-      data-testid="pisti-heap-{sides[0]}"
-      onclick={() => stage.known.length && !play.moving && (peek = !peek)}
-    >
+    <!-- The button lies over the drawing: text on the cards is not part of its name. -->
+    <div class="heap ours" data-heap={sides[0]}>
       {@render heap(sides[0], 'left')}
       {#if table.capturedCounts[sides[0]]}
-        <span class="count">
+        <span class="count" aria-hidden="true">
           {t('cardsCount', { count: table.capturedCounts[sides[0]]! })}
         </span>
       {/if}
-    </svelte:element>
+      <svelte:element
+        this={stage.known.length ? 'button' : 'div'}
+        type={stage.known.length ? 'button' : undefined}
+        role={stage.known.length ? undefined : 'img'}
+        class="cover"
+        aria-label={stage.known.length
+          ? `${heapLabel(sides[0])}. ${t('pistiCentreShow')}`
+          : heapLabel(sides[0])}
+        aria-expanded={stage.known.length ? peek : undefined}
+        data-testid="pisti-heap-{sides[0]}"
+        onclick={() => stage.known.length && !play.moving && (peek = !peek)}
+      ></svelte:element>
+    </div>
     {#if peek}
       <div
         class="peek"
@@ -733,10 +734,6 @@
     display: grid;
     justify-items: start;
     gap: 4px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
   }
   .theirs {
     grid-area: left;
@@ -745,13 +742,21 @@
     margin: 0 0 12px clamp(16px, 5vw, 84px);
   }
   .ours {
+    position: relative;
     grid-area: ours;
     align-self: end;
     justify-self: end;
     justify-items: end;
     margin: 0 clamp(16px, 5vw, 84px) 16px 0;
   }
-  button.ours {
+  .cover {
+    position: absolute;
+    inset: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  button.cover {
     cursor: pointer;
   }
   .stock .count {

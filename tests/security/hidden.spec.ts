@@ -3,6 +3,7 @@ import {
   BATAK_OFFERS,
   CARD_OFFERS,
   FLEET_OFFERS,
+  okey101Asks,
   okeyAsks,
   pistiAdvice,
   pistiAsks,
@@ -112,8 +113,8 @@ async function everything({ page, wire, messages }: Seen): Promise<string> {
     .replaceAll('\\', '');
 }
 
-/** Public numbers per seat. By chance they can be the same as the ids of three cards of a hand. */
-const PUBLIC = /"(?:sizes|members)":\[\d+,\d+,\d+\]/g;
+/** Public numbers per seat. By chance they can be the same as the ids of some cards of a hand. */
+const PUBLIC = /"(?:sizes|members|fines|scores|points)":\[-?\d+(?:,-?\d+)*\]/g;
 /** Every place in a text that names cards: lists of numbers, and single cards. */
 const mentions = (text: string): string[] =>
   text
@@ -293,7 +294,7 @@ test('cards: no guest can find the hand of another one, now, at the end or in a 
 
 const tilesOf = (page: Page): Promise<number[]> =>
   page
-    .getByTestId('okey-tile')
+    .locator('[data-tile]')
     .evaluateAll((all) =>
       all.map((tile) => Number(tile.getAttribute('data-tile'))),
     );
@@ -305,105 +306,128 @@ async function drawAndThrow(
   for (let made = 0, tries = 0; made < turns; tries++) {
     if (tries > 1500) throw new Error(`Only ${made} turns`);
     for (const { page } of players) {
-      const asks = await okeyAsks(page);
-      if (asks === 'draw') await page.getByTestId('okey-pile').click();
+      const asks = (await okeyAsks(page)) ?? (await okey101Asks(page));
+      if (asks === 'draw')
+        await page.locator('[data-pile], [data-testid="okey-pile"]').click();
       if (asks !== 'discard') continue;
-      await page.getByTestId('okey-tile').first().click();
+      const tiles = page.locator('[data-tile]');
+      const count = await tiles.count();
+      await tiles.first().click();
       await page.locator('[data-own]').click();
-      await expect(page.getByTestId('okey-tile')).toHaveCount(14);
+      const anyway = page.getByTestId('okey-101-anyway');
+      if (await anyway.count()) await anyway.click();
+      await expect(tiles).toHaveCount(count - 1);
       made++;
     }
     await players[0]!.page.waitForTimeout(20);
   }
 }
 
-/** An own rack is stored as [tile, row, place]. Row and place are small numbers, but not tiles. */
+/**
+ * An own rack is stored as [tile, row, place]. Row and place are small numbers, but not tiles. The
+ * faces of a laid set say what its tiles stand for: numbers of a colour, not tiles either.
+ */
 const withoutPlaces = (text: string): string =>
-  text.replace(/\[(\d+),[01],\d+\]/g, '[$1]');
+  text
+    .replace(/\[(\d+),[012],\d+\]/g, '[$1]')
+    .replace(/faces(\\*"):\[[\d,]*\]/g, 'faces$1:[]')
+    .replace(/data-faces=(\\*)"[\d,]*\\*"/g, '');
 
-test('okey: no guest can find the rack of another one, or how somebody arranges it', async ({
-  browser,
-}) => {
-  const players = await sitDown(browser, 'okey', ['Derya', 'Nazlı']);
-  const [host, rival, observer] = players as [Seen, Seen, Seen];
-  let before = '';
-  for (const round of ['first match', 'rematch']) {
-    await start(players, 'okey-rack');
-    for (const moment of ['dealt', 'played', 'result']) {
-      if (moment === 'played') await drawAndThrow(players, 5);
-      const hand = await tilesOf(rival.page);
-      const own = hand.filter((id) => id > 20);
-      if (moment === 'result') {
-        await resign(observer);
-        for (const { page } of players)
-          await expect(page.getByTestId('screen-result')).toBeVisible();
+for (const game of ['okey', 'okey-101'])
+  test(`${game}: no guest can find the rack of another one, or how somebody arranges it`, async ({
+    browser,
+  }) => {
+    const players = await sitDown(browser, game, ['Derya', 'Nazlı']);
+    const [host, rival, observer] = players as [Seen, Seen, Seen];
+    let before = '';
+    for (const round of ['first match', 'rematch']) {
+      await start(players, `${game}-rack`);
+      for (const moment of ['dealt', 'played', 'result']) {
+        if (moment === 'played') await drawAndThrow(players, 5);
+        const hand = await tilesOf(rival.page);
+        const own = hand.filter((id) => id > 20);
+        if (moment === 'result') {
+          await resign(observer);
+          for (const { page } of players)
+            await expect(page.getByTestId('screen-result')).toBeVisible();
+        }
+        const where = `${round}, ${moment}`;
+        const [dealer, owner, other] = (
+          await Promise.all(players.map(everything))
+        ).map(withoutPlaces);
+        expect(own.length, where).toBeGreaterThan(5);
+        for (const text of [dealer!, owner!])
+          expect(most(fresh(text, ''), hand), `${where}: search works`).toBe(
+            hand.length,
+          );
+        const seen = fresh(other!, before);
+        expect(seen.length, where).toBeGreaterThan(2);
+        const tiles = seen.filter((place) => place.some((id) => id > 20));
+        expect(
+          tiles.filter((place) => most([place], own) > 0),
+          `${where}: a tile of the rack`,
+        ).toEqual([]);
+        for (const value of [
+          ...values(owner!, 'digest'),
+          ...values(dealer!, 'salt'),
+        ])
+          expect(other!.includes(value), `${where}: digest or salt`).toBe(
+            false,
+          );
+        const shown = await tilesOf(host.page);
+        expect(
+          hand.filter((id) => shown.includes(id)),
+          where,
+        ).toEqual([]);
+        // The order on the rack is kept on the device of its owner alone.
+        expect(owner!).toContain(`masa-${game}-racks`);
+        for (const { wire, page } of [host, observer]) {
+          const packets = await page.evaluate(
+            () => (globalThis as unknown as { packets: string[] }).packets,
+          );
+          expect([...wire, ...packets].join()).not.toContain('racks');
+        }
+        if (moment === 'result') before = other!;
       }
-      const where = `${round}, ${moment}`;
-      const [dealer, owner, other] = (
-        await Promise.all(players.map(everything))
-      ).map(withoutPlaces);
-      expect(own.length, where).toBeGreaterThan(5);
-      for (const text of [dealer!, owner!])
-        expect(most(fresh(text, ''), hand), `${where}: search works`).toBe(
-          hand.length,
-        );
-      const seen = fresh(other!, before);
-      expect(seen.length, where).toBeGreaterThan(2);
-      const tiles = seen.filter((place) => place.some((id) => id > 20));
-      expect(most(tiles, own), `${where}: a tile of the rack`).toBe(0);
-      for (const value of [
-        ...values(owner!, 'digest'),
-        ...values(dealer!, 'salt'),
-      ])
-        expect(other!.includes(value), `${where}: digest or salt`).toBe(false);
-      const shown = await tilesOf(host.page);
-      expect(
-        hand.filter((id) => shown.includes(id)),
-        where,
-      ).toEqual([]);
-      // The order on the rack is kept on the device of its owner alone.
-      expect(owner!).toContain('masa-okey-racks');
-      for (const { wire, page } of [host, observer]) {
-        const packets = await page.evaluate(
-          () => (globalThis as unknown as { packets: string[] }).packets,
-        );
-        expect([...wire, ...packets].join()).not.toContain('racks');
-      }
-      if (moment === 'result') before = other!;
+      if (round === 'first match') await rematch(players);
     }
-    if (round === 'first match') await rematch(players);
-  }
-  for (const { problems, close } of players) {
-    expect(problems).toEqual([]);
-    await close();
-  }
-});
+    for (const { problems, close } of players) {
+      expect(problems).toEqual([]);
+      await close();
+    }
+  });
 
-test('okey: moving tiles on the rack sends nothing', async ({ browser }) => {
-  const players = await sitDown(browser, 'okey', ['Derya']);
-  const [host, guest] = players as [Seen, Seen];
-  await start(players, 'okey-rack');
-  // The host begins and thinks, so the table is quiet.
-  await expect.poll(() => okeyAsks(host.page)).toBe('discard');
-  const sent = async () =>
-    (await Promise.all([
-      host.page.evaluate(
-        () => (globalThis as unknown as { packets: string[] }).packets.length,
-      ),
-      host.wire.length,
-    ])) as [number, number];
-  await host.page.waitForTimeout(1_000);
-  const before = await sent();
-  const order = await tilesOf(guest.page);
-  await guest.page.getByTestId('okey-sort-pairs').click();
-  await guest.page.getByTestId('okey-sort-runs').click();
-  await guest.page.getByTestId('okey-tile').first().click();
-  await guest.page.getByTestId('okey-tile').last().click();
-  expect(await tilesOf(guest.page)).not.toEqual(order);
-  await host.page.waitForTimeout(1_000);
-  expect(await sent()).toEqual(before);
-  for (const { close } of players) await close();
-});
+for (const game of ['okey', 'okey-101'])
+  test(`${game}: moving tiles on the rack sends nothing`, async ({
+    browser,
+  }) => {
+    const players = await sitDown(browser, game, ['Derya']);
+    const [host, guest] = players as [Seen, Seen];
+    await start(players, `${game}-rack`);
+    // The host begins and thinks, so the table is quiet.
+    const asks = game === 'okey' ? okeyAsks : okey101Asks;
+    await expect.poll(() => asks(host.page)).toBe('discard');
+    const sent = async () =>
+      (await Promise.all([
+        host.page.evaluate(
+          () => (globalThis as unknown as { packets: string[] }).packets.length,
+        ),
+        host.wire.length,
+      ])) as [number, number];
+    await host.page.waitForTimeout(1_000);
+    const before = await sent();
+    const order = await tilesOf(guest.page);
+    await guest.page.getByTestId(`${game}-sort-pairs`).click();
+    await guest.page
+      .getByTestId(game === 'okey' ? 'okey-sort-runs' : 'okey-101-sort-sets')
+      .click();
+    await guest.page.locator('[data-tile]').first().click();
+    await guest.page.locator('[data-tile]').last().click();
+    expect(await tilesOf(guest.page)).not.toEqual(order);
+    await host.page.waitForTimeout(1_000);
+    expect(await sent()).toEqual(before);
+    for (const { close } of players) await close();
+  });
 
 const pistiHand = (page: Page): Promise<number[]> =>
   page

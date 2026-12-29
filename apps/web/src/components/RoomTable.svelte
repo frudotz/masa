@@ -232,7 +232,7 @@
   .fleet .thing {
     width: 52%;
   }
-  .stage.okey .thing {
+  .stage:is(.okey, .okey-101) .thing {
     width: 33%;
   }
   .color-cards .thing,

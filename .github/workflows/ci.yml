@@ -78,7 +78,7 @@ jobs:
           corepack pnpm exec run-p check:licenses check:audit check:secrets sbom:generate
 
   playwright:
-    name: Playwright (${{ matrix.engine }})
+    name: Playwright (${{ matrix.engine }} ${{ matrix.part }}/2)
     if: vars.MASA_ACTIONS_ZERO_COST == 'verified'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -91,6 +91,7 @@ jobs:
       fail-fast: false
       matrix:
         engine: [chromium, firefox, webkit]
+        part: [1, 2]
     steps:
       - *checkout
       - *node
@@ -102,8 +103,11 @@ jobs:
           ENGINE: ${{ matrix.engine }}
           # Firefox refuses to start when HOME belongs to another user.
           HOME: /root
-        run: corepack pnpm test:e2e --project "$ENGINE"
+          PART: ${{ matrix.part }}
+        run: corepack pnpm test:e2e --project "$ENGINE" --shard "$PART/2"
+      # The first part has the quicker files.
       - name: Run offline and update scenarios on built versions
+        if: matrix.part == 1
         env:
           ENGINE: ${{ matrix.engine }}
           HOME: /root

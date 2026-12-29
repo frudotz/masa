@@ -47,16 +47,33 @@ export function tileArt(face: TileFace, wild = false): string {
 }
 
 /**
+ * A tile that lies on the cloth, seen from above: 100 by 126 units from its upper left corner. The
+ * number is larger than on the rack, because these tiles are small on a phone.
+ */
+export function laidArt(face: TileFace, wild = false): string {
+  const block = `<rect x="1.5" y="1.5" width="97" height="123" rx="11" fill="${ivory.edge}" stroke="${ivory.line}" stroke-width="3"/><rect x="3" y="3" width="94" height="115" rx="10" fill="${ivory.face}"/>`;
+  if (face === 'joker')
+    return `${block}<g transform="translate(50 61)">${joker}</g>`;
+  const colour = tileColours[face.colour];
+  const cut = wild
+    ? `<rect x="8" y="8" width="84" height="105" rx="7" fill="none" stroke="${colour}" stroke-width="5"/>`
+    : '';
+  return `${block}${cut}<text x="50" y="77" text-anchor="middle" fill="${colour}" font-family="Asap,sans-serif" font-weight="800" font-size="${wild ? 72 : 84}" font-stretch="80%" letter-spacing="-3">${face.number}</text><path transform="translate(50 99) scale(.92)" d="${tileShapes[face.colour]}" fill="${colour}"/>`;
+}
+
+/**
  * The tiles in the middle, stacked in fives as they are after the deal. The first stack is the one
  * people draw from. A stack takes 104 by 176 units, `perRow` of them side by side.
+ * After the deal there are `stacks` of them.
  */
 export function pileArt(
   count: number,
   perRow: number,
+  stacks = 10,
 ): { readonly art: string; readonly width: number; readonly height: number } {
   const layer = 9;
   const full = Math.ceil(count / 5);
-  const rows = Math.ceil(10 / perRow);
+  const rows = Math.ceil(stacks / perRow);
   let art = '';
   for (let stack = 0; stack < full; stack++) {
     const high = stack === 0 ? count - (full - 1) * 5 : 5;
@@ -74,7 +91,8 @@ export function pileArt(
 
 /** From one shelf to the next, and the parts of a shelf. */
 export const shelf = { pitch: 1.68, above: 0.1, lip: 0.12 };
-export const rackHeight = 2 * shelf.pitch + 0.06;
+export const rackTall = (shelves: number) => shelves * shelf.pitch + 0.06;
+export const rackHeight = rackTall(2);
 /** A phone held upright has no room for the ends of the rack. */
 export const rackSide = (units: number) => (units < 40 ? 0.02 : 0.3);
 export const rackWidth = (units: number) => units / 4 + 2 * rackSide(units);

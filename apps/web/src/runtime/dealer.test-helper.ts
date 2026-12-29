@@ -9,6 +9,7 @@ import { certified } from './dealer';
 import type { Dealer } from './dealer';
 import { tableOf } from './port';
 import type { Intent, Proposal } from './port';
+import { Yuzbir } from './okey-101';
 import { Batak } from './batak';
 import { Pisti } from './pisti';
 import { choose, sha, terms } from './rules';
@@ -19,6 +20,7 @@ export const start = 'masa-json-i1-sha256-v1:' + '0'.repeat(64);
 const kinds = {
   batak: { Port: Batak, domain: 'batak-view' },
   okey: { Port: Tiles, domain: 'okey-view' },
+  'okey-101': { Port: Yuzbir, domain: 'okey-101-view' },
   pisti: { Port: Pisti, domain: 'pisti-view' },
 } as const;
 type Game = keyof typeof kinds;
@@ -123,24 +125,23 @@ export class Deal<G extends Game> {
     };
     return { body, answers, detail, commit };
   }
-  /** One move: a bot's if one is on turn, and otherwise what a bot would do in that place. */
-  async step(): Promise<EventOf<G>> {
+  /** The next move before anybody applies it: a bot's, or what a bot would do in that place. */
+  async propose() {
     const own = await this.entry();
-    if (own) {
-      expect(own.answers.every(Boolean)).toBe(true);
-      await own.commit();
-    } else {
-      const { phase, turn } = this.table;
-      const port =
-        phase === 'over'
-          ? this.ports.at(-1)!
-          : this.ports.find((item) => item.seat === turn)!;
-      const action = choose(port.view!, port.seat)!;
-      const { intent, opening } = await this.sign(port, action);
-      const entry = (await this.entry(intent, opening))!;
-      expect(entry.answers.every(Boolean), JSON.stringify(action)).toBe(true);
-      await entry.commit();
-    }
+    if (own) return { ...own, intent: null as Intent };
+    const { phase, turn } = this.table;
+    const port =
+      phase === 'over'
+        ? this.ports.at(-1)!
+        : this.ports.find((item) => item.seat === turn)!;
+    const action = choose(port.view!, port.seat)!;
+    const { intent, opening } = await this.sign(port, action);
+    return { ...(await this.entry(intent, opening))!, intent };
+  }
+  async step(): Promise<EventOf<G>> {
+    const { answers, detail, commit } = await this.propose();
+    expect(answers.every(Boolean), JSON.stringify(detail(0).event)).toBe(true);
+    await commit();
     return this.ports[0]!.events[0] as unknown as EventOf<G>;
   }
 }

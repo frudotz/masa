@@ -173,6 +173,8 @@ test.describe('Batak', () => {
     expect(second.filter((c) => first.includes(c))).toEqual([]);
   });
   test('eleven hands, score sheet and rematch', async ({ page }) => {
+    // Some 150 presses: 84 s in WebKit on the CI computer.
+    test.setTimeout(180_000);
     await page.goto('./');
     await page.getByTestId('home-game-batak').click();
     await page.getByTestId('room-start').click();
