@@ -21,6 +21,8 @@ import {
 } from './board.test-helper';
 import { chooseAction } from './bot';
 import { backgammon, legalActions } from './game';
+import { nextSteps } from './moves';
+import type { Step } from './moves';
 import type {
   BackgammonAction,
   BackgammonEvent,
@@ -63,6 +65,8 @@ function brute(state: BackgammonState) {
   let bestCount = 0;
   let bestSingle = 0;
   const ends = new Map<string, Set<string>>();
+  /** Every order that bears off the last checker, however few dice it takes. */
+  const wins = new Set<string>();
   function walk(
     us: number[],
     them: number[],
@@ -70,6 +74,8 @@ function brute(state: BackgammonState) {
     path: string[],
     first: number,
   ): void {
+    if (path.length > 0 && us.every((point) => point === 0))
+      wins.add(path.join('/'));
     if (
       path.length >= bestCount &&
       (path.length !== 1 || first >= bestSingle)
@@ -134,7 +140,7 @@ function brute(state: BackgammonState) {
   }
   walk(own, rival, a === b ? [a, a, a, a] : [a, b], [], 0);
   if (!bestCount) ends.clear();
-  return { ends, bestCount, bestSingle };
+  return { ends, wins, bestCount, bestSingle };
 }
 
 function compare(state: BackgammonState) {
@@ -157,6 +163,25 @@ function compare(state: BackgammonState) {
     next.set(end, path);
   }
   expect([...next.keys()].sort()).toEqual([...oracle.ends.keys()].sort());
+}
+
+/** Plays every offered step, one after the other, to the end of the turn. */
+function walkTurns(state: BackgammonState, offered = new Set<string>()) {
+  function walk(steps: readonly Step[]): void {
+    const options = nextSteps(state, state.turn, state.rolled!, steps);
+    if (options.length > 0) {
+      for (const step of options) walk([...steps, step]);
+      return;
+    }
+    if (steps.length === 0) return;
+    // Whatever is offered ends in a turn that the module accepts.
+    const action = { type: 'move', steps } as const;
+    const actor = { actor: players[state.turn] };
+    expect(backgammon.validate(state, action, actor).ok).toBe(true);
+    offered.add(steps.map((s) => `${s.from}:${s.to}:${s.die}`).join('/'));
+  }
+  walk([]);
+  return offered;
 }
 
 it('agrees with a separate exhaustive generator on both seats, all opening rolls and 250 seeded positions', () => {
@@ -189,6 +214,55 @@ it('agrees with a separate exhaustive generator on both seats, all opening rolls
       fixture(left, right, [a, sample % 3 === 1 ? a : random(6) + 1], turn),
     );
   }
+});
+
+it('offers step by step exactly the turns of the separate generator', () => {
+  const random = randomSource(4361);
+  let turns = 0;
+  let early = 0;
+  const check = (state: BackgammonState) => {
+    const { ends, wins } = brute(state);
+    const orders = new Set([...[...ends.values()].flatMap((s) => [...s])]);
+    for (const path of wins) {
+      if (!orders.has(path)) early++;
+      orders.add(path);
+    }
+    expect([...walkTurns(state)].sort()).toEqual([...orders].sort());
+    turns += orders.size;
+  };
+  for (const turn of [0, 1] as const)
+    for (let a = 1; a <= 6; a++)
+      for (let b = a + 1; b <= 6; b++)
+        check({ ...begin(), turn, opening: [6, 1], rolled: [a, b] });
+  for (let sample = 0; sample < 600; sample++) {
+    const turn = (sample % 2) as 0 | 1;
+    // Few checkers, so that doubles have few orders and wins with fewer dice come up.
+    const size = 1 + random(sample % 3 === 0 ? 3 : 5);
+    const near = sample % 3 !== 1;
+    const owners = Array.from({ length: 24 }, () => random(2));
+    const groups = [0, 1].map((seat) =>
+      Array.from({ length: seat === turn ? size : 6 }, () => {
+        if (seat === turn && near)
+          return seat === 0 ? 1 + random(6) : 19 + random(6);
+        const point = 1 + random(25);
+        return point === 25 || owners[point - 1] === seat ? point : 0;
+      }).filter((point) => point > 0),
+    );
+    // The mover's home checkers win a contested point.
+    const own = groups[turn]!;
+    const rival = groups[1 - turn]!.filter((p) => p === 25 || !own.includes(p));
+    if (own.length === 0) continue;
+    const a = random(6) + 1;
+    check(
+      fixture(
+        ...(turn === 0 ? ([own, rival] as const) : ([rival, own] as const)),
+        [a, sample % 4 === 0 ? a : random(6) + 1],
+        turn,
+      ),
+    );
+  }
+  expect(turns).toBeGreaterThan(3000);
+  expect(early).toBeGreaterThan(20);
 });
 
 function conserved(state: BackgammonState) {
