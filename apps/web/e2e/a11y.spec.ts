@@ -3,7 +3,10 @@ import { expect, test, type Page } from '@playwright/test';
 import { SCREENS } from './screens';
 
 async function expectNoViolations(page: Page): Promise<void> {
-  const { violations } = await new AxeBuilder({ page }).analyze();
+  // No page has frames. The default mode also opens an empty tab, which can hang in Firefox.
+  const { violations } = await new AxeBuilder({ page })
+    .setLegacyMode()
+    .analyze();
   expect(violations, JSON.stringify(violations, null, 1)).toEqual([]);
 }
 
