@@ -585,7 +585,15 @@ export class Runtime {
       events: watchingCards ? [] : (local?.events ?? port?.events ?? []),
       handoff: !!local?.handoff,
       verdict: view && 'shots' in view ? (view.verdict ?? this.timedOut) : null,
-      legal: view && seat !== null && !busy ? legal(view, seat) : [],
+      legal:
+        view && seat !== null && !busy
+          ? [
+              ...legal(view, seat),
+              ...(local?.canAdvanceTavla && due[0] !== seat
+                ? [{ type: 'roll' } as const]
+                : []),
+            ]
+          : [],
       wins: order.map(
         (id) => local?.record.tally[id] ?? this.score.wins[id] ?? 0,
       ),

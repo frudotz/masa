@@ -131,7 +131,9 @@
       return;
     }
     if (action.type === 'draw') {
-      note = t('cardsDrew', { player });
+      note = before.table.pendingDraw
+        ? t('cardsStackDrew', { player, count: got(actor) })
+        : t('cardsDrew', { player });
       await deal(actor, got(actor));
     } else if (action.type === 'pass') note = t('cardsPassed', { player });
     else if (action.type === 'catch') {
@@ -300,6 +302,15 @@
   );
   const line = $derived.by(() => {
     if (choosing) return '';
+    if (table.pendingDraw && lifted === null) {
+      const count = table.pendingDraw;
+      return free
+        ? t('cardsStackDue', {
+            count,
+            card: cards[table.top]!.rank === 'draw-four' ? '+4' : '+2',
+          })
+        : t('cardsStackWaiting', { count });
+    }
     if (!free) return note;
     if (lifted !== null)
       return almostOut ? t('cardsWillBeOne') : t('cardsTapAgain');
@@ -323,7 +334,10 @@
 
 <div
   bind:this={root}
-  class={['cloth', { upright: space.upright, tight }]}
+  class={[
+    'cloth',
+    { upright: space.upright, tight, stacking: table.options?.stack === 'yes' },
+  ]}
   style:--card="{size}px"
 >
   <svg class="border" width={space.W} height={space.H} aria-hidden="true">
@@ -398,7 +412,11 @@
     <button
       type="button"
       class={['deck', { ready: canDraw && playable.size === 0 }]}
-      aria-label={canDraw ? t('cardsDeck') : t('cardsDeckIdle')}
+      aria-label={canDraw
+        ? table.pendingDraw
+          ? t('cardsStackDraw', { count: table.pendingDraw })
+          : t('cardsDeck')
+        : t('cardsDeckIdle')}
       aria-disabled={!canDraw}
       data-deck
       data-next={canDraw && playable.size === 0 ? '' : undefined}
@@ -469,7 +487,13 @@
   <div class="status">
     <div>
       <p class="headline" data-testid="turn">{headline}</p>
-      <p class="line" data-testid="cards-line">{line}</p>
+      <p
+        class="line"
+        data-testid="cards-line"
+        data-pending-draw={table.pendingDraw}
+      >
+        {line}
+      </p>
     </div>
     <p class="sr-only" aria-live="polite">
       {free ? note : ''}
@@ -765,6 +789,9 @@
     grid-area: 4 / 1;
     justify-self: center;
     margin-top: 6px;
+  }
+  .stacking .hand {
+    margin-bottom: 10px;
   }
   .hand li {
     position: absolute;

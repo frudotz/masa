@@ -1,6 +1,8 @@
 import type { GameOption, Options, OptionValue } from '@masa/game-sdk';
 import type { MessageKey } from '@masa/i18n';
+import type { backgammonOptions } from '@masa/game-backgammon/options';
 import type { batakOptions } from '@masa/game-batak/options';
+import type { colorCardsOptions } from '@masa/game-color-cards/options';
 import type { fleetOptions } from '@masa/game-fleet/options';
 import type { okeyOptions } from '@masa/game-okey/options';
 import type { okey101Options } from '@masa/game-okey-101/options';
@@ -51,6 +53,36 @@ export const batakQuestions: readonly RuleQuestion[] = [
   ),
 ];
 
+export const backgammonQuestions: readonly RuleQuestion[] = [
+  ask<(typeof backgammonOptions)[0]>(
+    { id: 'target', values: [1, 3, 5], default: 1 },
+    'tavlaTargetAsk',
+    {
+      1: { label: 'tavlaTarget1' },
+      3: { label: 'tavlaTarget3' },
+      5: { label: 'tavlaTarget5' },
+    },
+  ),
+  ask<(typeof backgammonOptions)[1]>(
+    { id: 'mars', values: [2, 3], default: 2 },
+    'tavlaMarsAsk',
+    {
+      2: { label: 'ruleNo', rule: 'tavlaMars2Rule', hint: 'tavlaMars2Hint' },
+      3: { label: 'ruleYes', rule: 'tavlaMars3Rule', hint: 'tavlaMars3Hint' },
+    },
+  ),
+];
+
+export const colorCardsQuestions: readonly RuleQuestion[] = [
+  ask<(typeof colorCardsOptions)[0]>(
+    { id: 'stack', values: ['no', 'yes'], default: 'no' },
+    'cardsStackAsk',
+    {
+      no: { label: 'ruleNo', rule: 'cardsStackNo' },
+      yes: { label: 'ruleYes', rule: 'cardsStackYes', hint: 'cardsStackHint' },
+    },
+  ),
+];
 export const fleetQuestions: readonly RuleQuestion[] = [
   ask<(typeof fleetOptions)[0]>(
     { id: 'hit', values: ['pass', 'again'], default: 'pass' },
@@ -82,6 +114,18 @@ export const raceQuestions: readonly RuleQuestion[] = [
       again: { label: 'ruleYes', rule: 'raceHitAgainRule' },
     },
   ),
+  ask<(typeof raceOptions)[2]>(
+    { id: 'block', values: ['no', 'yes'], default: 'no' },
+    'raceBlockAsk',
+    {
+      no: { label: 'ruleNo', rule: 'raceBlockNoRule' },
+      yes: {
+        label: 'ruleYes',
+        rule: 'raceBlockYesRule',
+        hint: 'raceBlockHint',
+      },
+    },
+  ),
 ];
 export const okeyQuestions: readonly RuleQuestion[] = [
   ask<(typeof okeyOptions)[0]>(
@@ -90,6 +134,14 @@ export const okeyQuestions: readonly RuleQuestion[] = [
     {
       20: { label: 'okeyPoints20' },
       10: { label: 'okeyPoints10', hint: 'okeyPoints10Hint' },
+    },
+  ),
+  ask<(typeof okeyOptions)[1]>(
+    { id: 'colour', values: ['no', 'yes'], default: 'no' },
+    'okeyColourAsk',
+    {
+      no: { label: 'ruleNo', rule: 'okeyColourNo' },
+      yes: { label: 'ruleYes', rule: 'okeyColourYes', hint: 'okeyColourHint' },
     },
   ),
 ];
@@ -101,6 +153,18 @@ export const okey101Questions: readonly RuleQuestion[] = [
       9: { label: 'okey101Hands9' },
       5: { label: 'okey101Hands5' },
       3: { label: 'okey101Hands3' },
+    },
+  ),
+  ask<(typeof okey101Options)[1]>(
+    { id: 'rising', values: ['no', 'yes'], default: 'no' },
+    'okey101RisingAsk',
+    {
+      no: { label: 'ruleNo', rule: 'okey101RisingNo' },
+      yes: {
+        label: 'ruleYes',
+        rule: 'okey101RisingYes',
+        hint: 'okey101RisingHint',
+      },
     },
   ),
 ];

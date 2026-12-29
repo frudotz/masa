@@ -6,7 +6,8 @@ Goal: be the first to bring all four of your pawns home.
 - A pawn needs a 6 to leave the yard. After playing a 6 you roll again.
 - With no pawn on the track you roll up to three times, until a number can be played. The table may choose a single try.
 - Land on a rival pawn and it goes back to its yard.
-- On the track you may pass any pawn. Two of your own pawns cannot share a space.
+- Usually you can pass any pawn on the track, and two of your own pawns cannot share a space.
+- If blocks are on, two of your pawns can share a track cell, even at a start. Rivals cannot land on it or pass it. You can pass your own block.
 - You need the exact number to enter home. Pawns at home are safe, but you cannot pass them.
 
 ## Often mixed up

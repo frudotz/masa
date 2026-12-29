@@ -59,19 +59,32 @@
 
   const slotOf = (corner: number) => (corner - bottom + 4) % 4;
   const printed = $derived(raceBoardArt(bottom));
-  const placed = $derived(
-    pawns
-      .map((pawn) => ({
-        ...pawn,
-        ...racePoint(slotOf(pawn.corner), pawn.progress, pawn.place),
-      }))
+  const placed = $derived.by(() => {
+    const positions = pawns.map((pawn) => ({
+      ...pawn,
+      ...racePoint(slotOf(pawn.corner), pawn.progress, pawn.place),
+    }));
+    return positions
+      .map((pawn) => {
+        const mate = positions.find(
+          (other) =>
+            other.id !== pawn.id &&
+            other.corner === pawn.corner &&
+            other.progress === pawn.progress &&
+            other.x === pawn.x &&
+            other.y === pawn.y,
+        );
+        if (!mate) return { ...pawn, stacked: false, left: false };
+        const left = pawn.place < mate.place;
+        return { ...pawn, x: pawn.x + (left ? -24 : 24), stacked: true, left };
+      })
       .sort(
         (a, b) =>
           Number(a.id === moving) - Number(b.id === moving) ||
           a.y - b.y ||
           a.x - b.x,
-      ),
-  );
+      );
+  });
 
   function onkeydown(event: KeyboardEvent, id: string): void {
     if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -159,20 +172,27 @@
       aria-label={choice}
       data-pawn={pawn.id}
       data-progress={pawn.progress}
+      data-stacked={pawn.stacked ? 'true' : undefined}
       onclick={choice ? () => onpick?.(pawn.id) : undefined}
       onkeydown={choice ? (event) => onkeydown(event, pawn.id) : undefined}
     >
       {#if choice}
         <circle
           cy="-14"
-          r="47"
+          r={pawn.stacked ? 22 : 47}
           fill="none"
           stroke="#16211f"
           stroke-width="17"
         />
-        <circle cy="-14" r="47" fill="none" stroke="#fff" stroke-width="9" />
+        <circle
+          cy="-14"
+          r={pawn.stacked ? 22 : 47}
+          fill="none"
+          stroke="#fff"
+          stroke-width="9"
+        />
       {/if}
-      <g transform="scale(1.1)">
+      <g transform="scale({pawn.stacked ? 0.67 : 1.1})">
         <ellipse cx="7" cy="3" rx="33" ry="14" fill="#1b1510" opacity=".28" /><g
           class="body"
         >
@@ -181,14 +201,21 @@
         </g>
       </g>
       {#if choice}
-        <rect x="-62" y="-102" width="124" height="136" fill="transparent" />
+        <!-- Two pawns on one cell share the area a single pawn gets. -->
+        <rect
+          x={pawn.stacked ? (pawn.left ? -38 : -24) : -62}
+          y="-102"
+          width={pawn.stacked ? 62 : 124}
+          height="136"
+          fill="transparent"
+        />
         {#each [0, 1] as ring (ring)}
           <rect
             class="focus-ring"
-            x="-50"
-            y="-100"
-            width="100"
-            height="132"
+            x={pawn.stacked ? -22 : -50}
+            y={pawn.stacked ? -69 : -100}
+            width={pawn.stacked ? 44 : 100}
+            height={pawn.stacked ? 94 : 132}
             rx="14"
           />
         {/each}

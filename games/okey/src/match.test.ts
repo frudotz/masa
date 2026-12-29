@@ -27,12 +27,15 @@ const shuffles = (seed: number, numRuns: number) =>
     numRuns,
   });
 
-it.each([1, 2, 3])(
+it.each([1, 2, 3, 4])(
   'ends a bot match and replays it to the same checkpoint hash (seed %i)',
   async (seed) => {
     const orders = await shuffles(seed, 40);
     const matchId = 'okey';
-    const config = { players: names };
+    const config =
+      seed === 4
+        ? { players: names, options: { points: 20, colour: 'yes' } as const }
+        : { players: names };
     const live = await Authority.create(game, sha256, {
       matchId,
       players: names,
@@ -108,39 +111,51 @@ it('conserves every tile and every view under arbitrary legal play', () => {
   );
 });
 
-it('ends even when every player only ever takes the discard', () => {
-  let state = game.create({ players: names, points: 1 }, tiles);
-  let entries = 0;
-  while (state.table.phase !== 'over') {
-    expect(++entries).toBeLessThanOrEqual(2 * turnLimit);
-    const moves = legalActions(game.project(state, player(state.table.turn)));
-    const take = moves.find((a) => a.type === 'take');
-    state = act(
-      state,
-      take ??
-        (state.table.phase === 'draw'
-          ? moves.at(-1)!
-          : moves.findLast((a) => a.type === 'discard')!),
+it.each(['no', 'yes'] as const)(
+  'ends when players only ever take the discard with colour %s',
+  (colour) => {
+    let state = game.create(
+      { players: names, points: 1, options: { points: 20, colour } },
+      tiles,
     );
-  }
-  expect(state.table.result!.reason).toBe('limit');
-});
+    let entries = 0;
+    while (state.table.phase !== 'over') {
+      expect(++entries).toBeLessThanOrEqual(2 * turnLimit);
+      const moves = legalActions(game.project(state, player(state.table.turn)));
+      const take = moves.find((a) => a.type === 'take');
+      state = act(
+        state,
+        take ??
+          (state.table.phase === 'draw'
+            ? moves.at(-1)!
+            : moves.findLast((a) => a.type === 'discard')!),
+      );
+    }
+    expect(state.table.result!.reason).toBe('limit');
+  },
+);
 
-it('ends a match of nothing but drawn hands at the hand limit', () => {
-  let state = game.create({ players: names }, tiles);
-  state = { ...state, table: { ...state.table, turns: turnLimit - 1 } };
-  while (!state.table.end) {
-    if (state.table.phase === 'over') state = act(state, { type: 'deal' });
-    const last = state.hands[state.table.turn]!.at(-1)!;
-    state = {
-      ...state,
-      table: { ...state.table, turns: turnLimit - 1 },
-    };
-    state = act(state, { type: 'discard', tile: last });
-  }
-  expect(state.table.hand).toBe(handLimit);
-  expect(state.table.scores).toEqual(Array(4).fill(20));
-});
+it.each(['no', 'yes'] as const)(
+  'ends drawn hands at the hand limit with colour %s',
+  (colour) => {
+    let state = game.create(
+      { players: names, options: { points: 20, colour } },
+      tiles,
+    );
+    state = { ...state, table: { ...state.table, turns: turnLimit - 1 } };
+    while (!state.table.end) {
+      if (state.table.phase === 'over') state = act(state, { type: 'deal' });
+      const last = state.hands[state.table.turn]!.at(-1)!;
+      state = {
+        ...state,
+        table: { ...state.table, turns: turnLimit - 1 },
+      };
+      state = act(state, { type: 'discard', tile: last });
+    }
+    expect(state.table.hand).toBe(handLimit);
+    expect(state.table.scores).toEqual(Array(4).fill(20));
+  },
+);
 
 type Step = {
   actor: string;

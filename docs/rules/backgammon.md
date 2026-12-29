@@ -1,7 +1,6 @@
 # Tavla, rules version 1
 
-The open-information module in `games/backgammon` runs one game for two players. The winner earns
-one or two points.
+The open-information module in `games/backgammon` runs a single game by default. A table can also play to three or five points.
 
 ## Sources
 
@@ -20,6 +19,13 @@ one or two points.
 - **SOURCED (BG)** The move rules describe the symmetric setup, entry from the bar, and compulsory
   dice use. WBF adopts these mechanics for traditional play. Accessed 2026-12-29.
   [Backgammon Galore](https://www.bkgm.com/rules.html)
+
+For scored matches and triple mars the P-12 research records [Özarık](https://zeka.ozarik.org/oyun/tavla/),
+[Com](https://com.com.tr/tavla/kurallar), [Zipi](https://zipi.games/tr/oyun/tavla/),
+[Rekor](https://www.rekoroyun.com/tavla.html), [WBF-Türkiye](https://www.wbfturkey.com/doc/etkinlik/ist2012mt/kurallarist2012mt.htm),
+[Altınstar](https://www.altinstar.com/okey-nasil-oynanir/tavla-nasil-oynanir) and
+[Nardy Union](https://nardyunion.com/tr/learn/tavla-kurallari) (accessed 2026-12-29).
+The tournament source uses a doubling cube. The traditional match here uses only the game scores.
 
 ## Rules
 
@@ -47,18 +53,30 @@ one or two points.
   is legal with whatever dice did it. `legalActions` still lists one path with the most dice.
 - **SOURCED (WBF)** The first player to bear off all 15 checkers wins. If the opponent has borne
   off any, the winner gets one point. Otherwise it is a mars for two points. The location of the
-  opponent's remaining checkers does not change the score.
-
-- **ASSUMED (table practice)** A player may resign at any time, also out of turn, as in every other
-  game of masa. The opponent wins one point. Resigning is never a mars.
+  opponent's remaining checkers does not change the default score.
+- **SOURCED (P-12)** With `target: 3` or `5`, add up the game scores and stop as soon as a player
+  reaches or exceeds the target. With `mars: 3`, a loser who bore off nothing and still has a
+  checker on the bar or in the winner's home gives the winner three points. Other mars are still
+  worth two. The triple rule applies only to a match played for points.
+- **ASSUMED (table practice)** Start each game with the same opening contest. Seat 0 presses
+  “Next game” to throw the first opening die. At a local table either person can press it.
+  The higher roller begins, and ties repeat as at the start of the match.
+- **ASSUMED (table practice)** A player may resign at any time, including between games.
+  The opponent wins the whole match. The score shows only completed games.
 
 ## Engine contract
 
-**ASSUMED (product scope)** One game per match. The match ends at the last bear-off. There is no
-target score or artificial turn limit.
+**ASSUMED (product scope)** The default single game ends at the last bear-off and keeps the
+original rules and public state. A scored match uses at most `2 × target − 1` games because
+each game awards at least one point. Each game in a scored match allows at most 300 roll requests,
+including opening dice. This is a safety net of our own, far beyond the 38 to 65 rolls of the measured games. If the last roll can be played, its turn is finished first. If nobody
+bears off all their checkers, the lower pip count earns one point. On equal pips, seat 1 earns
+the point when the total match score is even, and seat 0 earns it when the total is odd.
+The longest scored match therefore permits at most 2,700 rolls and at most one move per roll,
+with at most one resignation. The limit applies even if every opening roll ties.
 
 **ASSUMED (API design)** `BackgammonAction` is `{ type: 'roll' }`, `{ type: 'move', steps }` or
-`{ type: 'resign' }`. `view.end.reason` is `borne-off` or `resignation`.
+`{ type: 'resign' }`. `view.end.reason` is `borne-off`, `roll-limit` or `resignation`.
 Each `Step` carries `from` (point or `'bar'`), `to` (point or `'off'`), and the `die` used.
 A move submits the whole turn. `legalActions(view)` lists one deterministic path per distinct
 ending position. Validation also accepts equivalent ordered paths, preserving their actual step
@@ -66,7 +84,9 @@ order in the event. For a table that plays checker by checker, `nextSteps(positi
 steps)` lists what may follow the steps so far: only steps that still lead to an accepted turn. An
 empty list means that the turn is complete. `playSteps` gives the position so far and `pipCount`
 the pips to go. Match results use the SDK's `winners` field and `view.end.points` carries
-the score.
+the points of the game just ended. The optional `series` exposes the running score, the
+number of rolls in the current game, and the last game result during the pause. Its first
+opening roll resets the board. The replay carries its commitment counter across games.
 
 **ASSUMED (API design)** `BackgammonView` exposes all state fields, with the SDK's `kind: 'view'`
 tag. It contains `turn`, `opening`, `rolled`, `board`, `bar`, `off` and `end`. Points use seat
@@ -78,8 +98,9 @@ the dice as facts in the resulting event. The authority supplies one integer for
 request, in seat order, and a pair for each playing roll. Moves supply null facts. A tie clears
 both opening values and starts again at seat 0. After the opening contest, its winning die
 determines the first turn and `rolled` is still null. A blocked playing roll changes the turn in
-the roll event itself, so its dice are available in the event for display. A future integration
-must use the commitment, nonce and result rules in ADR-0002 for every roll request.
+the roll event itself, so its dice are available in the event for display. Online play
+uses the same commitment, nonce and result rules in ADR-0002 for every roll request,
+including the first die of a new game. The transition adds no separate message.
 
 ## Tests
 

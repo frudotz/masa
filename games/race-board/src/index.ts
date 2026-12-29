@@ -12,6 +12,7 @@ export type { Corner, Point } from './board';
 export { chooseAction } from './bot';
 export {
   destination,
+  moveTo,
   legalActions,
   optionsOf,
   raceBoard,

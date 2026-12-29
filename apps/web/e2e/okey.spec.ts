@@ -1,6 +1,13 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { okeyAdvice, okeyAsks, okeyDo, playOkey, seedRandom } from './matches';
+import {
+  okeyAdvice,
+  okeyAsks,
+  okeyDo,
+  playOkey,
+  seedRandom,
+  patience,
+} from './matches';
 
 const rack = (page: Page) => page.getByTestId('okey-rack');
 const tiles = (page: Page) => page.getByTestId('okey-tile');
@@ -10,7 +17,7 @@ const thrown = (page: Page, seat: number) =>
 
 /** Only the test moves the clock, so bots and pauses take the same course on every computer. */
 async function until(page: Page, ask: 'draw' | 'discard'): Promise<void> {
-  for (let i = 0; i < 100 && (await okeyAsks(page)) !== ask; i++)
+  for (const more = patience(100); more() && (await okeyAsks(page)) !== ask;)
     await page.clock.runFor(200);
   expect(await okeyAsks(page)).toBe(ask);
 }
@@ -205,7 +212,7 @@ test.describe('Okey', () => {
     const open = page.getByTestId('handoff-open');
     const hands: string[][] = [];
     for (let turn = 0; turn < 4; turn++) {
-      for (let i = 0; i < 60 && !(await cover.count()); i++)
+      for (const more = patience(60); more() && !(await cover.count());)
         await page.clock.runFor(200);
       await expect(open).toBeFocused();
       await expect(page.locator('[data-tile]')).toHaveCount(0);

@@ -1,6 +1,8 @@
 <script lang="ts">
   import {
     backgammon,
+    betweenGames,
+    optionsOf,
     checkerCount,
     nextSteps,
     pipCount,
@@ -50,6 +52,7 @@
     busy,
     events,
     shared = false,
+    local = false,
     onshown,
   }: TableProps<BackgammonView, BackgammonAction, BackgammonEvent> = $props();
 
@@ -154,6 +157,11 @@
     const player = names[owner]!;
     remark = '';
     if (action.type === 'roll' && rolled !== null) {
+      if (betweenGames(before)) {
+        checkers = checkersOf(after);
+        forget();
+        faces = [6, 5];
+      }
       picked = null;
       await throwDice(owner, rolled);
       if (typeof rolled === 'number') {
@@ -239,7 +247,16 @@
     seat !== null && now.turn === seat && !now.end && !play.moving,
   );
   const free = $derived(mine && !busy && !sending && !walking);
-  const canRoll = $derived(free && now.rolled === null);
+  const last = $derived(betweenGames(now));
+  const canRoll = $derived(free && now.rolled === null && !last);
+  const canAdvance = $derived(
+    last &&
+      seat !== null &&
+      (local || now.turn === seat) &&
+      !busy &&
+      !sending &&
+      !play.moving,
+  );
   const position = $derived<Position>(
     now.rolled ? (playSteps(now, now.turn, now.rolled, staged) ?? now) : now,
   );
@@ -322,6 +339,11 @@
       : t('turnOf', { player: names[now.turn]! }),
   );
   const hint = $derived.by(() => {
+    if (last)
+      return t('tavlaGamePoints', {
+        player: names[last.winner]!,
+        points: last.points,
+      });
     if (remark) return remark;
     if (play.moving || !mine) return '';
     if (!now.rolled) {
@@ -344,7 +366,7 @@
   });
 
   $effect(() => {
-    if (canRoll) offerFocus(root, '.roll button');
+    if (canRoll || canAdvance) offerFocus(root, '.roll button');
     else if (targets.length > 0) offerFocus(root, '[data-target]');
     else if (sources.size > 0) offerFocus(root, '[data-from]');
   });
@@ -539,10 +561,32 @@
   </div>
   <div class="near">{@render person(ownSide)}</div>
   <div class="middle">
-    <p class="turn" data-testid="turn">{headline}</p>
+    {#if now.series}
+      <p class="score" data-testid="tavla-score">
+        {t('tavlaScore', {
+          first: shortName(names[ownSide]!, 14),
+          a: now.series.score[ownSide],
+          second: shortName(names[other(ownSide)]!, 14),
+          b: now.series.score[other(ownSide)],
+          target: optionsOf(now).target,
+        })}
+      </p>
+    {/if}
+    <p class="turn" data-testid="turn">
+      {last ? t('tavlaGameOver') : headline}
+    </p>
     <p class="hint" data-testid="tavla-hint">{hint}</p>
     <div class="roll">
-      {#if canRoll}
+      {#if canAdvance}
+        <Button
+          variant="main"
+          big
+          testId="tavla-next"
+          onclick={() => void send({ type: 'roll' })}
+        >
+          {t('tavlaNext')}
+        </Button>
+      {:else if canRoll}
         <Button variant="main" big testId="tavla-roll" onclick={roll}>
           {t('tavlaRoll')}
         </Button>
@@ -616,6 +660,12 @@
   .pips {
     margin: 2px 0 0 44px;
     font-size: 16px;
+  }
+  .score {
+    font-size: 16px;
+    font-weight: 700;
+    margin-bottom: 8px;
+    overflow-wrap: anywhere;
   }
   .turn {
     font-weight: 800;
@@ -715,6 +765,11 @@
       display: grid;
       grid-row: 4;
       grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas:
+        'score score'
+        'turn roll'
+        'hint roll'
+        'log log';
       align-self: start;
       gap: 0 12px;
       padding: 12px 14px;
@@ -738,19 +793,23 @@
       white-space: nowrap;
     }
     .turn {
+      grid-area: turn;
       font-size: 27px;
     }
     .hint {
+      grid-area: hint;
       min-height: 2.7em;
       margin-top: 4px;
     }
+    .score {
+      grid-area: score;
+    }
     .roll {
-      grid-row: 1 / 3;
-      grid-column: 2;
+      grid-area: roll;
       margin: 0;
     }
     .log {
-      grid-column: 1 / 3;
+      grid-area: log;
       min-height: 0;
       margin-top: 8px;
     }

@@ -11,21 +11,36 @@ import type {
 
 const RESULT = '[data-testid="screen-result"]';
 
+/**
+ * For loops that run the page's clock ahead: that costs almost no real time, but files and the
+ * bots' worker still take theirs. So nobody gives up before both this many steps and 20 seconds.
+ */
+export function patience(steps: number): () => boolean {
+  const end = Date.now() + 20_000;
+  return () => steps-- > 0 || Date.now() < end;
+}
+
 /** Presses whatever the table offers until the score paper lies there. Returns the presses made. */
 async function playOn(
   page: Page,
   offers: string,
   choose: (count: number, turn: number) => number,
   position?: { readonly x: number; readonly y: number },
+  finish = RESULT,
+  observe?: () => Promise<void>,
 ): Promise<number> {
-  const result = page.locator(RESULT);
+  const result = page.locator(finish);
   const offer = page.locator(offers);
   for (let turn = 0; turn < 2000; turn++) {
     // Bots and moves take the time people need to follow them; here the clock runs ahead. Who lies
     // open in a pairs game watches a whole hand.
-    for (let i = 0; i < 300 && !(await result.or(offer.first()).count()); i++)
+    for (
+      const more = patience(300);
+      more() && !(await result.or(offer.first()).count());
+    )
       await page.clock.runFor(500);
     if (await result.count()) return turn;
+    await observe?.();
     const count = await offer.count();
     if (count === 0) throw new Error(`Nothing to press after ${turn} presses`);
     // The offer can go away between counting and pressing, for example when the match ends.
@@ -44,17 +59,28 @@ export const playRace = (page: Page): Promise<number> =>
     (count) => count - 1,
   );
 
+export const TAVLA_OFFERS = [
+  '[data-testid="tavla-roll"]',
+  '[data-target="off"]',
+  '[data-testid="tavla-board"]:not(:has([data-target="off"])) [data-target]',
+  '[data-testid="tavla-board"]:not(:has([data-target])) [data-from]',
+].join(', ');
+
 /** Rolls, picks checkers and points, and bears off whenever that is offered. */
 export const playTavla = (page: Page): Promise<number> =>
   playOn(
     page,
-    [
-      '[data-testid="tavla-roll"]',
-      '[data-target="off"]',
-      '[data-testid="tavla-board"]:not(:has([data-target="off"])) [data-target]',
-      '[data-testid="tavla-board"]:not(:has([data-target])) [data-from]',
-    ].join(', '),
+    TAVLA_OFFERS + ', [data-testid="tavla-next"]',
     (count, turn) => (turn * 7 + 3) % count,
+  );
+
+export const playTavlaGame = (page: Page): Promise<number> =>
+  playOn(
+    page,
+    TAVLA_OFFERS,
+    (count, turn) => (turn * 7 + 3) % count,
+    undefined,
+    '[data-testid="tavla-next"]',
   );
 
 /** Picks pieces and squares in a fixed but varied order. */
@@ -81,13 +107,18 @@ export const CARD_OFFERS = [
   '.cloth:not(:has([data-testid="card-playable"])) [data-testid="cards-deck"][aria-disabled="false"]',
 ].join(', ');
 /** Plays what fits, says "tek kart", names colours in turn and draws when nothing fits. */
-export const playCards = (page: Page): Promise<number> =>
+export const playCards = (
+  page: Page,
+  observe?: () => Promise<void>,
+): Promise<number> =>
   playOn(
     page,
     CARD_OFFERS,
     (count, turn) => turn % count,
     // Only the corner of a card in the hand is free.
     { x: 30, y: 40 },
+    undefined,
+    observe,
   );
 
 /** What an Okey table asks its player for now: nothing, a draw, a throw or the next deal. */
@@ -156,15 +187,20 @@ export async function okeyDo(page: Page, action: OkeyAction): Promise<void> {
     .click();
 }
 /** Plays as a bot would, until a hand (or the match) is over. Only the test moves the clock. */
-export async function playOkey(page: Page, hands = Infinity): Promise<number> {
+export async function playOkey(
+  page: Page,
+  hands = Infinity,
+  observe?: () => Promise<void>,
+): Promise<number> {
   for (let presses = 0, over = 0; presses < 2000; presses++) {
     let asks: string | null = null;
-    for (let i = 0; i < 100 && !asks; i++) {
+    for (const more = patience(100); more() && !asks;) {
       if (await page.locator(RESULT).count()) return presses;
       asks = await okeyAsks(page);
       if (!asks) await page.clock.runFor(400);
     }
     if (!asks) throw new Error(`Nothing to press after ${presses} presses`);
+    await observe?.();
     if (asks === 'deal') {
       if (++over === hands) return presses;
       await page.getByTestId('okey-next').click();
@@ -195,6 +231,8 @@ export async function okey101Advice(page: Page): Promise<Okey101Action> {
           Number(tile.getAttribute('data-thrown')),
         );
     const table = document.querySelector('[data-testid="okey-101-table"]')!;
+    const sets = table.getAttribute('data-opening-sets');
+    const pairs = table.getAttribute('data-opening-pairs');
     return {
       discards,
       rows: [...document.querySelectorAll('[data-row]')]
@@ -214,6 +252,9 @@ export async function okey101Advice(page: Page): Promise<Okey101Action> {
       seat: ids('[data-own]', 'data-corner')[0]!,
       drawing: table.getAttribute('data-ask') === 'draw',
       mode: table.getAttribute('data-mode'),
+      ...(sets && pairs
+        ? { openings: { sets: Number(sets), pairs: Number(pairs) } }
+        : {}),
     };
   });
   const { hand, seat, discards, rows, drawing, mode, ...rest } = seen;
@@ -303,7 +344,7 @@ export async function playOkey101(
 ): Promise<number> {
   for (let presses = 0, over = 0; presses < 3000; presses++) {
     let asks: string | null = null;
-    for (let i = 0; i < 150 && !asks; i++) {
+    for (const more = patience(150); more() && !asks;) {
       if (await page.locator(RESULT).count()) return presses;
       asks = await okey101Asks(page);
       if (!asks) await page.clock.runFor(400);
@@ -344,7 +385,7 @@ export async function pistiAdvice(page: Page): Promise<number> {
 export async function playPisti(page: Page, hands = Infinity): Promise<number> {
   for (let presses = 0, over = 0; presses < 2000; presses++) {
     let asks: string | null = null;
-    for (let i = 0; i < 100 && !asks; i++) {
+    for (const more = patience(100); more() && !asks;) {
       if (await page.locator(RESULT).count()) return presses;
       asks = await pistiAsks(page);
       if (!asks) await page.clock.runFor(400);

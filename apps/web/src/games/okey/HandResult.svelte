@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { okeyFace, type OkeyView } from '@masa/game-okey';
+  import { doublesForColour, okeyFace, type OkeyView } from '@masa/game-okey';
   import type { MessageKey } from '@masa/i18n';
   import { Button } from '@masa/ui/components';
   import OkeyTile from '../../art/OkeyTile.svelte';
@@ -61,6 +61,9 @@
   <div class="words" role="status">
     <h2 data-testid="okey-over-title">{title}</h2>
     <p data-testid="okey-over-reason">{reason}</p>
+    {#if winner !== null && doublesForColour(table)}
+      <p>{t('okeyColourHand')}</p>
+    {/if}
   </div>
   {#if winner !== null}
     <div class="rack">

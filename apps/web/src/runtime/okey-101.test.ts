@@ -14,7 +14,7 @@ import type {
   Okey101ViewEvent,
 } from '@masa/game-okey-101';
 import { deal, forge } from './dealer.test-helper';
-import type { Deal } from './dealer.test-helper';
+import { Deal } from './dealer.test-helper';
 import { canCost, track } from './okey-101';
 import type { Proposal } from './port';
 import { legal, variant } from './rules';
@@ -424,3 +424,94 @@ test('the snapshot lists the short moves, and the rules judge what is laid', asy
   expect(seen).toContain('lay');
   expect(isOkey(47, 47)).toBe(true);
 }, 60000);
+
+test('a guest rejects a later opening below the signed rising minimum', async () => {
+  const game = new Deal('okey-101', 2, 0, { hands: 9, rising: 'yes' });
+  const guest = game.ports[1]!;
+  const melds = [
+    [10, 11, 12],
+    [9, 22, 35],
+    [4, 5, 6, 7, 8],
+  ].map((tiles) => ({
+    tiles,
+    faces: tiles,
+  }));
+  const claimed = melds.flatMap(({ tiles }) => tiles);
+  const firstRows = melds.map(({ tiles, faces }) => ({
+    tiles: tiles.map((tile) => tile + 52),
+    faces,
+    owner: 3,
+  }));
+  const players = guest.table.order.map((seat) => 'seat-' + seat);
+  const order = [
+    ...claimed,
+    ...tiles.filter((tile) => !claimed.includes(tile)),
+  ];
+  const created = okey101.create(
+    { players, options: { hands: 9, rising: 'yes' } },
+    order,
+  );
+  const seen = new Set([
+    ...claimed,
+    ...firstRows.flatMap(({ tiles }) => tiles),
+    46,
+    3,
+  ]);
+  const other = tiles.filter((tile) => !seen.has(tile));
+  const state: Okey101State = {
+    ...created,
+    table: {
+      ...created.table,
+      indicator: 46,
+      turn: 1,
+      mustDiscard: false,
+      openings: { sets: 102, pairs: 5 },
+      modes: [null, null, null, 'sets'],
+      rows: firstRows,
+      sizes: [21, 22, 21, 10],
+    },
+    hands: [
+      other.slice(0, 21),
+      [...claimed, ...other.slice(21, 32)],
+      other.slice(32, 53),
+      other.slice(53, 63),
+    ],
+  };
+  const viewer = { kind: 'player', playerId: players[2]! } as const;
+  guest.view = okey101.project(state, viewer);
+  expect(
+    await played(
+      game,
+      {
+        type: 'lay',
+        melds: [
+          melds[0]!,
+          melds[1]!,
+          { tiles: [3, 4, 5, 6, 7, 8], faces: [3, 4, 5, 6, 7, 8] },
+        ],
+      },
+      [...claimed, 3],
+    ),
+  ).toBe(true);
+
+  const fixed: Okey101State = {
+    ...state,
+    table: { ...state.table, openings: { sets: 101, pairs: 5 } },
+  };
+  const result = okey101.decide(
+    fixed,
+    { type: 'lay', melds },
+    { actor: players[1]! },
+    null,
+  );
+  if (!result.ok) throw new Error(result.code);
+  const event = okey101.projectEvent(result.value, viewer);
+  const sent = await forge(
+    'okey-101',
+    game.at,
+    { event: '', result: null } as Proposal,
+    okey101.reduceView(guest.view, event, 0),
+    event,
+  );
+  expect(await guest.check(game.at, sent.entry, null, sent.detail)).toBe(false);
+});

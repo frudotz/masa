@@ -292,3 +292,93 @@ it('rotates only the first turn, keeping seat zero as dealer', () => {
   for (const first of [-1, 0.5, 3])
     expect(() => game.create({ players, first }, ids)).toThrow();
 });
+
+it.each(['no', 'yes'] as const)('draw-two stacking %s', (stack) => {
+  const base = position([
+    [23, 1],
+    [48, 104, 26],
+    [2, 3],
+  ]);
+  const state: CardState = {
+    ...base,
+    table: { ...base.table, options: { stack } },
+  };
+  const first = act(state, { ...play(23), announce: true });
+  if (stack === 'no') {
+    expect(first.table).toMatchObject({ turn: 2, sizes: [1, 5, 2] });
+    expect(first.table).not.toHaveProperty('pendingDraw');
+    return;
+  }
+  expect(first.table).toMatchObject({
+    pendingDraw: 2,
+    turn: 1,
+    sizes: [1, 3, 2],
+  });
+  refused(first, four);
+  refused(first, pass);
+  refused(first, play(26));
+  expect(chooseAction(game.project(first, player(1)))).toEqual(play(48));
+  const next = act(first, play(48));
+  expect(next.table).toMatchObject({ pendingDraw: 4, turn: 2 });
+  const paid = act(next, draw);
+  expect(paid.table).toMatchObject({
+    turn: 0,
+    sizes: [1, 2, 6],
+    afterDraw: false,
+  });
+  expect(paid.table).not.toHaveProperty('pendingDraw');
+
+  const left = act(first, quit);
+  expect(left.table).toMatchObject({ turn: 2, pendingDraw: 2 });
+  const caughtFirst = act(act(state, play(23)), caught, 2);
+  expect(caughtFirst.table).toMatchObject({
+    turn: 1,
+    pendingDraw: 2,
+    sizes: [3, 3, 2],
+  });
+});
+
+it('keeps the wild-four restriction and settles a finishing stack before scoring', () => {
+  const base = position([[104, 26], [105], [106, 98]]);
+  const state: CardState = {
+    ...base,
+    table: { ...base.table, options: { stack: 'yes' } },
+  };
+  const first = act(state, { ...four, announce: true });
+  expect(first.table.pendingDraw).toBe(4);
+  expect(act(first, draw).table.sizes).toEqual([1, 5, 2]);
+  const blocked = { ...first, table: { ...first.table, turn: 2 } };
+  refused(blocked, play(98));
+  refused(blocked, { ...play(106), colour: 'yellow' });
+  expect(chooseAction(game.project(first, player(1)))?.type).toBe('play');
+  const end = act(first, { ...play(105), colour: 'red' });
+  expect(end.table).not.toHaveProperty('pendingDraw');
+  expect(end.table.sizes).toEqual([1, 0, 10]);
+  expect(end.table.end).toEqual({
+    reason: 'empty',
+    winners: [1],
+    score: points([...end.hands[0]!, ...end.hands[2]!]),
+  });
+});
+
+it('settles a stack from recycled cards without drawing the top', () => {
+  const discard = ids.filter((id) => ![23, 1, 48, 26, 2, 3, 4].includes(id));
+  const base = position(
+    [
+      [23, 1],
+      [48, 26],
+      [2, 3],
+    ],
+    [...discard.filter((id) => id !== 0), 0],
+    [4],
+  );
+  const state: CardState = {
+    ...base,
+    table: { ...base.table, options: { stack: 'yes' } },
+  };
+  const two = act(state, play(23));
+  const four = act(two, play(48));
+  const paid = act(four, draw, 2, ids);
+  expect(paid.hands[2]).toEqual([2, 3, 4, 0, 5, 6]);
+  expect(paid.discard).toEqual([48]);
+});

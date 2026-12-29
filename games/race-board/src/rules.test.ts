@@ -93,14 +93,17 @@ describe('leaving the yard', () => {
 
   it('1b: gives one roll where the table chose no extra tries', () => {
     const strict = raceBoard.create(
-      { players: names.slice(0, 2), options: { tries: 1, hit: 'pass' } },
+      {
+        players: names.slice(0, 2),
+        options: { tries: 1, hit: 'pass', block: 'no' },
+      },
       null,
     );
     expect(roll(strict, 5).turn).toBe(1);
     // A 6 still brings the pawn out and another roll.
     const out = move(roll(strict, 6), 0);
     expect([out.turn, out.sixes, out.rolled]).toEqual([0, 1, null]);
-    const bad = { tries: 2, hit: 'pass' } as never;
+    const bad = { tries: 2, hit: 'pass', block: 'no' } as never;
     expect(() =>
       raceBoard.create({ players: names.slice(0, 2), options: bad }, null),
     ).toThrow();
@@ -169,7 +172,7 @@ describe('moving', () => {
       [0, 0, 0, 22],
       [0, 0, 5, 6],
     ];
-    const options = { tries: 3, hit: 'again' } as const;
+    const options = { tries: 3, hit: 'again', block: 'no' } as const;
     const next = move(roll(position(pawns, { options }), 3), 22);
     expect([next.turn, next.rolled, next.sixes]).toEqual([0, null, 0]);
     // The next pawn, one step ahead, is hit as well. Without a hit the turn passes.

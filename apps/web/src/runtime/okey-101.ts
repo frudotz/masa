@@ -203,9 +203,14 @@ export class Yuzbir extends Dealer<Okey101View, Okey101ViewEvent> {
     return okey101.reduceView(view, event, 0);
   }
   protected follows(view: Okey101View, event: Okey101ViewEvent) {
+    const options = this.table.options as Okey101Options;
     const { action, actor, hand, table } = event;
     const { seat } = view;
-    const next = expected(view, event, this.racks);
+    const next = expected(
+      { ...view, table: { ...view.table, options } },
+      event,
+      this.racks,
+    );
     if (!next || (hand !== null) !== (!!next.deal || actor === seat))
       return false;
     if (next.deal)

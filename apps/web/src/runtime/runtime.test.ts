@@ -1,19 +1,27 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { Storage } from '@masa/storage';
-import { Database } from '@masa/lobby';
-import { startLab } from '../../../../workers/signaling/test/lab';
-import type { Lab } from '../../../../workers/signaling/test/lab';
-import { network } from '../../../../packages/network/test/service';
+import { FakeClock, TestClock } from '../../../../packages/lobby/test/clock';
 import {
-  FakeClock,
-  Locks,
-  TestClock,
-} from '../../../../packages/lobby/test/clock';
+  deck,
+  lab,
+  clients,
+  until,
+  bots,
+  Browser,
+  stable,
+  begin,
+  table,
+  move,
+  play,
+  settled,
+  moveTiles,
+  pairs,
+  spades,
+} from './browser.test-helper';
 import { Runtime } from './index';
-import type { GameId, Snapshot, Action, Rules } from './index';
-import { readPair, unpack } from '../../../../packages/network/src/packet';
+import type { Snapshot, Action, Rules } from './index';
 import { okey } from '@masa/game-okey';
 import type { OkeyView } from '@masa/game-okey';
 import type { Okey101View } from '@masa/game-okey-101';
@@ -23,92 +31,9 @@ import type { BatakState, BatakView } from '@masa/game-batak';
 import { Authority } from '@masa/game-engine';
 import type { Checkpoint } from '@masa/game-engine';
 import { placeFleet, vessels } from '@masa/game-fleet';
-import { parseWire, sealAction } from '@masa/protocol';
-import { expandProposal } from '../../../../packages/network/src/proposal';
+import { sealAction } from '@masa/protocol';
 import * as rules from './rules';
 import { choose, random, sha } from './rules';
-
-const deck = Array.from({ length: 106 }, (_, tile) => tile);
-let lab: Lab;
-beforeAll(async () => {
-  lab = await startLab();
-});
-afterAll(() => lab.stop());
-const clients = new Set<Runtime>();
-afterEach(() => {
-  for (const client of clients) client.close();
-  clients.clear();
-});
-
-function until(
-  client: Runtime,
-  check: (s: Snapshot) => boolean,
-  label: string,
-): Promise<Snapshot> {
-  return new Promise((resolve, reject) => {
-    let stop = () => {};
-    const timer = setTimeout(() => {
-      const { revision, game, turn, seat, busy, waiting, room } =
-        client.getSnapshot();
-      stop();
-      reject(
-        new Error(
-          JSON.stringify({
-            label,
-            revision,
-            game,
-            turn,
-            seat,
-            busy,
-            waiting,
-            status: room?.matchStatus,
-            problem: room?.match?.problem,
-            refused: room?.match?.refusals,
-          }),
-        ),
-      );
-    }, 10000);
-    stop = client.subscribe((s) => {
-      if (!check(s)) return;
-      clearTimeout(timer);
-      queueMicrotask(() => stop());
-      resolve(s);
-    });
-  });
-}
-const bots = (count: number) =>
-  Array.from({ length: count }, (_, i) => ({
-    name: String.fromCharCode(65 + i),
-    bot: true,
-  }));
-const games: GameId[] = [
-  'chess',
-  'checkers',
-  'fleet',
-  'color-cards',
-  'race-board',
-  'backgammon',
-];
-test.each([...games, 'okey', 'okey-101', 'pisti', 'batak'] as const)(
-  'local %s finishes with only projected bot inputs',
-  async (game) => {
-    const storage = new Storage(new IDBFactory());
-    const client = new Runtime({ storage, thinkMs: 0 });
-    clients.add(client);
-    await client.startLocal(
-      game,
-      bots(rules.isTileGame(game) || game === 'batak' ? 4 : 2),
-    );
-    const end = await until(client, (s) => !!s.result, 'bots finish');
-    expect(end.revision).toBeGreaterThan(1);
-    expect(end.room).toBeNull();
-    expect(end.seat).toBeNull();
-    await client.rematch();
-    const next = client.getSnapshot();
-    expect(next.order[next.turn!]).toBe(1);
-    expect(next.result).toBeNull();
-  },
-);
 
 test('a mixed table restores the pending bot turn without contacting the room service', async () => {
   const storage = new Storage(new IDBFactory());
@@ -312,265 +237,6 @@ test('local results and tallies follow the seats shown after a rematch', async (
   expect(result?.winners).toEqual([1]);
   expect(wins).toEqual([1, 1]);
 });
-
-class Browser {
-  readonly net = network(lab);
-  readonly clock = new TestClock();
-  readonly locks = new Locks();
-  readonly factory = new IDBFactory();
-  client = this.open();
-  open() {
-    const client = new Runtime({
-      ...this.net.options,
-      clock: this.clock,
-      locks: this.locks,
-      rtc: null,
-      storage: new Storage(this.factory),
-      database: new Database(this.factory),
-    });
-    clients.add(client);
-    return client;
-  }
-  get now() {
-    return this.client.getSnapshot();
-  }
-  until(check: (s: Snapshot) => boolean, label: string) {
-    return until(this.client, check, label);
-  }
-  async reload() {
-    this.client.close();
-    this.client = this.open();
-    expect(await this.client.resume()).toBe(true);
-  }
-}
-
-const stable = (s: Snapshot) =>
-  !!s.result || (!s.busy && !!s.view && !s.room?.match?.pending);
-async function begin(players: Browser[], game: GameId) {
-  const [host, ...guests] = players as [Browser, ...Browser[]];
-  for (const guest of guests) {
-    await guest.until(
-      (s) => s.game === game && s.room?.matchStatus === 'lobby',
-      'new table',
-    );
-    guest.client.setReady();
-  }
-  await host.until(
-    (s) =>
-      s.room?.seats.length === players.length &&
-      s.room.seats.every((seat) => seat.ready && seat.connected),
-    'ready',
-  );
-  expect(host.client.startMatch()).toBeNull();
-  await Promise.all(players.map((p) => p.until(stable, 'start')));
-  await vi.waitFor(() =>
-    expect(
-      players.every((p) => !!p.client['session']?.['view']?.match.start),
-    ).toBe(true),
-  );
-}
-async function table(game: GameId, size = 2, options?: Rules) {
-  const host = new Browser();
-  const players = [host];
-  const { secret } = await host.client.createRoom(game, 'A', options);
-  while (players.length < size) {
-    const guest = new Browser();
-    players.push(guest);
-    await guest.client.joinByInvite({
-      roomId: host.now.room!.room!,
-      secret,
-      playerName: 'P' + players.length,
-    });
-    await guest.until((s) => s.game === game, 'join');
-  }
-  await begin(players, game);
-  return players;
-}
-
-async function move(players: Browser[], action?: Action) {
-  const first = players[0]!.now;
-  const actor = players.find((p) => p.now.seat === first.turn)!;
-  const choice = action ?? choose(actor.now.view!, actor.now.seat!)!;
-  const answer = await actor.client.act(choice);
-  if (answer !== 'accepted')
-    throw new Error('Move failed: ' + answer + ' ' + choice.type);
-  await Promise.all(
-    players.map((p) =>
-      p.until(
-        (s) => s.revision > first.revision && stable(s),
-        'commit ' + choice.type,
-      ),
-    ),
-  );
-  return choice.type;
-}
-/** Count inbound frames at the last plaintext boundary, keeping only message kinds. */
-function meter(players: Browser[]) {
-  const counts: Record<string, number> = {};
-  let phase = 'other';
-  for (const p of players) {
-    const transport = p.client['session']!['transport']!;
-    const send = transport['sendFrame'].bind(transport);
-    transport['sendFrame'] = async (to, packets) => {
-      const kinds = new Set<string>();
-      for (const [, packet] of packets)
-        for (const item of unpack(packet) ?? []) {
-          const wire = readPair(item)?.[0] ?? item;
-          const value =
-            parseWire(wire)?.payload ??
-            parseWire(expandProposal(wire) ?? new Uint8Array())?.payload;
-          kinds.add(
-            value ? ('kind' in value ? value.kind : value.body.kind) : 'other',
-          );
-        }
-      const key = phase + ' ' + [...kinds].sort().join('+');
-      counts[key] = (counts[key] ?? 0) + 1;
-      return send(to, packets);
-    };
-  }
-  return {
-    counts,
-    set: (action: Action) => {
-      phase = action.type;
-    },
-  };
-}
-
-async function play(players: Browser[]) {
-  const stats = meter(players);
-  let forced = 0;
-  let count = 0,
-    rolls = 0;
-  while (!players[0]!.now.result) {
-    if (count % 12 === 11) {
-      await lab.advance(61000);
-      for (const p of players) p.clock.skip(61000);
-    }
-    const actor = players.find((p) => p.now.seat === players[0]!.now.turn)!;
-    const choice = choose(actor.now.view!, actor.now.seat!)!;
-    stats.set(choice);
-    if ((await move(players, choice)) === 'roll') rolls++;
-    if (players[0]!.now.events.length === 2) forced++;
-    count++;
-  }
-  const result = players[0]!.now.result;
-  for (const p of players) {
-    expect(p.now.result).toEqual(result);
-    expect(p.net.state.errors.filter((code) => code !== 'offline')).toEqual([]);
-  }
-  const frames = players.reduce((sum, p) => sum + p.net.state.frames.length, 0);
-  if (players.length === 4 && players[0]!.now.game === 'race-board') {
-    // Including setup, still one proposal and one certificate per player decision.
-    expect(stats.counts['roll PROPOSAL']).toBe(rolls);
-    expect(stats.counts['roll VOTE']).toBe(3 * rolls);
-    expect(stats.counts['roll VOTE_CERTIFICATE']).toBe(rolls);
-    expect(stats.counts['move PROPOSAL']).toBe(count - rolls);
-  }
-  if (process.env['MEASURE'])
-    console.log({
-      game: players[0]!.now.game,
-      seats: players.length,
-      count,
-      rolls,
-      forced,
-      frames,
-      kinds: stats.counts,
-      revision: players[0]!.now.revision,
-    });
-  return frames;
-}
-test.each([
-  ...games.map((game) => [game, 2] as const),
-  ...[3, 4].flatMap((n) =>
-    (['color-cards', 'race-board'] as const).map((game) => [game, n] as const),
-  ),
-])(
-  'workerd %s %i',
-  async (game, n) => {
-    const players = await table(game, n);
-    expect(await play(players)).toBeLessThan(40 * 300);
-  },
-  120000,
-);
-
-/** Until somebody at the table can move, or the match is over. Bots move by themselves. */
-const asksPeople = (s: Snapshot) =>
-  !!s.result || (stable(s) && s.due.some((seat) => !s.bots[seat]));
-async function settled(players: Browser[]) {
-  const [host] = players as [Browser];
-  const { revision } = await host.until(asksPeople, 'people');
-  await Promise.all(
-    players.map((p) =>
-      p.until((s) => s.revision >= revision && stable(s), 'same table'),
-    ),
-  );
-}
-async function moveTiles(players: Browser[], action?: Action) {
-  await settled(players);
-  const [host] = players as [Browser];
-  const { revision, due } = host.now;
-  const actor = players.find((p) => due.includes(p.now.seat!))!;
-  const choice = action ?? choose(actor.now.view!, actor.now.seat!)!;
-  expect(await actor.client.act(choice)).toBe('accepted');
-  await host.until((s) => s.revision > revision, 'commit ' + choice.type);
-  await settled(players);
-  return choice.type;
-}
-const pairs = { form: 'pairs', hands: 11 };
-const spades = { form: 'spades', hands: 5 };
-test.each<readonly [GameId, number, Rules?]>([
-  ...(['okey', 'okey-101', 'pisti', 'batak'] as const).flatMap((game) =>
-    [2, 3, 4].map((n) => [game, n] as const),
-  ),
-  ...[2, 3, 4].map((n) => ['batak', n, pairs] as const),
-  ['batak', 2, spades],
-  ['batak', 4, { ...spades, hands: 11 }],
-])(
-  'workerd %s %i %o',
-  async (game, n, options) => {
-    const players = await table(game, n, options);
-    const [host] = players as [Browser];
-    const stats = meter(players);
-    const people = new Array<boolean>(rules.chairs(game, n)).fill(false);
-    expect(host.now.bots).toEqual(
-      n === 2 && (rules.isTileGame(game) || game === 'batak')
-        ? [false, true, false, true]
-        : people.map((_, seat) => seat >= n),
-    );
-    let count = 0;
-    while (!host.now.result) {
-      if (count % 12 === 11) {
-        await lab.advance(61000);
-        for (const p of players) p.clock.skip(61000);
-      }
-      await moveTiles(players);
-      count++;
-    }
-    for (const p of players) {
-      expect(p.now.result).toEqual(host.now.result);
-      expect(p.net.state.errors.filter((code) => code !== 'offline')).toEqual(
-        [],
-      );
-    }
-    const frames = players.reduce(
-      (sum, p) => sum + p.net.state.frames.length,
-      0,
-    );
-    expect(frames).toBeLessThan(40 * 300);
-    if (process.env['MEASURE'])
-      console.log({
-        game,
-        ...options,
-        people: n,
-        decisions: count,
-        entries: host.now.revision,
-        hands: (host.now.view as OkeyView | Okey101View | PistiView).table.hand,
-        frames,
-        kinds: stats.counts,
-      });
-  },
-  120000,
-);
 
 test('Okey with two people and two bots survives reloads and starts again', async () => {
   const players = await table('okey');
@@ -793,7 +459,7 @@ test('settings must be the plain object that was signed', () => {
 });
 
 test('the first view has the signed rules', () => {
-  const tries = { tries: 1, hit: 'again' };
+  const tries = { tries: 1, hit: 'again', block: 'no' };
   expect(rules.initial('race-board', [0, 1], 0, tries)).toMatchObject({
     options: tries,
   });
@@ -833,7 +499,7 @@ test('a local match keeps its rules, and one saved without any goes on with the 
   expect(await again.restoreLocal()).toBe(true);
   expect(again.getSnapshot().rules).toEqual(pairs);
   await again.changeGame('color-cards');
-  expect(again.getSnapshot().rules).toEqual({});
+  expect(again.getSnapshot().rules).toEqual({ stack: 'no' });
 
   // As it lay on the disk before there were options: neither the record nor the table has any.
   await client.startLocal('batak', people);
@@ -1433,7 +1099,7 @@ test('a guest refuses a swapped move, directly and by SYNC after a reload', asyn
 });
 
 test('a member who leaves after the first turn moved on does not block the table', async () => {
-  const players = await table('color-cards', 3);
+  const players = await table('color-cards', 3, { stack: 'yes' });
   const [host, guest, other] = players as [Browser, Browser, Browser];
   for (const again of [true, false]) {
     await move(players, { type: 'resign' });
@@ -1441,19 +1107,17 @@ test('a member who leaves after the first turn moved on does not block the table
     expect(await host.client.rematch()).toBeNull();
     if (again) await begin(players, 'color-cards');
   }
-  await guest.until(
-    (s) => JSON.stringify(s.room?.settings) === '{"first":2}',
-    'third game',
-  );
+  const agreed = (first: number) => (s: Snapshot) => {
+    const settings = rules.readSettings('color-cards', s.room?.settings);
+    return settings?.first === first && settings.options['stack'] === 'yes';
+  };
+  await guest.until(agreed(2), 'third game');
   await other.client.leave();
   await host.until((s) => s.room?.seats.length === 2, 'two seats');
   guest.client.setReady();
   await host.until((s) => s.room!.seats.every((seat) => seat.ready), 'ready');
   expect(host.client.startMatch()).toBe('not-ready');
-  await guest.until(
-    (s) => JSON.stringify(s.room?.settings) === '{"first":0}',
-    'new terms',
-  );
+  await guest.until(agreed(0), 'new terms');
   await begin([host, guest], 'color-cards');
   expect(host.now.turn).toBe(0);
 });

@@ -1,7 +1,7 @@
 <script lang="ts">
   import {
     cornerOf,
-    destination,
+    moveTo,
     legalActions,
     raceBoard,
     optionsOf,
@@ -99,11 +99,7 @@
       return;
     }
     if (action.type === 'move') {
-      const to = destination(
-        before.pawns[owner]!,
-        action.from,
-        before.rolled!,
-      )!;
+      const to = moveTo(before, action.from, before.rolled!)!;
       // Pawns on one square are alike for the rules; the one that was pressed walks.
       const alike = pawns.filter(
         (item) => item.seat === owner && item.progress === action.from,
@@ -174,7 +170,7 @@
   );
   const reach = $derived(
     moves.map((move) => {
-      const to = destination(now.pawns[seat!]!, move.from, now.rolled!)!;
+      const to = moveTo(now, move.from, now.rolled!)!;
       return { from: move.from, to, hit: victims(now, seat!, to)[0] };
     }),
   );
