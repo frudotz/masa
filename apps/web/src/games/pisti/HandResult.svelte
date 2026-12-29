@@ -58,9 +58,11 @@
 </script>
 
 <section class="over" data-testid="pisti-over">
-  <h2 role="status" data-testid="pisti-over-title">
-    {t('pistiHandOver', { hand: table.hand })}
-  </h2>
+  <div class="title" role="status">
+    <h2 data-testid="pisti-over-title">
+      {t('pistiHandOver', { hand: table.hand })}
+    </h2>
+  </div>
   <div class="heaps">
     {#each sides as side (side)}
       <div class="side" role="group" aria-label={spoken(side)}>
@@ -121,8 +123,10 @@
     height: 100%;
     padding: 12px clamp(62px, 6vw, 90px);
   }
-  h2 {
+  .title {
     grid-area: title;
+  }
+  h2 {
     font-size: clamp(27px, 7dvh, 54px);
   }
   .heaps {
@@ -201,7 +205,7 @@
       gap: clamp(10px, 2.6dvh, 32px);
       padding: 64px 18px 14px;
     }
-    h2,
+    .title,
     .next {
       text-align: center;
     }

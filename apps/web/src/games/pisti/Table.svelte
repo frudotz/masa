@@ -543,7 +543,6 @@
         >
           <button
             type="button"
-            aria-label={cardName(t, card)}
             aria-disabled={!free}
             data-card={card}
             data-testid="pisti-card"
@@ -551,7 +550,7 @@
             onclick={() => press(card)}
             onkeydown={(event) => onkeydown(event, i)}
           >
-            <PackCard face={faceOf(card)} />
+            <PackCard face={faceOf(card)} label={cardName(t, card)} />
           </button>
         </li>
       {/each}
