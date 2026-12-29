@@ -340,6 +340,10 @@ test.describe('Batak', () => {
       expect(laid!.left, where).toBeGreaterThanOrEqual(round!.right);
       expect(laid!.right, where).toBeLessThanOrEqual(sheet!.left + 3);
       expect(laid!.bottom, where).toBeLessThan(hand!.top);
+      // The rival on the left begins below the line about the round, or beside it.
+      const left = (await page.getByTestId('batak-rival-3').boundingBox())!;
+      if (left.x < round!.right)
+        expect(left.y, where).toBeGreaterThanOrEqual(round!.bottom - 1);
     }
     await accessible(page);
     expect(await playBatak(page)).toBeGreaterThan(60);

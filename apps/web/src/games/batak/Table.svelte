@@ -876,9 +876,10 @@
       font-size: clamp(14px, 4vw, 22px);
     }
     .round {
-      top: 15px;
-      left: 56px;
-      line-height: 1.25;
+      /* Under the menu and the chat. */
+      top: 55px;
+      left: 4%;
+      line-height: 1.2;
       text-align: left;
     }
     .sheet {
@@ -965,7 +966,10 @@
     }
     .left,
     .right {
-      top: 80px;
+      top: 90px;
+    }
+    .round {
+      top: 53px;
     }
     .options {
       margin-top: 6px;

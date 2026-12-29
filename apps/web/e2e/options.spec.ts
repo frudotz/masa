@@ -93,7 +93,10 @@ test('a guest sees the rules, agrees to them again after a change, and a rematch
   );
   await guest.page.getByTestId('rules-close').click();
 
-  // Right after a reload the two may still be finding each other again.
+  // A bid that arrives shows that the two have found each other again. A resignation before that can
+  // get lost, in every dealt game.
+  await host.page.getByTestId('batak-pass').click();
+  await expect(guest.page.locator('[data-ask="bid"]')).toBeVisible(CONNECT);
   await resign(guest.page);
   for (const { page } of [host, guest])
     await expect(page.getByTestId('screen-result')).toBeVisible(CONNECT);
