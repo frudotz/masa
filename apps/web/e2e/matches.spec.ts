@@ -67,6 +67,12 @@ const GAMES: readonly {
     rules: ['rule-rising-yes', 'rule-hands-3'],
     play: (page) => playOkey101(page),
   },
+  {
+    id: 'okey-101',
+    bots: 3,
+    rules: ['rule-form-pairs', 'rule-hands-3'],
+    play: (page) => playOkey101(page),
+  },
   { id: 'pisti', bots: 1, play: (page) => playPisti(page) },
   { id: 'pisti', bots: 3, play: (page) => playPisti(page) },
 ];

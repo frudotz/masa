@@ -1313,11 +1313,13 @@
     >
       <span class="sr-only">{t('okey101SheetOpen')}</span>
       {#if paired}
-        <span class="sr-only">{t('okey101OurTotal')}</span>
-        <span data-testid="okey-101-ours">{signed(sum(me))}</span>
-        <span class="sr-only">{t('okey101TheirTotal')}</span>
-        <span class="theirs" data-testid="okey-101-theirs">
-          {signed(sum((me + 1) % 4))}
+        <span class="side">
+          <small>{t('okey101OurTotal')}</small>
+          <span data-testid="okey-101-ours">{signed(sum(me))}</span>
+        </span>
+        <span class="side">
+          <small>{t('okey101TheirTotal')}</small>
+          <span data-testid="okey-101-theirs">{signed(sum((me + 1) % 4))}</span>
         </span>
       {:else}
         <span>{signed(table.scores[me]!)}</span>
@@ -1430,8 +1432,25 @@
     color: #123c30;
     font-weight: 700;
   }
-  .theirs {
-    opacity: 0.75;
+  .side {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    line-height: 1.1;
+  }
+  .side small {
+    font-size: 0.65em;
+  }
+  /* A narrow slip: the label stands over its number. */
+  :not(.wide) > .slip .side {
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    font-size: 14px;
+    line-height: 0.95;
+  }
+  :not(.wide) > .slip .side small {
+    font-size: 10px;
   }
   .fine {
     padding: 0 5px;
@@ -1654,6 +1673,9 @@
   .red {
     color: #b3261c;
     font-size: 19px;
+  }
+  :not(.wide) > .slip .side ~ .red {
+    font-size: 12px;
   }
   ul {
     position: absolute;

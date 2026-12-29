@@ -795,10 +795,10 @@ export const tr = {
   okey101FormPairsHint: 'Karşılıklı oturanlar eştir, puanları toplanır.',
   okey101Partner: 'Eşin',
   okey101PartnerWon: 'Eşi bitirdi, elindeki sayılmaz',
-  okey101OurTotal: 'Sizin taraf',
-  okey101TheirTotal: 'Karşı taraf',
+  okey101OurTotal: 'Biz',
+  okey101TheirTotal: 'Onlar',
   okey101SheetSides: 'Eşler',
-  okey101SideTotal: 'Bu el. Toplam: {total}',
+  okey101SideTotal: 'Toplam: {total}',
   okey101PairsLimit:
     '{hands} el sonunda toplamı en az olan taraf: {player} ve {partner}.',
   okey101PairsDraw: '{hands} el sonunda iki tarafın toplamı eşit.',

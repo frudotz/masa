@@ -798,10 +798,10 @@ export const en: Record<keyof typeof tr, string> = {
   okey101FormPairsHint: 'Partners sit opposite and add their scores.',
   okey101Partner: 'Partner',
   okey101PartnerWon: 'Partner finished, tiles not counted',
-  okey101OurTotal: 'Your side',
-  okey101TheirTotal: 'Other side',
+  okey101OurTotal: 'Us',
+  okey101TheirTotal: 'Them',
   okey101SheetSides: 'Sides',
-  okey101SideTotal: 'This hand. Total: {total}',
+  okey101SideTotal: 'Total: {total}',
   okey101PairsLimit:
     '{player} and {partner} had the lowest sum after {hands} hands.',
   okey101PairsDraw: 'Both sides had the same sum after {hands} hands.',
