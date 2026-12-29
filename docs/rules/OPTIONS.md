@@ -13,7 +13,7 @@ A difference without such sources is not offered. It stays a question in the rul
    ```
 
    Values are strings or whole numbers. The default is the rule the game had before.
-   Export it as `./options` in `package.json`, so that the first page does not load the engine.
+   Export it as `./options` in `package.json`.
 3. **Only combinations that exist.** If two choices depend on each other, make them one option with one value for
    each supported combination. Nobody can then choose, or forge, a table without rules.
 4. **Engine.** `create` takes `options` from the setup and keeps them in the public table only if they were given,
@@ -26,6 +26,8 @@ A difference without such sources is not offered. It stays a question in the rul
    an everyday word per value, and a hint of one sentence where the word is not enough. Texts are in
    `packages/i18n`, Turkish and English. Room, setup, rules page and dialog need nothing more.
    The table shows the form that is played.
+   The question repeats id, values and default and imports only their type: the compiler compares them, and the
+   first page stays free of game code.
 7. **Rules text.** If a value changes how the game is explained, call the option `form` and add
    `docs/rules/short/<game>-<value>.{tr,en}.md`. The default value uses `<game>.{tr,en}.md`.
 8. **Tests.** Every value: whole matches with conservation and projected replay, scoring examples, bot, forged

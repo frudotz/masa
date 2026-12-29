@@ -750,7 +750,8 @@ test('a local match keeps its rules, and one saved without any goes on with the 
   type Saved = { options?: unknown; save: Checkpoint<BatakState> };
   const saved = (await storage.update<Saved>('local'))!;
   const { state } = saved.save;
-  const { options: _, ...table } = state.table;
+  const table = { ...state.table };
+  delete (table as { options?: unknown }).options;
   const seats = ['seat-0', 'seat-1', 'seat-2', 'seat-3'];
   const old = await Authority.create(
     { ...batak, create: () => ({ ...state, table }) },
@@ -766,8 +767,9 @@ test('a local match keeps its rules, and one saved without any goes on with the 
   );
   const save = await old.checkpoint();
   await storage.update('local', () => {
-    const { options: _, ...record } = saved;
-    return { ...record, save };
+    const record: Partial<Saved> = { ...saved, save };
+    delete record.options;
+    return record;
   });
   const before = new Runtime({ storage, thinkMs: 0 });
   clients.add(before);

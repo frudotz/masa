@@ -1,6 +1,10 @@
 import type { GameOption, Options, OptionValue } from '@masa/game-sdk';
 import type { MessageKey } from '@masa/i18n';
-import { batakOptions } from '@masa/game-batak/options';
+import type { batakOptions } from '@masa/game-batak/options';
+
+/* Only the types come from the games, so the first page loads none of their code. The compiler sees to
+   it that the values here are the declared ones. */
+type Batak = typeof batakOptions;
 
 export interface RuleAnswer {
   readonly label: MessageKey;
@@ -14,22 +18,30 @@ export interface RuleQuestion {
   readonly answers: Readonly<Record<string, RuleAnswer>>;
 }
 
-const ask = <const O extends GameOption>(
+const ask = <O extends GameOption>(
   option: O,
   ask: MessageKey,
   answers: Readonly<Record<O['values'][number], RuleAnswer>>,
 ): RuleQuestion => ({ option, ask, answers });
 
 export const batakQuestions: readonly RuleQuestion[] = [
-  ask(batakOptions[0], 'batakFormAsk', {
-    auction: { label: 'batakFormAuction', hint: 'batakFormAuctionHint' },
-    pairs: { label: 'batakFormPairs', hint: 'batakFormPairsHint' },
-    spades: { label: 'batakFormSpades', hint: 'batakFormSpadesHint' },
-  }),
-  ask(batakOptions[1], 'batakHandsAsk', {
-    11: { label: 'batakHands11' },
-    5: { label: 'batakHands5' },
-  }),
+  ask<Batak[0]>(
+    { id: 'form', values: ['auction', 'pairs', 'spades'], default: 'auction' },
+    'batakFormAsk',
+    {
+      auction: { label: 'batakFormAuction', hint: 'batakFormAuctionHint' },
+      pairs: { label: 'batakFormPairs', hint: 'batakFormPairsHint' },
+      spades: { label: 'batakFormSpades', hint: 'batakFormSpadesHint' },
+    },
+  ),
+  ask<Batak[1]>(
+    { id: 'hands', values: [11, 5], default: 11 },
+    'batakHandsAsk',
+    {
+      11: { label: 'batakHands11' },
+      5: { label: 'batakHands5' },
+    },
+  ),
 ];
 
 export const defaultRules = (

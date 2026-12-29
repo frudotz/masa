@@ -126,6 +126,14 @@ export function fan(width: number, height: number, count: number) {
   };
 }
 
+/** An open hand by suit, in the order of the fan. */
+export function suitsOf(held: readonly number[]) {
+  const cards = sorted(held);
+  return [...new Set(cards.map(suitOf))].map((suit) => ({
+    suit,
+    held: cards.filter((card) => suitOf(card) === suit),
+  }));
+}
 /** How an open hand is laid out: two suits beside each other where height is short. */
 export function openLayout(
   width: number,
@@ -136,12 +144,9 @@ export function openLayout(
   const upright = height > width || (width < 660 && height > 500);
   const low = height <= 500;
   const columns = !upright && (far || low) ? 2 : 1;
-  const rows = new Map<string, number>();
-  for (const card of sorted(held))
-    rows.set(suitOf(card), (rows.get(suitOf(card)) ?? 0) + 1);
   const widest = [0, 0];
-  [...rows.values()].forEach((count, i) => {
-    widest[i % columns] = Math.max(widest[i % columns]!, count);
+  suitsOf(held).forEach(({ held }, i) => {
+    widest[i % columns] = Math.max(widest[i % columns]!, held.length);
   });
   const room = upright
     ? width * (far ? 0.3 : 0.42)

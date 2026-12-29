@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { rankOf, suitOf } from '@masa/game-batak';
+  import { rankOf } from '@masa/game-batak';
   import { suitColours, suitShapes } from '../../art/pack';
-  import { sorted } from './hand';
+  import { suitsOf } from './hand';
 
   /* A hand laid open: the cards of each suit overlap, so that only their corners show. */
   let { cards, label }: { cards: readonly number[]; label: string } = $props();
@@ -11,16 +11,10 @@
     12: 'Q',
     13: 'K',
   };
-  const rows = $derived.by(() => {
-    const suits = new Map<ReturnType<typeof suitOf>, number[]>();
-    for (const card of sorted(cards))
-      suits.set(suitOf(card), [...(suits.get(suitOf(card)) ?? []), card]);
-    return [...suits];
-  });
 </script>
 
 <div class="open" role="img" aria-label={label} data-testid="batak-open">
-  {#each rows as [suit, held] (suit)}
+  {#each suitsOf(cards) as { suit, held } (suit)}
     <span class="suit" style:color={suitColours[suit]}>
       {#each held as card, i (card)}
         <span class="slip" data-open={card}>
