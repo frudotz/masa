@@ -22,6 +22,7 @@
   import { pause, Playback } from '../playback.svelte';
   import type { TableProps } from '../types';
   import Taken from './Taken.svelte';
+  import { chains, jumped, legsOf, offers, takenBy } from './ways';
 
   let {
     view,
@@ -44,20 +45,10 @@
   let moving = $state<number | null>(null);
   let taken = $state.raw<number[]>([]);
   let picked = $state<number | null>(null);
+  /** The squares pressed so far: the piece's own, then landings that part two chains. */
+  let trail = $state.raw<number[]>([]);
   let last = $state.raw<{ seat: number; path: Path } | null>(null);
   let sending = $state(false);
-
-  /** The piece a leg jumps over: the only one standing between its ends. */
-  function jumped(board: string, from: number, to: number): number | null {
-    const step = (from >> 3 === to >> 3 ? 1 : 8) * Math.sign(to - from);
-    for (let at = from + step; at !== to; at += step)
-      if (board[at] !== '.') return at;
-    return null;
-  }
-  const legsOf = (path: Path) =>
-    path.slice(1).map((to, i) => [path[i]!, to] as const);
-  const takenBy = (board: string, path: Path): number[] =>
-    legsOf(path).flatMap(([from, to]) => jumped(board, from, to) ?? []);
 
   async function animate({
     event: { action, seat: owner },
@@ -70,7 +61,7 @@
   }): Promise<void> {
     if (action.type !== 'move') return;
     const { path } = action;
-    picked = null;
+    choose(null);
     const runner = pieces.find(({ square }) => square === path[0])!;
     moving = runner.id;
     let at = path[0]!;
@@ -97,7 +88,7 @@
     animate,
     reset: (now) => {
       pieces = piecesOf(now.board);
-      picked = null;
+      choose(null);
     },
     onshown,
   });
@@ -133,22 +124,14 @@
       ]),
     ),
   );
-  /* Different chains can end on the same square and take the same number; the first one counts. */
-  const ways = $derived(
-    paths.filter(
-      (path, i) =>
-        path[0] === picked &&
-        paths.findIndex(
-          (other) => other[0] === picked && other.at(-1) === path.at(-1),
-        ) === i,
-    ),
-  );
+  const ways = $derived(picked === null ? [] : chains(now.board, paths, trail));
+  const open = $derived(picked === null ? [] : offers(now.board, paths, trail));
   const targets = $derived(
-    ways.map((path) => ({
-      square: path.at(-1)!,
+    open.map(({ square }) => ({
+      square,
       capture: prize > 0,
       label: t(prize > 0 ? 'boardCaptureOn' : 'boardMoveTo', {
-        square: squareName(path.at(-1)!),
+        square: squareName(square),
       }),
     })),
   );
@@ -182,11 +165,16 @@
     await act(action);
     sending = false;
   }
+  function choose(square: number | null): void {
+    picked = square;
+    trail = square === null ? [] : [square];
+  }
   function press(square: number): void {
     if (!free) return;
-    const way = ways.find((path) => path.at(-1) === square);
-    if (way) void send({ type: 'move', path: way });
-    else picked = picked === square ? null : square;
+    const offer = open.find((each) => each.square === square);
+    if (!offer) choose(picked === square ? null : square);
+    else if (offer.path) void send({ type: 'move', path: offer.path });
+    else trail = [...trail, square];
   }
 </script>
 
