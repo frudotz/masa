@@ -66,9 +66,13 @@
   const lookOf = (chair: number) =>
     gameId === 'race-board' ? raceColours[chair]! : vinyl;
 
-  /** Two people in the race sit opposite each other, as on the board. */
+  /** Two people sit opposite each other, also where four could. */
   const chairOf = (seat: number): number =>
-    gameId === 'race-board' && seats.length === 2 ? seat * 2 : seat;
+    ['race-board', 'pisti'].includes(gameId) &&
+    seats.length === 2 &&
+    maxPlayers === 4
+      ? seat * 2
+      : seat;
   const seated = $derived(
     chairs.map(
       (_, chair) =>
@@ -229,7 +233,8 @@
   .stage.okey .thing {
     width: 33%;
   }
-  .color-cards .thing {
+  .color-cards .thing,
+  .pisti .thing {
     width: 34%;
   }
   .name {

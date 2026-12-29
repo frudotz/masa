@@ -70,6 +70,8 @@
     if (outcome.draw) return t('endDraw');
     const winners = outcome.winners.map((winner) => names[winner]!);
     if (winners.length === 0) return t('endNoResult');
+    if (winners.length > 1 && !shared && outcome.winners.includes(seat ?? -1))
+      return t('endTeamYou');
     if (winners.length > 1) return t('endShared', { players: list(winners) });
     return !shared && outcome.winners[0] === seat
       ? t('endWonYou')

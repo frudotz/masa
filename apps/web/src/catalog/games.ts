@@ -18,8 +18,11 @@ export interface GameManifest {
   readonly maxPlayers: number;
   readonly supportedModes: SupportedModes;
   readonly hiddenInformation: HiddenInfoModel;
-  /** The rules need every chair: bots take those that stay empty, also in a room. */
-  readonly botsFill?: boolean;
+  /**
+   * How many chairs a table of this game can have. Bots take those that stay empty, also in a room.
+   * Without it everybody who comes gets a chair.
+   */
+  readonly chairs?: readonly number[];
   /** Whether the rules know `offer-draw`. Every game knows `resign`. */
   readonly drawOffers: boolean;
   /** Board, rules and texts of one game, in a chunk of their own. */
@@ -101,14 +104,28 @@ export const GAME_CATALOG: readonly GameManifest[] = [
     maxPlayers: 4,
     supportedModes: { online: true, bots: true, hotseat: true },
     hiddenInformation: 'trusted-dealer',
-    botsFill: true,
+    chairs: [4],
     loadUi: async () => (await import('../games/okey/ui')).ui,
+  },
+  {
+    ...hidden,
+    gameId: 'pisti',
+    nameKey: 'gamePistiName',
+    minPlayers: 2,
+    maxPlayers: 4,
+    supportedModes: { online: true, bots: true, hotseat: true },
+    hiddenInformation: 'trusted-dealer',
+    chairs: [2, 4],
+    loadUi: async () => (await import('../games/pisti/ui')).ui,
   },
 ];
 
 /** How many people have to come before a room can start. */
-export const peopleNeeded = ({ botsFill, minPlayers }: GameManifest) =>
-  botsFill ? 2 : minPlayers;
+export const peopleNeeded = ({ chairs, minPlayers }: GameManifest) =>
+  chairs ? 2 : minPlayers;
+/** How many chairs stand at the table for so many people. */
+export const chairsFor = ({ chairs }: GameManifest, people: number) =>
+  chairs?.find((count) => count >= people) ?? people;
 
 export function getGameById(gameId: string): GameManifest | undefined {
   return GAME_CATALOG.find((game) => game.gameId === gameId);

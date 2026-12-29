@@ -16,6 +16,7 @@ import type { GameId, Snapshot, Action } from './index';
 import { readPair, unpack } from '../../../../packages/network/src/packet';
 import { okey } from '@masa/game-okey';
 import type { OkeyView } from '@masa/game-okey';
+import type { PistiView } from '@masa/game-pisti';
 import { placeFleet, vessels } from '@masa/game-fleet';
 import { parseWire, sealAction } from '@masa/protocol';
 import { expandProposal } from '../../../../packages/network/src/proposal';
@@ -83,7 +84,7 @@ const games: GameId[] = [
   'race-board',
   'backgammon',
 ];
-test.each([...games, 'okey'] as const)(
+test.each([...games, 'okey', 'pisti'] as const)(
   'local %s finishes with only projected bot inputs',
   async (game) => {
     const storage = new Storage(new IDBFactory());
@@ -196,6 +197,40 @@ test('Okey on one device covers the tiles at every change, and a person deals', 
   }
   expect(hands).toBeGreaterThan(0);
   expect(covers).toBeGreaterThan(2 * hands);
+}, 30000);
+
+test('Pişti seats two, or two pairs who win together', async () => {
+  const client = new Runtime({
+    storage: new Storage(new IDBFactory()),
+    thinkMs: 0,
+  });
+  clients.add(client);
+  await expect(client.startLocal('pisti', bots(3))).rejects.toThrow();
+  await client.startLocal('pisti', bots(4));
+  const end = await until(client, (s) => !!s.result, 'bots finish');
+  const { winners } = end.result!;
+  expect(winners).toHaveLength(2);
+  expect(winners[1]! - winners[0]!).toBe(2);
+  expect(end.wins).toEqual(
+    [0, 1, 2, 3].map((seat) => Number(winners.includes(seat))),
+  );
+}, 30000);
+
+test('Pişti on one device covers the cards after every one', async () => {
+  const client = new Runtime({ storage: new Storage(new IDBFactory()) });
+  clients.add(client);
+  await client.startLocal('pisti', [{ name: 'A' }, { name: 'B' }]);
+  for (let i = 0; i < 30; i++) {
+    const covered = client.getSnapshot();
+    expect(covered.handoff).toBe(true);
+    expect(covered.view).toMatchObject({ seat: null, hand: [], known: [] });
+    for (const event of covered.events)
+      expect(event).toMatchObject({ captured: [], revealed: [] });
+    client.reveal();
+    const { view, seat, turn } = client.getSnapshot();
+    expect(seat).toBe(turn);
+    expect(await client.act(choose(view!, seat!)!)).toBe('accepted');
+  }
 }, 30000);
 
 test('a win may be laid out in another way than the solver found', async () => {
@@ -444,15 +479,21 @@ async function moveTiles(players: Browser[], action?: Action) {
   await settled(players);
   return choice.type;
 }
-test.each([2, 3, 4])(
-  'workerd okey %i',
-  async (n) => {
-    const players = await table('okey', n);
+test.each(
+  (['okey', 'pisti'] as const).flatMap((game) =>
+    [2, 3, 4].map((n) => [game, n] as const),
+  ),
+)(
+  'workerd %s %i',
+  async (game, n) => {
+    const players = await table(game, n);
     const [host] = players as [Browser];
     const stats = meter(players);
-    const people = new Array<boolean>(4).fill(false);
+    const people = new Array<boolean>(rules.chairs(game, n)).fill(false);
     expect(host.now.bots).toEqual(
-      n === 2 ? [false, true, false, true] : people.map((_, seat) => seat >= n),
+      n === 2 && game === 'okey'
+        ? [false, true, false, true]
+        : people.map((_, seat) => seat >= n),
     );
     let count = 0;
     while (!host.now.result) {
@@ -476,11 +517,11 @@ test.each([2, 3, 4])(
     expect(frames).toBeLessThan(40 * 300);
     if (process.env['MEASURE'])
       console.log({
-        game: 'okey',
+        game,
         people: n,
         decisions: count,
         entries: host.now.revision,
-        hands: (host.now.view as OkeyView).table.hand,
+        hands: (host.now.view as OkeyView | PistiView).table.hand,
         frames,
         kinds: stats.counts,
       });
@@ -514,24 +555,54 @@ test('Okey with two people and two bots survives reloads and starts again', asyn
   expect((host.now.view as OkeyView).table.first).toBe(1);
 }, 60000);
 
-test('Okey does not go on with three, and ends without a result', async () => {
-  const players = await table('okey', 3);
-  const [host, guest, lost] = players as [Browser, Browser, Browser];
+test('Pişti with three people and a bot survives reloads and starts again', async () => {
+  const players = await table('pisti', 3);
+  const [host, guest] = players as [Browser, Browser];
+  expect(host.now.names).toEqual(['A', 'P2', 'P3', 'Masa Bot 1']);
+  for (let i = 0; i < 6; i++) await moveTiles(players);
+  for (const p of players) {
+    const before = p.now;
+    await p.reload();
+    for (const other of players)
+      await other.until(
+        (s) => stable(s) && s.revision === before.revision,
+        'resume',
+      );
+    expect(p.now.view).toEqual(before.view);
+  }
   await moveTiles(players);
-  await lost.client.leave();
-  for (const p of [host, guest]) {
-    await p.until((s) => s.room?.matchStatus === 'paused', 'paused');
-    expect(p.client.continueWithoutSeat()).toBe(false);
-  }
-  const before = host.now.revision;
-  await lab.advance(125000);
-  for (const p of [host, guest]) p.clock.skip(125000);
-  for (const p of [host, guest]) {
-    const end = await p.until((s) => !!s.room?.match?.ended, 'ended');
-    expect(end.revision).toBe(before);
-    expect(end.result).toBeNull();
-  }
+  expect(await guest.client.act({ type: 'resign' })).toBe('accepted');
+  await Promise.all(players.map((p) => p.until((s) => !!s.result, 'end')));
+  expect(host.now.result!.winners).toEqual([0, 2]);
+  expect(host.now.wins).toEqual([1, 0, 1, 0]);
+  expect(await host.client.rematch()).toBeNull();
+  await begin(players, 'pisti');
+  await settled(players);
+  expect((host.now.view as PistiView).table.first).toBe(1);
 }, 60000);
+
+test.each(['okey', 'pisti'] as const)(
+  '%s does not go on with three, and ends without a result',
+  async (game) => {
+    const players = await table(game, 3);
+    const [host, guest, lost] = players as [Browser, Browser, Browser];
+    await moveTiles(players);
+    await lost.client.leave();
+    for (const p of [host, guest]) {
+      await p.until((s) => s.room?.matchStatus === 'paused', 'paused');
+      expect(p.client.continueWithoutSeat()).toBe(false);
+    }
+    const before = host.now.revision;
+    await lab.advance(125000);
+    for (const p of [host, guest]) p.clock.skip(125000);
+    for (const p of [host, guest]) {
+      const end = await p.until((s) => !!s.room?.match?.ended, 'ended');
+      expect(end.revision).toBe(before);
+      expect(end.result).toBeNull();
+    }
+  },
+  60000,
+);
 
 test('a Tavla pair and a turn in its own order survive a reload', async () => {
   const players = await table('backgammon');

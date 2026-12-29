@@ -179,6 +179,27 @@ test('Okey waits for its fourth player and does not ask to go on without', () =>
   ).toBe('connTileDealerAway');
 });
 
+test('Pişti waits for whoever is away and does not ask to go on without', () => {
+  const removal = { possible: true, asked: false, chosen: false, from: 0 };
+  const away = (room: Parts) =>
+    connectionNotice(at(room, { game: 'pisti' }), time);
+  expect(
+    away({ waitingForSeat: 1, match: { removal, deadline: 9 } }),
+  ).toMatchObject({
+    body: 'connDeadline',
+    params: { player: 'Can', time: 'at 9' },
+    actions: ['retry', 'leave'],
+  });
+  expect(
+    away({ waitingForSeat: 1, match: { removal: null, deadline: 9 } }),
+  ).toMatchObject({ actions: ['retry', 'end', 'leave'] });
+  expect(
+    away({ waitingForSeat: 0, seats: asGuest, match: { deadline: 9 } })?.body,
+  ).toBe('connDealerAway');
+  const over = { match: { ended: 'left' }, seats: [guest] };
+  expect(brokenOff(at(over, { game: 'pisti' }))?.reason).toBe('endDealerLost');
+});
+
 test('the quota says when it comes back, a used-up room says so', () => {
   const full = at(
     { mode: 'quota-exhausted', service: stopped('quota', 42) },

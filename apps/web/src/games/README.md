@@ -46,6 +46,15 @@ reason names as `{about}`.
 - With several people on one device `TableScreen` covers the table until the next one uncovers it.
   Nothing hidden is in the page while the cover lies there.
 
+## Pişti
+
+- `art/pack.ts` draws the 52 cards; `Table.svelte` lays them out from `space`, in units of a card.
+- One tap or a drag upwards throws a card. There is no confirmation, as at a real table a card thrown is thrown.
+- The pile is worked out with `faceUpPiles` from the open plays, never from hidden cards. Cards from
+  under the first pile are shown to the side that took it, and again on pressing the own heap.
+- `names.ts` says who is "we" and "they". People who share a device read names instead.
+- `data-ask` on the table says what is asked of this player: `play` or `deal`.
+
 ## Games with hidden cards or ships
 
 - A table only ever gets its own cards or ships in `view`. Of the others it draws a number of backs or
@@ -83,4 +92,4 @@ than eight events at once, jumps straight to `view`. A reconnect therefore needs
 - A match on this device is kept in IndexedDB and goes on after a reload.
 - Without `VITE_ROOM_SERVICE` (an https origin) online play is off, and the built page's content
   security policy allows no address but its own.
-- Bots live in `src/runtime/bots.ts`. Online, only Okey has bots.
+- Bots live in `src/runtime/bots.ts`. Online, only Okey and Pişti have bots.

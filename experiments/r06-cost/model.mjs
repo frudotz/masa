@@ -137,11 +137,15 @@ console.table([
   // Okey (G-07): medians of five whole matches each, people playing as the bot does, 8 to 10 hands.
   // 2 people: 1335, 1480, 1557, 1574, 1659. 3: 2898, 3392, 3667, 3806, 3825. 4: 3145, 3471, 4495, 4560, 5317.
   // MEASURE=1 corepack pnpm exec vitest run apps/web/src/runtime -t 'workerd okey' --disable-console-intercept
+  // Pişti (G-10): medians of five whole matches each, 8 to 15 hands; two people play alone, three with a bot.
+  // 2 people: 1548, 1719, 1890, 1890, 2232. 3: 2330, 2330, 2587, 2844, 2844. 4: 3060, 3439, 3818, 4576, 5713.
+  // MEASURE=1 corepack pnpm exec vitest run apps/web/src/runtime -t 'workerd pisti' --disable-console-intercept
   const matches = [
     ['chess', 2, 250], ['checkers', 2, 61], ['fleet', 2, 387],
     ['color-cards', 2, 427], ['color-cards', 3, 163], ['color-cards', 4, 544],
     ['backgammon', 2, 405],
     ['okey', 2, 1557], ['okey', 3, 3667], ['okey', 4, 4495],
+    ['pisti', 2, 1890], ['pisti', 3, 2587], ['pisti', 4, 3818],
     ['race-board', 2, 733], ['race-board', 3, 1776], ['race-board', 4, 3751],
   ]
   console.log('P-06 measured relay traffic and additional budget costs, excluding room signaling')

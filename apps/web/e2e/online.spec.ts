@@ -15,7 +15,13 @@ import {
   tavlaSpots,
   type Product,
 } from './online';
-import { okeyAdvice, okeyAsks, okeyDo } from './matches';
+import {
+  okeyAdvice,
+  okeyAsks,
+  okeyDo,
+  pistiAdvice,
+  pistiAsks,
+} from './matches';
 
 test.use({
   launchOptions: [
@@ -590,4 +596,125 @@ test('two people and two bots play Okey, through a reload, until one leaves for 
   for (const { problems } of [host, guest]) expect(problems).toEqual([]);
   await guest.close();
   await host.close();
+});
+
+/** Both see the same pile and the same heaps. */
+const middle = (page: Page) =>
+  page.evaluate(() =>
+    ['pisti-pile', 'pisti-heap-0', 'pisti-heap-1', 'pisti-stock'].map((id) => {
+      const item = document.querySelector(`[data-testid="${id}"]`);
+      return [
+        id,
+        item?.getAttribute('data-top') ?? null,
+        item?.getAttribute('aria-label')?.match(/\d+ kart/)?.[0] ?? null,
+      ];
+    }),
+  );
+async function playPistiOnline(
+  tables: readonly Page[],
+  presses: number,
+): Promise<void> {
+  for (let made = 0, tries = 0; made < presses; tries++) {
+    if (tries > 1500) throw new Error(`Only ${made} presses`);
+    for (const page of tables) {
+      const asks = await pistiAsks(page);
+      if (!asks) continue;
+      if (asks === 'deal') await page.getByTestId('pisti-next').click();
+      else
+        await page.locator(`[data-card="${await pistiAdvice(page)}"]`).click();
+      await expect.poll(() => pistiAsks(page)).not.toBe(asks);
+      made++;
+    }
+    await tables[0]!.waitForTimeout(20);
+  }
+  // Somebody is asked again once everything has been shown.
+  await expect
+    .poll(async () => (await Promise.all(tables.map(pistiAsks))).join(''))
+    .not.toBe('');
+  await expect
+    .poll(async () => (await Promise.all(tables.map(middle))).map(String))
+    .toEqual(Array(tables.length).fill(String(await middle(tables[0]!))));
+}
+const pistiHand = (page: Page) =>
+  page
+    .getByTestId('pisti-card')
+    .evaluateAll((all) => all.map((card) => card.getAttribute('data-card')));
+
+test('two people play Pişti by themselves, through a hand and a reload', async ({
+  browser,
+}) => {
+  const host = await player(browser);
+  const guest = await player(browser, 390);
+  await guest.page.goto(await openRoom(host.page, product.site, 'pisti'));
+  await expect(guest.page.getByTestId('trust-note')).toContainText('Kartları');
+  await enter(guest.page, 'Derya');
+  await expect(host.page.getByTestId('room-seats')).toContainText('Derya');
+  await expectNoViolations(host.page);
+  await begin(host.page, guest.page, 'pisti-hand');
+  const tables = [host.page, guest.page];
+  await expect(guest.page.getByTestId('pisti-rival-2')).toHaveCount(0);
+  await playPistiOnline(tables, 5);
+
+  const before = await pistiHand(guest.page);
+  await guest.page.reload();
+  await expect(guest.page.getByTestId('pisti-hand')).toBeVisible();
+  expect(await pistiHand(guest.page)).toEqual(before);
+  await expectNoViolations(guest.page);
+  // 48 cards and the next deal.
+  await playPistiOnline(tables, 46);
+  await expect(guest.page.getByTestId('pisti-sheet')).toBeVisible();
+
+  await guest.page.getByTestId('table-menu').click();
+  await guest.page.getByTestId('menu-resign').click();
+  await guest.page.getByTestId('confirm-yes').click();
+  for (const page of tables)
+    await expect(page.getByTestId('screen-result')).toBeVisible();
+  for (const { problems, close } of [host, guest]) {
+    expect(problems).toEqual([]);
+    await close();
+  }
+});
+
+test('three people play Pişti with a bot, and the match waits when one leaves', async ({
+  browser,
+}) => {
+  const host = await player(browser);
+  const guests = [await player(browser, 390), await player(browser)];
+  const link = await openRoom(host.page, product.site, 'pisti');
+  for (const [i, { page }] of guests.entries()) {
+    const name = ['Derya', 'Nazlı'][i]!;
+    await page.goto(link);
+    await enter(page, name);
+    await expect(host.page.getByTestId('room-seats')).toContainText(name);
+  }
+  for (const { page } of guests) await page.getByTestId('room-ready').click();
+  await host.page.getByTestId('room-start').click();
+  const tables = [host, ...guests].map(({ page }) => page);
+  for (const page of tables)
+    await expect(page.getByTestId('pisti-hand')).toBeVisible(CONNECT);
+  // Nazlı sits opposite the host, the bot opposite Derya.
+  await expect(host.page.getByTestId('pisti-rival-2')).toContainText('Nazlı');
+  await expect(host.page.getByTestId('pisti-rival-3')).toContainText(
+    'Masa Bot',
+  );
+  await playPistiOnline(tables, 8);
+  await host.page.reload();
+  await expect(host.page.getByTestId('pisti-hand')).toBeVisible(CONNECT);
+  await playPistiOnline(tables, 4);
+
+  await guests[1]!.page.getByTestId('table-menu').click();
+  await guests[1]!.page.getByTestId('menu-leave').click();
+  await guests[1]!.page.getByTestId('confirm-yes').click();
+  // Nobody can play on for Nazlı: the table waits, and says until when.
+  for (const { page } of [host, guests[0]!]) {
+    await expect(page.locator('[data-status="away"]')).toContainText(
+      'maç sonuçsuz biter',
+      CONNECT,
+    );
+    await expect(page.getByTestId('note-continue')).toHaveCount(0);
+  }
+  for (const { problems, close } of [host, ...guests]) {
+    expect(problems).toEqual([]);
+    await close();
+  }
 });

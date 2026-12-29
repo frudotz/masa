@@ -4,6 +4,7 @@
   import { discArt } from '../art/checkers';
   import { checkerArt } from '../art/tavla';
   import { tileColours, tileShapes } from '../art/okey';
+  import { suitColours, suitShapes, type PackSuit } from '../art/pack';
   import { pen } from '../art/notebook';
   import { raceColours } from '../art/race';
   import { tLocale } from '../lib/i18n';
@@ -14,6 +15,7 @@
 
   const t = (key: MessageKey): string => tLocale($preferences.locale, key);
   const colours = ['red', 'yellow', 'blue', 'black'] as const;
+  const suits: readonly PackSuit[] = ['hearts', 'spades', 'diamonds', 'clubs'];
   const texts = $derived(loadRules($preferences.locale));
 </script>
 
@@ -39,6 +41,9 @@
         d={tileShapes[colour]}
         fill={tileColours[colour]}
       />
+    {:else if gameId === 'pisti'}
+      {const suit = $derived(suits[i % 4]!)}
+      <path d={suitShapes[suit]} fill={suitColours[suit]} />
     {:else if gameId === 'fleet'}
       <path
         d="M-34-36L36 34M32-38L-36 38"

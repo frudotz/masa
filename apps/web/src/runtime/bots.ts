@@ -90,7 +90,12 @@ export function botMove(view: View, seat: number): Action | null {
   if ('board' in view && 'offer' in view) return checkersBot(view, seat);
   const action = choose(view, seat);
   // Now and then a bot forgets to say that one card is left, so there is somebody to catch.
-  if (action?.type === 'play' && action.announce && random(4) === 0)
+  if (
+    action?.type === 'play' &&
+    'announce' in action &&
+    action.announce &&
+    random(4) === 0
+  )
     return { ...action, announce: false };
   return action;
 }

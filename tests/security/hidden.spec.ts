@@ -3,6 +3,8 @@ import {
   CARD_OFFERS,
   FLEET_OFFERS,
   okeyAsks,
+  pistiAdvice,
+  pistiAsks,
 } from '../../apps/web/e2e/matches';
 import {
   CONNECT,
@@ -400,6 +402,107 @@ test('okey: moving tiles on the rack sends nothing', async ({ browser }) => {
   await host.page.waitForTimeout(1_000);
   expect(await sent()).toEqual(before);
   for (const { close } of players) await close();
+});
+
+const pistiHand = (page: Page): Promise<number[]> =>
+  page
+    .getByTestId('pisti-card')
+    .evaluateAll((all) =>
+      all.map((card) => Number(card.getAttribute('data-card'))),
+    );
+/** The cards that were dealt last, as the dealer keeps them: four a seat, the middle, the stock. */
+function dealOf(text: string, hand: readonly number[]) {
+  const [deal] = [...text.matchAll(/\[(?:\d+,){51}\d+\]/g)]
+    .map(([list]) => JSON.parse(list) as number[])
+    .filter((deal) => hand.every((card) => deal.slice(4, 8).includes(card)));
+  const middle = deal!.slice(16, 20);
+  // The last card of the middle is turned, but a jack goes under it.
+  while (middle.at(-1)! % 13 === 10) middle.unshift(middle.pop()!);
+  return { centre: middle.slice(0, 3), stock: deal!.slice(20) };
+}
+
+const OWN_MOVE =
+  /"action":\{"revision":\d+,"payload":\{"sealed":"[^"]+"\},"opening":\{"action":\{[^}]*\},"salt":"[0-9a-f]{64}"\}\}/g;
+
+test('pişti: no guest can find another hand, the cards under the pile or the stock', async ({
+  browser,
+}) => {
+  const players = await sitDown(browser, 'pisti', ['Derya', 'Nazlı']);
+  const [host, rival, observer] = players as [Seen, Seen, Seen];
+  let before = ['', ''];
+  let searched = 0;
+  for (const round of ['first match', 'rematch']) {
+    await start(players, 'pisti-hand');
+    let deal: ReturnType<typeof dealOf> | undefined;
+    for (const moment of ['dealt', 'played', 'result']) {
+      if (moment === 'played')
+        for (let made = 0, tries = 0; made < 5; tries++) {
+          if (tries > 1500) throw new Error(`Only ${made} cards`);
+          for (const { page } of players) {
+            if ((await pistiAsks(page)) !== 'play') continue;
+            const card = page.locator(
+              `[data-card="${await pistiAdvice(page)}"]`,
+            );
+            await card.click();
+            // It has left the hand once the move is certified.
+            await expect(card).toHaveCount(0);
+            made++;
+          }
+          await host.page.waitForTimeout(20);
+        }
+      const hand = await pistiHand(rival.page);
+      if (moment === 'result') {
+        await resign(observer);
+        for (const { page } of players)
+          await expect(page.getByTestId('screen-result')).toBeVisible();
+      }
+      const where = `${round}, ${moment}`;
+      const [dealer, owner, other] = (await Promise.all(
+        players.map(everything),
+      )) as [string, string, string];
+      expect(hand.length, where).toBeGreaterThan(1);
+      for (const text of [dealer, owner])
+        expect(most(fresh(text, ''), hand), `${where}: search works`).toBe(
+          hand.length,
+        );
+      // The table also has short lists of small numbers, such as the sizes of the hands.
+      const large = (ids: readonly number[]) => ids.filter((id) => id > 20);
+      const places = [owner, other].map((text, i) =>
+        fresh(text, before[i]!).filter((place) => large(place).length > 0),
+      ) as [number[][], number[][]];
+      expect(most(places[1], large(hand)), `${where}: a card of the hand`).toBe(
+        0,
+      );
+      searched += large(hand).length;
+      if (moment === 'dealt') deal = dealOf(dealer, hand);
+      const { centre, stock } = deal!;
+      expect(stock, where).toHaveLength(32);
+      for (const seen of places)
+        expect(most(seen, large(stock)), `${where}: the stock`).toBe(0);
+      if (moment === 'dealt')
+        for (const seen of places)
+          expect(most(seen, large(centre)), `${where}: the centre`).toBe(0);
+      // The own last move, with its salt, may still wait in the own storage.
+      const others = other.replace(OWN_MOVE, '');
+      for (const value of [
+        ...values(owner, 'digest'),
+        ...values(dealer, 'salt'),
+      ])
+        expect(others.includes(value), `${where}: digest or salt`).toBe(false);
+      const shown = await pistiHand(host.page);
+      expect(
+        hand.filter((id) => shown.includes(id)),
+        where,
+      ).toEqual([]);
+      if (moment === 'result') before = [owner, other];
+    }
+    if (round === 'first match') await rematch(players);
+  }
+  expect(searched).toBeGreaterThan(3);
+  for (const { problems, close } of players) {
+    expect(problems).toEqual([]);
+    await close();
+  }
 });
 
 test('fleet: the ships of the other one stay unknown until the end, also in a rematch', async ({

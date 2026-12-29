@@ -7,6 +7,8 @@
   import OkeyRack from '../art/OkeyRack.svelte';
   import OkeyTile from '../art/OkeyTile.svelte';
   import { openNotebook } from '../art/notebook';
+  import type { PackFace } from '../art/pack';
+  import PackCard from '../art/PackCard.svelte';
   import RaceBoard, { type Pawn } from '../art/RaceBoard.svelte';
   import { piecesOf } from '../art/squares';
   import { checkersOf } from '../art/tavla';
@@ -103,6 +105,28 @@
     { colour: 'blue', rank: 'reverse' },
     { colour: null, rank: 'wild' },
   ];
+  /* A pile somebody is about to take: a jack goes on everything. In the room it has just been dealt. */
+  const heap: readonly {
+    readonly face: PackFace | null;
+    readonly x: number;
+    readonly y: number;
+    readonly turn: number;
+  }[] = $derived(
+    fresh
+      ? [
+          { face: null, x: 25, y: 9, turn: -9 },
+          { face: null, x: 35, y: 5, turn: 7 },
+          { face: null, x: 30, y: 8, turn: -2 },
+          { face: { suit: 'diamonds', rank: 10 }, x: 33, y: 7, turn: 4 },
+        ]
+      : [
+          { face: null, x: 14, y: 10, turn: -16 },
+          { face: { suit: 'clubs', rank: 2 }, x: 21, y: 4, turn: -7 },
+          { face: { suit: 'hearts', rank: 12 }, x: 29, y: 9, turn: 6 },
+          { face: { suit: 'spades', rank: 7 }, x: 33, y: 5, turn: -4 },
+          { face: { suit: 'hearts', rank: 11 }, x: 51, y: 10, turn: 13 },
+        ],
+  );
 </script>
 
 {#if gameId === 'race-board'}
@@ -132,6 +156,19 @@
       {/each}
     </OkeyRack>
   </span>
+{:else if gameId === 'pisti'}
+  <span class="fan">
+    {#each heap as { face, x, y, turn }, i (i)}
+      <span
+        class="lying"
+        style:left="{x}%"
+        style:top="{y}%"
+        style:rotate="{turn}deg"
+      >
+        <PackCard {face} />
+      </span>
+    {/each}
+  </span>
 {:else if gameId === 'backgammon'}
   <TavlaBoard checkers={tavla} detail={620} />
 {:else}
@@ -154,6 +191,10 @@
     position: relative;
     display: block;
     aspect-ratio: 372 / 252;
+  }
+  .lying {
+    position: absolute;
+    width: 37%;
   }
   .card {
     position: absolute;

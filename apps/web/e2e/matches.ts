@@ -165,6 +165,46 @@ export async function playOkey(page: Page, hands = Infinity): Promise<number> {
   throw new Error('The match did not end');
 }
 
+/** What a Pişti table asks its player for now: nothing, a card or the next deal. */
+export const pistiAsks = (page: Page): Promise<string | null> =>
+  page
+    .locator('[data-testid="pisti-table"][data-ask]')
+    .evaluateAll((all) => all[0]?.getAttribute('data-ask') ?? null);
+
+/** Takes the pile with an equal card, else with a jack, else throws the first other card. */
+export async function pistiAdvice(page: Page): Promise<number> {
+  const { hand, top } = await page.evaluate(() => ({
+    hand: [...document.querySelectorAll('[data-card]')].map((card) =>
+      Number(card.getAttribute('data-card')),
+    ),
+    top: document.querySelector('[data-top]')?.getAttribute('data-top'),
+  }));
+  const isJack = (card: number) => card % 13 === 10;
+  const equal = hand.find((card) => top && card % 13 === Number(top) % 13);
+  const jack = top ? hand.find(isJack) : undefined;
+  return (
+    equal ?? jack ?? hand.find((card) => !isJack(card)) ?? hand.find(isJack)!
+  );
+}
+/** Plays until so many hands (or the match) are over. Only the test moves the clock. */
+export async function playPisti(page: Page, hands = Infinity): Promise<number> {
+  for (let presses = 0, over = 0; presses < 2000; presses++) {
+    let asks: string | null = null;
+    for (let i = 0; i < 100 && !asks; i++) {
+      if (await page.locator(RESULT).count()) return presses;
+      asks = await pistiAsks(page);
+      if (!asks) await page.clock.runFor(400);
+    }
+    if (!asks) throw new Error(`Nothing to press after ${presses} presses`);
+    if (asks === 'deal') {
+      if (++over === hands) return presses;
+      await page.getByTestId('pisti-next').click();
+    } else
+      await page.locator(`[data-card="${await pistiAdvice(page)}"]`).click();
+  }
+  throw new Error('The match did not end');
+}
+
 /** The same cards and layouts on every run: replaces the random source of the page. */
 export const seedRandom = (page: Page, seed: number): Promise<unknown> =>
   page.addInitScript((start) => {
