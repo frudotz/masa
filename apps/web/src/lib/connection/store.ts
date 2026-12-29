@@ -3,6 +3,7 @@ import { createToastController } from '@masa/ui';
 import { Storage } from '@masa/storage';
 import { get, writable } from 'svelte/store';
 import type { Options, Runtime, Snapshot } from '../../runtime';
+import { tLocale } from '../i18n';
 import { preferences, preferencesReady } from '../preferences/preferences';
 import { consentAfter, type Consent } from './status';
 import { roomFetch, roomService } from './service';
@@ -83,6 +84,14 @@ export const onlineRuntime = once(online, async () => {
   return {
     service: ROOM_SERVICE,
     onChat: receive,
+    onNotice: (notice) =>
+      toastController.push(
+        tLocale(
+          get(preferences).locale,
+          notice === 'rate' ? 'errRate' : 'startTimeout',
+        ),
+        'warn',
+      ),
     fetch: roomFetch,
     paced: true,
     link: () => {
