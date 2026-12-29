@@ -57,6 +57,8 @@ const GREET = { ms: 2_000, most: 32_000 };
 /** Evidence from the room that waits for the stored match. */
 const EARLY = 16;
 const AGREE_MS = 15_000;
+/** After a fast match over the relay a page may hold its messages back for a whole minute. */
+const AGREE_RELAY_MS = 75_000;
 const NAME_LENGTH = 24;
 /** Time for the guests to open a match that the owner could not store. */
 const REOPEN_MS = 1500;
@@ -125,6 +127,8 @@ export type SessionSnapshot = {
   readonly settings: Json;
   readonly seats: readonly SessionSeat[];
   readonly waitingForSeat: number | null;
+  /** The owner has asked for the start, and not everybody has agreed yet. */
+  readonly starting: boolean;
   /** The others play a match that began without this seat. */
   readonly visiting: boolean;
   /** Whether the room service is reachable. A direct match goes on without it. */
@@ -896,13 +900,18 @@ export class Session {
     this.stopStart();
     this.starting = true;
     this.renewed = false;
-    this.cancelStart = this.clock.after(AGREE_MS, () => {
+    const isRelayed = this.view?.seats.some(
+      ({ seat }) => this.transport?.path(seat) === 'relay',
+    );
+    const wait = isRelayed ? AGREE_RELAY_MS : AGREE_MS;
+    this.cancelStart = this.clock.after(wait, () => {
       if (this.isCertified) return;
       this.stopStart();
       this.publish();
       this.options.onNotice?.('start-timeout');
     });
     this.propose();
+    this.publish();
   }
 
   private stopStart(): void {
@@ -1255,6 +1264,7 @@ export class Session {
         isLocal: seat === view!.you,
       })),
       waitingForSeat: absent,
+      starting: this.starting && !this.match,
       visiting:
         !this.match &&
         !!view?.match.start &&

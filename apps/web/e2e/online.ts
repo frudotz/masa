@@ -153,8 +153,9 @@ export async function begin(
 ): Promise<void> {
   await guest.getByTestId('room-ready').click();
   await host.getByTestId('room-start').click();
+  // After a match played at test speed the relay holds messages back until the minute is over.
   for (const page of [host, guest])
-    await expect(page.getByTestId(board)).toBeVisible(CONNECT);
+    await expect(page.getByTestId(board)).toBeVisible({ timeout: 80_000 });
 }
 
 const OFFERS =

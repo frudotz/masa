@@ -601,11 +601,11 @@
         <Button
           variant="main"
           big
-          disabled={!canStart}
+          disabled={!canStart || room!.starting}
           testId="room-start"
           onclick={start}
         >
-          {startLabel}
+          {room!.starting ? t('roomStarting') : startLabel}
         </Button>
       {:else}
         <Button

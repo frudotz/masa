@@ -285,7 +285,7 @@ test('a start that did not finish leaves the way free for other settings', async
   second.session['vote'] = () => Promise.resolve();
   expect(host.session.startMatch()).toBeNull();
   await pause(150);
-  host.clock.skip(15_000);
+  host.clock.skip(75_000);
   second.session['vote'] = real;
   host.session.setGame({ ...toy, settings: { laps: 9 } });
   for (const guest of [first, second]) {
@@ -516,14 +516,19 @@ test('a START that nobody agrees to in time is told, and can be tried again', as
   guest.session['vote'] = async () => undefined;
   expect(host.session.startMatch()).toBeNull();
   await pause(50);
-  expect(notices).toEqual([]);
+  expect(host.now.starting).toBe(true);
+  // They play over the relay, where the guest's answer can be held back for a minute.
   host.clock.skip(15_000);
+  expect(notices).toEqual([]);
+  expect(host.now.starting).toBe(true);
+  host.clock.skip(75_000);
   expect(notices).toEqual(['start-timeout']);
+  expect(host.now.starting).toBe(false);
 
   guest.session['vote'] = vote;
   expect(host.session.startMatch()).toBeNull();
   await guest.until('a match', status('playing'));
-  host.clock.skip(15_000);
+  host.clock.skip(75_000);
   expect(notices).toEqual(['start-timeout']);
 });
 

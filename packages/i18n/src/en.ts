@@ -77,6 +77,7 @@ export const en: Record<keyof typeof tr, string> = {
   roomUnready: 'Not ready',
   roomWaitHost: 'The game opens when the host starts it.',
   roomStart: 'Start',
+  roomStarting: 'Starting…',
   roomStartWith: 'Start with {count}',
   roomNeedOne: 'One more player needed',
   roomOverCapacity: 'This game supports up to {count} players.',
