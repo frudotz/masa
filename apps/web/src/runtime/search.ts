@@ -20,12 +20,14 @@ export function bestMove<View, Action>(
   for (const action of moves(view)) {
     const next = after(view, action);
     const answers = moves(next);
+    // The noise is drawn first, so that a move cut short stays at or below the best one.
+    const noise = random() * 0.01;
     let value = answers.length === 0 ? sign * worth(next) : Infinity;
     for (const answer of answers) {
       value = Math.min(value, sign * worth(after(next, answer)));
-      if (value < high) break;
+      if (value + noise <= high) break;
     }
-    value += random() * 0.01;
+    value += noise;
     if (value > high) {
       high = value;
       best = action;
