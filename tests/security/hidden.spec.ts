@@ -1,0 +1,323 @@
+import { expect, test, type Page } from '@playwright/test';
+import { CARD_OFFERS, FLEET_OFFERS } from '../../apps/web/e2e/matches';
+import {
+  CONNECT,
+  enter,
+  openRoom,
+  player,
+  startProduct,
+  type Player,
+  type Product,
+} from '../../apps/web/e2e/online';
+import { launchOptions } from '../../packages/network/browser/table';
+
+/**
+ * R-04 H-01..H-03: everything that reaches or stays in a browser, searched for what its player may
+ * not know. The dealer of the cards holds all hands by design (ADR-0003), so it is no observer
+ * here; it is the proof that the search finds a hand where there is one.
+ */
+test.skip(({ browserName }) => browserName !== 'chromium', 'Chromium only');
+test.use({
+  launchOptions: [
+    ({ browserName }, use) => use(launchOptions(browserName)),
+    { scope: 'worker' },
+  ],
+});
+test.describe.configure({ mode: 'default' });
+test.setTimeout(120_000);
+
+let product: Product;
+test.beforeAll(async () => {
+  product = await startProduct();
+});
+test.afterAll(() => product?.stop());
+
+type Seen = Player & { readonly wire: string[]; link: string };
+
+/** A player whose incoming frames are kept: those of the room, and those of the data channel. */
+async function watched(browser: Parameters<typeof player>[0]): Promise<Seen> {
+  const person = await player(browser);
+  const wire: string[] = [];
+  person.page.on('websocket', (socket) =>
+    socket.on('framereceived', ({ payload }) =>
+      wire.push(
+        typeof payload === 'string' ? payload : payload.toString('latin1'),
+      ),
+    ),
+  );
+  await person.page.addInitScript(() => {
+    const packets: string[] = [];
+    Object.assign(globalThis, { packets });
+    const { prototype } = RTCPeerConnection;
+    const create = prototype.createDataChannel;
+    prototype.createDataChannel = function (...input) {
+      const channel = create.apply(this, input);
+      channel.addEventListener('message', ({ data }) =>
+        packets.push(new TextDecoder('latin1').decode(data as ArrayBuffer)),
+      );
+      return channel;
+    };
+  });
+  return { ...person, wire, link: '' };
+}
+
+/** All of it as one text: frames, storage, page and console. */
+async function everything({ page, wire, messages }: Seen): Promise<string> {
+  const { packets, stored, html } = await page.evaluate(async () => {
+    const done = <T>(request: IDBRequest<T>) =>
+      new Promise<T>((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    const text = (value: unknown) =>
+      JSON.stringify(value, (_key, item: unknown) => {
+        if (item instanceof ArrayBuffer || ArrayBuffer.isView(item))
+          return new TextDecoder('latin1').decode(item as ArrayBuffer);
+        if (item instanceof Map) return [...item];
+        return item;
+      });
+    const stored = [text({ ...localStorage }), text({ ...sessionStorage })];
+    for (const { name } of await indexedDB.databases()) {
+      const database = await done(indexedDB.open(name!));
+      for (const store of database.objectStoreNames) {
+        const all = database.transaction(store).objectStore(store);
+        const [keys, values] = await Promise.all([
+          done(all.getAllKeys()),
+          done(all.getAll()),
+        ]);
+        stored.push(`${name} ${store} ${text(keys)} ${text(values)}`);
+      }
+      database.close();
+    }
+    return {
+      packets: (globalThis as unknown as { packets: string[] }).packets,
+      stored,
+      html: document.documentElement.outerHTML,
+    };
+  });
+  expect(
+    packets.length,
+    'the match runs over the data channel',
+  ).toBeGreaterThan(0);
+  // Bytes that were stored as JSON inside JSON have escaped quotes.
+  return [...wire, ...packets, ...stored, html, ...messages]
+    .join('\n')
+    .replaceAll('\\', '');
+}
+
+/** Every place in a text that names cards: lists of numbers, and single cards. */
+const mentions = (text: string): string[] =>
+  text.match(/\[\d+(?:,\d+)*\]|"(?:card|top)":\d+/g) ?? [];
+/** What `text` has more often than `before`. Each match has a new deck with the same card ids. */
+function fresh(text: string, before: string): number[][] {
+  const old = new Map<string, number>();
+  for (const item of mentions(before)) old.set(item, (old.get(item) ?? 0) + 1);
+  return mentions(text)
+    .filter((item) => {
+      const left = old.get(item) ?? 0;
+      old.set(item, left - 1);
+      return left <= 0;
+    })
+    .map((item) => item.match(/\d+/g)!.map(Number));
+}
+/** The most of these cards that one place names. */
+const most = (places: readonly number[][], cards: readonly number[]): number =>
+  Math.max(
+    0,
+    ...places.map(
+      (place) => cards.filter((card) => place.includes(card)).length,
+    ),
+  );
+const values = (text: string, key: string): string[] => [
+  ...new Set(
+    [
+      ...text.matchAll(
+        new RegExp(`"${key}":"(?:[\\w-]+:)?([0-9a-f]{64})"`, 'g'),
+      ),
+    ].map(([, value]) => value!),
+  ),
+];
+const handOf = (page: Page): Promise<number[]> =>
+  page
+    .getByTestId('cards-hand')
+    .locator('[data-card]')
+    .evaluateAll((all) =>
+      all.map((card) => Number(card.getAttribute('data-card'))),
+    );
+
+/** Presses what the tables offer, `presses` times. */
+async function press(
+  players: readonly Seen[],
+  offers: string,
+  presses: number,
+  position?: { x: number; y: number },
+): Promise<void> {
+  let made = 0;
+  for (let tries = 0; made < presses; tries++) {
+    if (tries > 600) throw new Error(`Only ${made} presses`);
+    for (const { page } of players) {
+      const offer = page.locator(offers);
+      const count = await offer.count();
+      if (!count) continue;
+      await offer
+        .nth((made * 7 + 3) % count)
+        .click({ timeout: 2_000, ...(position && { position }) })
+        .then(
+          () => made++,
+          () => undefined,
+        );
+    }
+    await players[0]!.page.waitForTimeout(20);
+  }
+  // The last move reaches everybody.
+  await players[0]!.page.waitForTimeout(500);
+}
+const CORNER = { x: 30, y: 40 };
+
+async function sitDown(
+  browser: Parameters<typeof player>[0],
+  game: string,
+  names: readonly string[],
+): Promise<Seen[]> {
+  const host = await watched(browser);
+  const link = await openRoom(host.page, product.site, game);
+  const players = [host];
+  for (const name of names) {
+    const guest = await watched(browser);
+    await guest.page.goto(link);
+    await enter(guest.page, name);
+    await expect(host.page.getByTestId('room-seats')).toContainText(name);
+    players.push(guest);
+  }
+  return players;
+}
+async function start(players: readonly Seen[], board: string): Promise<void> {
+  const [host, ...guests] = players as [Seen, ...Seen[]];
+  for (const { page } of guests) await page.getByTestId('room-ready').click();
+  await host.page.getByTestId('room-start').click();
+  for (const { page } of players)
+    await expect(page.getByTestId(board)).toBeVisible(CONNECT);
+}
+async function resign({ page }: Seen): Promise<void> {
+  await page.getByTestId('table-menu').click();
+  await page.getByTestId('menu-resign').click();
+  await page.getByTestId('confirm-yes').click();
+}
+async function rematch(players: readonly Seen[]): Promise<void> {
+  const [host, ...guests] = players as [Seen, ...Seen[]];
+  await host.page.getByTestId('result-again').click();
+  for (const { page } of guests) {
+    await expect(page.getByTestId('screen-result')).toContainText('Kurucu');
+    await page.getByTestId('result-again').click();
+  }
+}
+
+test('cards: no guest can find the hand of another one, now, at the end or in a rematch', async ({
+  browser,
+}) => {
+  const players = await sitDown(browser, 'color-cards', ['Derya', 'Nazlı']);
+  const [host, rival, observer] = players as [Seen, Seen, Seen];
+
+  let before = '';
+  let last = '';
+  const search = async (moment: string, hand: readonly number[]) => {
+    expect(hand.length, moment).toBeGreaterThanOrEqual(3);
+    const [dealer, owner, other] = await Promise.all(players.map(everything));
+    expect(most(fresh(dealer!, ''), hand), `${moment}: search works`).toBe(
+      hand.length,
+    );
+    expect(most(fresh(owner!, ''), hand), `${moment}: search works`).toBe(
+      hand.length,
+    );
+    const seen = fresh(other!, before);
+    expect(seen.length, moment).toBeGreaterThan(2);
+    // The table also has lists of small numbers, such as the sizes of the hands.
+    const cards = seen.filter((place) => place.some((id) => id > 20));
+    const own = hand.filter((id) => id > 20);
+    expect(own.length, moment).toBeGreaterThan(0);
+    expect(most(cards, own), `${moment}: a card of the hand`).toBe(0);
+    expect(most(seen, hand), `${moment}: a part of the hand`).toBeLessThan(3);
+    last = other!;
+    // The dealer knows it, and its page still shows only its own.
+    const shown = await host.page
+      .locator('[data-card]')
+      .evaluateAll((all) => all.map((card) => card.getAttribute('data-card')));
+    expect(
+      hand.filter((id) => shown.includes(String(id))),
+      moment,
+    ).toEqual([]);
+    expect(most(fresh(host.messages.join(), ''), hand)).toBeLessThan(1);
+    // The digest of a view has no salt, so whoever has it could find a small hand by trying. The
+    // salts of the sealed moves and events are what keeps those from the same fate.
+    const digests = values(owner!, 'digest');
+    const salts = values(dealer!, 'salt');
+    expect(digests.length, `${moment}: digests`).toBeGreaterThan(0);
+    expect(salts.length, `${moment}: salts`).toBeGreaterThan(0);
+    for (const value of [...digests, ...salts])
+      expect(other!.includes(value), `${moment}: digest or salt`).toBe(false);
+  };
+
+  for (const round of ['first match', 'rematch']) {
+    await start(players, 'cards-hand');
+    await search(`${round}, dealt`, await handOf(rival.page));
+    await press(players, CARD_OFFERS, 12, CORNER);
+    const hand = await handOf(rival.page);
+    await search(`${round}, played`, hand);
+
+    await resign(observer);
+    await resign(host);
+    for (const { page } of players)
+      await expect(page.getByTestId('screen-result')).toBeVisible();
+    await search(`${round}, result`, hand);
+    before = last;
+    if (round === 'first match') await rematch(players);
+  }
+  for (const { problems, close } of players) {
+    expect(problems).toEqual([]);
+    await close();
+  }
+});
+
+test('fleet: the ships of the other one stay unknown until the end, also in a rematch', async ({
+  browser,
+}) => {
+  const players = await sitDown(browser, 'fleet', ['Derya']);
+  const old: string[] = [];
+  for (const round of ['first match', 'rematch']) {
+    await start(players, 'fleet-board');
+    await press(players, FLEET_OFFERS, 10);
+    const texts = await Promise.all(players.map(everything));
+    for (const [seat, own] of texts.entries()) {
+      const other = texts[1 - seat]!;
+      // The own secret is stored together with the ships.
+      const salts = values(own, 'salt').filter((salt) => !old.includes(salt));
+      expect(salts.length, `${round}: the search works`).toBe(1);
+      expect(other.includes(salts[0]!), `${round}: salt`).toBe(false);
+      const ships = /"layout":(\[\{.*?\}\])/.exec(
+        own.slice(own.lastIndexOf('"layout"', own.indexOf(salts[0]!))),
+      )![1]!;
+      expect(ships.length).toBeGreaterThan(50);
+      expect(other.includes(ships), `${round}: ships`).toBe(false);
+      await expect(
+        players[1 - seat]!.page.getByTestId('target-sea').locator(
+          '[data-ships]',
+        ),
+      ).not.toHaveAttribute('data-ships', '5');
+    }
+    old.push(...texts.flatMap((text) => values(text, 'salt')));
+    if (round === 'rematch') break;
+    await resign(players[0]!);
+    for (const { page } of players)
+      await expect(page.getByTestId('screen-result')).toBeVisible();
+    old.push(
+      ...(await Promise.all(players.map(everything))).flatMap((text) =>
+        values(text, 'salt'),
+      ),
+    );
+    await rematch(players);
+  }
+  for (const { problems, close } of players) {
+    expect(problems).toEqual([]);
+    await close();
+  }
+});
