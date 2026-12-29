@@ -2,8 +2,17 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { consentOf, hashOf, openingOf, startLab, token } from '../test/lab';
+import {
+  consentOf,
+  hashOf,
+  openingOf,
+  ORIGIN,
+  startLab,
+  token,
+} from '../test/lab';
 import type { Client, Lab, Mutation } from '../test/lab';
+import { rawSocket } from '../test/raw';
+import type { Raw } from '../test/raw';
 import { askRemoval, frameTo, guest, lose, seen } from '../test/rules';
 import { COST } from './ledger';
 import { OPEN_KNOCKS, ROOM_BLOCKS, ROOM_LEASES, STRIKES } from './limits';
@@ -550,6 +559,156 @@ describe('seats', () => {
       ),
     30_000,
   );
+});
+
+describe('sockets that do not close', () => {
+  const vars = { ALLOWED_ORIGINS: ORIGIN };
+  const pause = (ms: number) =>
+    new Promise((resolve) => setTimeout(resolve, ms));
+  /** Sends in steps, so that a client that is cut off can notice it. */
+  async function flood(lab: Lab, raw: Raw, count: number) {
+    await lab.counts();
+    for (let sent = 0; sent < count && !raw.ended(); sent += 50) {
+      await raw.send('x', 50);
+      await pause(5);
+    }
+    return (await lab.counts()).messages;
+  }
+
+  test('a seat that goes on after its close loses the seat and the connection', () =>
+    inLab(
+      async (lab) => {
+        const { room, secret, seats } = await lab.table(2);
+        const { resume, body } = guest();
+        const joined = await lab.post('/v1/join', { room, secret, ...body });
+        const raw = await rawSocket(lab, room, joined.body.ticket);
+        await seats[0]!.until((view) => view.seats.length === 3);
+        expect(await flood(lab, raw, 3_000)).toBeLessThan(500);
+        await expect.poll(raw.ended).toBe(true);
+        // The others are cut off with it once, and their seats are still there.
+        for (const seat of seats) expect((await seat.closed).code).toBe(1006);
+        const back = await seats[0]!.reconnect();
+        expect(back.view.seats.map(({ seat }) => seat)).toEqual([0, 1]);
+        expect(back.view.owner).toBe(0);
+        const { status } = await lab.post('/v1/resume', {
+          room,
+          current: resume,
+          next: hashOf(token()),
+        });
+        expect(status).toBe(403);
+      },
+      { vars },
+    ));
+
+  test('hibernation does not start the count again', () =>
+    inLab(
+      async (lab) => {
+        const { room, secret } = await lab.table(2);
+        const joined = await lab.post('/v1/join', {
+          room,
+          secret,
+          ...guest().body,
+        });
+        const raw = await rawSocket(lab, room, joined.body.ticket);
+        let messages = 0;
+        for (let round = 0; round < 10 && !raw.ended(); round++) {
+          messages += await flood(lab, raw, 100);
+          if (!raw.ended()) await lab.evict(room);
+        }
+        expect(raw.ended()).toBe(true);
+        expect(messages).toBeLessThan(500);
+      },
+      { vars },
+    ));
+
+  test('an owner alone ends the room with it', () =>
+    inLab(
+      async (lab) => {
+        const { room, ticket } = (await lab.create()).body;
+        const raw = await rawSocket(lab, room, ticket);
+        expect(await flood(lab, raw, 3_000)).toBeLessThan(500);
+        await expect.poll(raw.ended).toBe(true);
+        expect(await lab.room(room)).toEqual({
+          rows: [],
+          attachments: [],
+          alarm: null,
+        });
+      },
+      { vars },
+    ));
+
+  test('knocks can do this twice, then their invite is used up', () =>
+    inLab(
+      async (lab) => {
+        const { room, code } = await lab.table(2);
+        let floods = 0;
+        for (; floods < 10; floods++) {
+          const { status, body } = await lab.post('/v1/join', {
+            code,
+            ...guest().body,
+          });
+          if (status !== 200) break;
+          const raw = await rawSocket(lab, room, body.ticket);
+          expect(await flood(lab, raw, 3_000)).toBeLessThan(400);
+          await expect.poll(raw.ended).toBe(true);
+          await lab.advance(60_000);
+        }
+        expect(floods).toBe(2);
+      },
+      { vars },
+    ));
+
+  test('a kicked player cannot harm who sits there next', () =>
+    inLab(
+      async (lab) => {
+        const { room, secret, seats } = await lab.table(2);
+        const joined = await lab.post('/v1/join', {
+          room,
+          secret,
+          ...guest().body,
+        });
+        const raw = await rawSocket(lab, room, joined.body.ticket);
+        await seats[0]!.until((view) => view.seats[2]?.online === true);
+        const invite = await seats[0]!.ask({ type: 'kick', seat: 2 }, 'invite');
+        const { resume, body } = guest('Next');
+        const next = await lab.post('/v1/join', {
+          room,
+          secret: invite.secret,
+          ...body,
+        });
+        const seat = await lab.connect(room, next.body.ticket, resume);
+        await seat.register();
+        await flood(lab, raw, 3_000);
+        await expect.poll(raw.ended).toBe(true);
+        const back = await seat.reconnect();
+        expect(back.view.seats.map(({ name }) => name)).toEqual([
+          'Host',
+          'Guest 1',
+          'Next',
+        ]);
+      },
+      { vars },
+    ));
+
+  test('messages that were on their way at the close are no flood', () =>
+    inLab(
+      async (lab) => {
+        const { room, secret, seats } = await lab.table(2);
+        const joined = await lab.post('/v1/join', {
+          room,
+          secret,
+          ...guest().body,
+        });
+        const raw = await rawSocket(lab, room, joined.body.ticket);
+        await seats[0]!.until((view) => view.seats[2]?.online === true);
+        await seats[0]!.ask({ type: 'kick', seat: 2 }, 'invite');
+        expect(await flood(lab, raw, 100)).toBe(100);
+        expect(raw.ended()).toBe(false);
+        expect(seats[0]!.view.seats).toHaveLength(2);
+        raw.destroy();
+      },
+      { vars },
+    ));
 });
 
 describe('sockets that throw', () => {
