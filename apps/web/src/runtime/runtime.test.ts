@@ -113,7 +113,11 @@ test('a mixed table restores the pending bot turn without contacting the room se
   expect(await restored.restoreLocal()).toBe(true);
   clock.advance(349);
   expect(restored.getSnapshot().revision).toBe(1);
-  expect(restored.getSnapshot().busy).toBe(true);
+  // Not busy: in the card game a player may catch somebody while the bot thinks.
+  expect(restored.getSnapshot().waiting).toContain('bot');
+  expect(restored.getSnapshot().legal.map(({ type }) => type)).not.toContain(
+    'move',
+  );
   clock.advance(1);
   const next = await until(
     restored,
