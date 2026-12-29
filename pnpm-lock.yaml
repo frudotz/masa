@@ -83,6 +83,9 @@ importers:
       '@masa/game-fleet':
         specifier: workspace:*
         version: link:../../games/fleet
+      '@masa/game-okey':
+        specifier: workspace:*
+        version: link:../../games/okey
       '@masa/game-race-board':
         specifier: workspace:*
         version: link:../../games/race-board

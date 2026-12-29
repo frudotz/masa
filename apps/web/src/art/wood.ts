@@ -163,3 +163,24 @@ export function paintTavla(
     context.restore();
   }
 }
+
+/** A plank of the varnished beech that Okey racks are made of. */
+export function paintPlank(
+  canvas: HTMLCanvasElement,
+  width: number,
+  height: number,
+  pixels: number,
+  seed = 43,
+): void {
+  const plank = grain(
+    seed,
+    [186, 112, 60],
+    [146, 80, 40],
+    width,
+    height,
+    pixels / width,
+  );
+  canvas.width = plank.width;
+  canvas.height = plank.height;
+  canvas.getContext('2d')?.drawImage(plank, 0, 0);
+}

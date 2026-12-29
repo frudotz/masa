@@ -134,8 +134,8 @@ export function put(
   const toRight = right ? right[2] - at - quarters : Infinity;
   const touching = !!left && !!right && end(left) === right[2];
   const near = 1.5;
-  const joinsLeft =
-    toLeft <= near && (touching || Math.abs(toLeft) <= Math.abs(toRight));
+  // The nearer one, or the one it covers more of.
+  const joinsLeft = toLeft <= near && (touching || toLeft <= toRight);
   const joinsRight = toRight <= near && (touching || !joinsLeft);
   const next = insert(
     rack,
@@ -147,15 +147,42 @@ export function put(
     units,
   );
   if (next) return next;
-  const own = rack.find((item) => item[0] === tile);
   const other = others.reduce((a, b) =>
     Math.abs(b[2] - at) < Math.abs(a[2] - at) ? b : a,
   );
-  if (!own) return rack;
+  return swap(rack, tile, other[0]);
+}
+function swap(rack: Rack, a: number, b: number): Rack {
+  const one = rack.find((item) => item[0] === a);
+  const two = rack.find((item) => item[0] === b);
+  if (!one || !two) return rack;
   return rack.map((item): Stand => {
-    if (item === own) return [tile, other[1], other[2]];
-    return item === other ? [other[0], own[1], own[2]] : item;
+    if (item === one) return [a, two[1], two[2]];
+    return item === two ? [b, one[1], one[2]] : item;
   });
+}
+
+/** Right beside another tile, on the side that was pointed at. */
+export function beside(
+  rack: Rack,
+  tile: number,
+  other: number,
+  side: 'left' | 'right',
+  units: number,
+): Rack {
+  const goal = rack.find((item) => item[0] === other);
+  if (!goal || tile === other) return rack;
+  const others = inRow(rack, goal[1]).filter((item) => item[0] !== tile);
+  const index = others.indexOf(goal) + (side === 'right' ? 1 : 0);
+  const between = joined(others, index);
+  const joins = {
+    left: side === 'right' || between,
+    right: side === 'left' || between,
+  };
+  return (
+    insert(rack, tile, goal[1], index, joins, goal[2], units) ??
+    swap(rack, tile, other)
+  );
 }
 
 /** One place to the left or right, as the arrow keys do: into a group, through it, out of it. */
@@ -203,11 +230,10 @@ export function step(
   // The gap that the tile leaves closes, so that a group it passes through stays one.
   const closed =
     left && right
-      ? rack.map(
-          (item): Stand =>
-            item[1] === own[1] && item[2] > own[2] && inGroup(rack, own, item)
-              ? [item[0], item[1], item[2] - quarters]
-              : item,
+      ? rack.map((item): Stand =>
+          item[1] === own[1] && item[2] > own[2] && inGroup(rack, own, item)
+            ? [item[0], item[1], item[2] - quarters]
+            : item,
         )
       : rack;
   return insert(closed, tile, own[1], next.index, next, wanted, units) ?? rack;
@@ -255,9 +281,11 @@ export function flow(
     const gap = Math.min(3, Math.floor(free / Math.max(1, list.length - 1)));
     let x = 0;
     return list.flatMap((group) => {
-      const stands = group.map(
-        (tile, i): Stand => [tile, row, x + i * quarters],
-      );
+      const stands = group.map((tile, i): Stand => [
+        tile,
+        row,
+        x + i * quarters,
+      ]);
       x += group.length * quarters + gap;
       return stands;
     });
@@ -272,20 +300,37 @@ export function flow(
     let swaps = 0;
     for (let i = 1; i < all.length; i++)
       if (mask & (1 << i) && !(mask & (1 << (i - 1)))) swaps++;
-    const cost = swaps * 100 + Math.abs(upper - lower) + (upper < lower ? 1 : 0);
+    const cost =
+      swaps * 100 + Math.abs(upper - lower) + (upper < lower ? 1 : 0);
     if (!best || cost < best.cost) best = { mask, cost };
   }
   if (best && all.length <= 12) {
     const { mask } = best;
     return [
-      ...lay(all.filter((_, i) => mask & (1 << i)), 0),
-      ...lay(all.filter((_, i) => !(mask & (1 << i))), 1),
+      ...lay(
+        all.filter((_, i) => mask & (1 << i)),
+        0,
+      ),
+      ...lay(
+        all.filter((_, i) => !(mask & (1 << i))),
+        1,
+      ),
     ];
   }
-  // Too many small groups for the length of the row: neighbours move together.
-  const tiles = all.flat();
-  const half = Math.min(Math.floor(units / quarters), Math.ceil(tiles.length / 2));
-  return [...lay([tiles.slice(0, half)], 0), ...lay([tiles.slice(half)], 1)];
+  // No split fits: one group runs on in the lower row, and if need be small ones move together.
+  const count = all.flat().length;
+  const half = Math.min(Math.floor(units / quarters), Math.ceil(count / 2));
+  let from = 0;
+  const rows: number[][][] = [[], []];
+  for (const group of all) {
+    const cut = Math.min(Math.max(half - from, 0), group.length);
+    if (cut > 0) rows[0]!.push(group.slice(0, cut));
+    if (cut < group.length) rows[1]!.push(group.slice(cut));
+    from += group.length;
+  }
+  return rows.flatMap((list, row) =>
+    lay(size(list) <= units ? list : [list.flat()], row),
+  );
 }
 
 /** The same groups on a rack of another length. */
@@ -340,7 +385,7 @@ function load(): Rack[] {
  * Every tile exists once, so a rack belongs to a hand if it holds nearly all of it. A new deal or
  * another match never does.
  */
-const belongs = (rack: Rack, hand: readonly number[]) =>
+export const belongs = (rack: Rack, hand: readonly number[]) =>
   hand.length > 0 &&
   rack.filter(([tile]) => hand.includes(tile)).length >= hand.length - 2;
 
@@ -351,10 +396,7 @@ export function keep(rack: Rack): void {
   const hand = rack.map(([tile]) => tile);
   const others = load().filter((other) => !belongs(other, hand));
   try {
-    localStorage.setItem(
-      key,
-      JSON.stringify([rack, ...others].slice(0, kept)),
-    );
+    localStorage.setItem(key, JSON.stringify([rack, ...others].slice(0, kept)));
   } catch {
     // Without storage the arrangement lasts as long as the page.
   }

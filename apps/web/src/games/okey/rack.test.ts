@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import {
   add,
+  beside,
   fit,
   flow,
   follow,
@@ -77,10 +78,28 @@ test('a drop near a tile joins it, further away it stands alone, between two it 
   rack = put(rack, 9, 0, 6, wide);
   expect(row(rack)).toEqual([[1, 2, 9, 3]]);
   // Pushed aside, groups do not run together.
-  rack = put(flow([[1, 2], [3, 4]], narrow), 9, 0, 9, narrow);
-  rack = put(rack, 8, 0, 9, narrow);
-  expect(row(rack).flat()).toHaveLength(6);
-  expect(row(rack).length).toBeGreaterThan(1);
+  rack = [
+    [1, 0, 0],
+    [2, 0, 4],
+    [3, 0, 9],
+    [4, 0, 13],
+  ];
+  rack = put(put(rack, 9, 0, 6, narrow), 8, 0, 6, narrow);
+  expect(row(rack)).toEqual([
+    [1, 2, 8, 9],
+    [3, 4],
+  ]);
+});
+
+test('pressed beside another tile it stands on that side of it', () => {
+  const rack = flow([[1, 2, 3], [9]], wide);
+  expect(row(beside(rack, 9, 2, 'left', wide))).toEqual([[1, 9, 2, 3]]);
+  expect(row(beside(rack, 9, 2, 'right', wide))).toEqual([[1, 2, 9, 3]]);
+  expect(row(beside(rack, 9, 1, 'left', wide))).toEqual([[9, 1, 2, 3]]);
+  const full = flow([[0, 1, 2, 3, 4, 5, 6, 7], [9]], narrow);
+  expect(row(beside(full, 9, 4, 'left', narrow))).toEqual([
+    [0, 1, 2, 3, 9, 5, 6, 7],
+  ]);
 });
 
 test('the arrow keys carry a tile through a group and out on the other side', () => {
@@ -127,7 +146,6 @@ test('on a phone fifteen tiles stand in two rows with their groups apart', () =>
     [4, 4, 3, 3, 1],
     [3, 3, 4, 4, 1],
     [3, 3, 3, 5, 1],
-    [5, 5, 4, 1],
     [2, 2, 2, 2, 2, 2, 2, 1],
   ]) {
     const groups = cut(...sizes);
@@ -138,6 +156,10 @@ test('on a phone fifteen tiles stand in two rows with their groups apart', () =>
       sizes.join(),
     ).toEqual(groups);
   }
+  // Whole groups of 5, 5, 4 and 1 fit no two rows of eight: one runs on below, the rest stay apart.
+  expect(groupsOf(flow(cut(5, 5, 4, 1), narrow)).map((g) => g.length)).toEqual([
+    5, 3, 2, 4, 1,
+  ]);
   // Turned on its side and back, the rack is as it was; only the look changes.
   const long = flow(cut(5, 6, 4), wide);
   check(fit(long, narrow), tiles, narrow);
@@ -155,7 +177,13 @@ test('a full row changes places instead of losing a tile', () => {
 });
 
 test('a new tile comes to the end and leaves the arrangement alone', () => {
-  const rack = flow([[1, 2, 3], [4, 5]], wide);
+  const rack = flow(
+    [
+      [1, 2, 3],
+      [4, 5],
+    ],
+    wide,
+  );
   const next = add(rack, 6, wide);
   for (const item of rack) expect(next).toContainEqual(item);
   expect(groupsOf(next)).toContainEqual([6]);
