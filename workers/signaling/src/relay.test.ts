@@ -81,6 +81,29 @@ describe('routing', () => {
     await arrived(others[0]!, 2);
   });
 
+  test('idle batches cannot open, drain or renew a game lease', async () => {
+    const { room, seats } = await lab.table(2);
+    const before = await leasesOf(lab);
+    const idle = frameTo(0);
+    idle[4] = 254;
+    seats[1]!.send(idle);
+    seats[1]!.send(frameTo(0));
+    for (let i = 0; i < 40; i++) seats[1]!.send(idle);
+    await arrived(seats[0]!, 40);
+    await lab.evict(room);
+    for (let i = 1; i < 300; i++) {
+      if (i % 70 === 0) {
+        await arrived(seats[0]!, i + 39);
+        await lab.advance(61_000);
+      }
+      seats[1]!.send(frameTo(0));
+    }
+    seats[1]!.send(idle);
+    await arrived(seats[0]!, 339);
+    expect(relayed(seats[0]!)).toHaveLength(339);
+    expect((await leasesOf(lab)) - before).toBe(1);
+  });
+
   test('credit survives hibernation, and one lease costs one row here and one in the ledger', async () => {
     const { room, seats } = await lab.table(2);
     const before = await leasesOf(lab);
