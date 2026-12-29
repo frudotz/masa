@@ -158,7 +158,8 @@ test('a knock by code is let in or turned away', async ({ browser }) => {
 test('no room is made before it is asked for, and bots work without the service', async ({
   browser,
 }) => {
-  const alone = await player(browser);
+  // Playwright cannot hold back requests of a WebKit page that a service worker controls.
+  const alone = await player(browser, 1280, 'block');
   const asked: string[] = [];
   await alone.page.context().route(`${product.service}/**`, (route) => {
     asked.push(route.request().url());
