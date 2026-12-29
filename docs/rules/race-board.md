@@ -66,11 +66,12 @@ cell, 41 to 44 at home. `pointOf` turns it into a place on the board.
 
 ## Choices where versions differ
 
-None of these is a setting yet.
+Two of these are chosen when the table is made: the three rolls (`tries`: **3** or 1) and the extra roll
+after a hit (`hit`: **pass** or again). The bold value is the default. The others are fixed.
 
 | Point | Choice | Sources and other views |
 | --- | --- | --- |
-| Three rolls | A player with pawns in the yard and none on the track rolls up to three times. The first roll that can be played ends the tries. | B states this condition. H and P: often three rolls at the beginning. K: if the players agree. R and R2 do not have it. |
+| Three rolls (choice) | By default a player with pawns in the yard and none on the track rolls up to three times. The first roll that can be played ends the tries. | B states this condition. H and P: often three rolls at the beginning. K: if the players agree. R and R2 do not have it, so one roll per turn can be chosen. |
 | 6 with pawns in the yard | Free choice: bring a pawn out or move another one | R, R2, A, K. No source makes it compulsory. |
 | Leaving the start cell | Not compulsory. An own pawn there blocks the yard. | R says both. No Turkish source found that forces it. |
 | Hitting | Not compulsory | R: any playable pawn may be chosen. R2 shows it as a preference. No source forces it. |
@@ -78,7 +79,7 @@ None of these is a setting yet.
 | Several sixes | The third 6 in one turn is not played and the turn ends | A and O: the turn passes. B: the last move is void. R2: no second extra roll. R, K and V name no limit. |
 | 6 that cannot be played | The turn passes | R: the player who rolls a 6 and moves a pawn rolls again; without a pawn to play the turn passes. |
 | Start cell as a safe cell | Not safe | R warns that a rival entering with a 6 hits a pawn there. B protects it. V mentions safe areas without naming them. |
-| Extra roll after a hit | None | Only O has it. |
+| Extra roll after a hit (choice) | None by default. Where chosen, a hit brings one more roll; a hit with a 6 brings only the one roll of the 6. | O has it. The research for the choices found one more source and one that limits it to some tables. |
 | Blocks of two pawns | None, a cell holds one pawn | K mentions blocks as a variant. R, H, P, V, K: one pawn per cell. |
 | Who begins | Seat order | R2, A: the highest roll begins. We leave this out: it needs extra dice rounds and ties, and the measured gain is small with two and four seats. |
 | Playing on for second place | No | B, R rank the others. Our match ends with the winner. |
@@ -93,7 +94,9 @@ None of these is a setting yet.
 
 **Every match ends.** Each turn is finite: at most two rolls without a move while trying for a 6, then
 at most three more rolls, because two played sixes leave one roll and a third 6 ends the turn. Each
-of these three rolls has at most one move, so a turn has at most 2 + 3·2 = 8 entries. A turn always
+of these three rolls has at most one move, so a turn has at most 2 + 3·2 = 8 entries. Where a
+hit brings a roll, a turn has at most two more entries for each of the `4·(n-1)` rival pawns, because
+rivals bring nothing out during it; the table below is for the default. A turn always
 passes to a later seat or to the next round. With `n` seats there are at most 300·n turns, `n-1`
 resignations and `n-2` removals:
 

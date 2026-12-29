@@ -5,6 +5,7 @@ import {
   okey101Questions,
   okeyQuestions,
   pistiQuestions,
+  raceQuestions,
   type RuleQuestion,
 } from './questions';
 
@@ -58,6 +59,7 @@ export const GAME_CATALOG: readonly GameManifest[] = [
     minPlayers: 2,
     maxPlayers: 4,
     drawOffers: false,
+    questions: raceQuestions,
     loadUi: async () => (await import('../games/race-board/ui')).ui,
   },
   {

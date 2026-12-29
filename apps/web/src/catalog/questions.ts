@@ -4,6 +4,7 @@ import type { batakOptions } from '@masa/game-batak/options';
 import type { okeyOptions } from '@masa/game-okey/options';
 import type { okey101Options } from '@masa/game-okey-101/options';
 import type { pistiOptions } from '@masa/game-pisti/options';
+import type { raceOptions } from '@masa/game-race-board/options';
 
 /* Only the types come from the games, so the first page loads none of their code. The compiler sees to
    it that the values here are the declared ones. */
@@ -47,6 +48,24 @@ export const batakQuestions: readonly RuleQuestion[] = [
   ),
 ];
 
+export const raceQuestions: readonly RuleQuestion[] = [
+  ask<(typeof raceOptions)[0]>(
+    { id: 'tries', values: [3, 1], default: 3 },
+    'raceTriesAsk',
+    {
+      3: { label: 'raceTries3' },
+      1: { label: 'raceTries1', hint: 'raceTries1Hint' },
+    },
+  ),
+  ask<(typeof raceOptions)[1]>(
+    { id: 'hit', values: ['pass', 'again'], default: 'pass' },
+    'raceHitAsk',
+    {
+      pass: { label: 'raceHitPass' },
+      again: { label: 'raceHitAgain' },
+    },
+  ),
+];
 export const okeyQuestions: readonly RuleQuestion[] = [
   ask<(typeof okeyOptions)[0]>(
     { id: 'points', values: [20, 10], default: 20 },

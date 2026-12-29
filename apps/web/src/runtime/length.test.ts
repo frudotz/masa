@@ -73,6 +73,8 @@ test.each([
   ['okey', {}],
   ['okey-101', { hands: 1 }],
   ['okey-101', { hands: '9' }],
+  ['race-board', { tries: 2, hit: 'pass' }],
+  ['race-board', { tries: 3 }],
   ['pisti', { target: 1 }],
   ['pisti', { target: 101, points: 20 }],
 ] as const)('%s refuses the settings %o', (game, options) => {

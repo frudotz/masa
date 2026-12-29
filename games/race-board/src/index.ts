@@ -13,10 +13,10 @@ export { chooseAction } from './bot';
 export {
   destination,
   legalActions,
+  optionsOf,
   raceBoard,
   roundLimit,
   sixLimit,
-  tryLimit,
 } from './game';
 export type {
   EndReason,
@@ -29,3 +29,5 @@ export type {
   RaceView,
   SeatStatus,
 } from './game';
+export { defaultOptions, raceOptions } from './options';
+export type { RaceOptions } from './options';
