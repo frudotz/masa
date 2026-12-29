@@ -11,10 +11,10 @@ Every seat must sign. Safety then needs one honest seat, no majority arithmetic 
 3. An entry is **committed** when all member seats have signed it. Until then the UI shows it as pending.
 4. A result counts only when it follows from a committed entry [E5]. A proven result is never undone by a removal, clash or timeout; a seat that has not seen the certificate shows its state as provisional [N2]. No separate GAME_OVER vote.
 
-### A seat leaves (host or guest), open-information games with 3 or more seats
+### A seat leaves with 3 or more members (open games or a hidden-game guest)
 1. Pause at once. For the first 30 s only a return is possible. Then the others may choose "continue without X". Each remaining seat sends this request unsigned. When **all** of them have asked, so that no single seat can lock another one out, the DO **durably closes that seat's way back**, and only after that allows consent; a separate 30 s limit for agreement starts. The other order can leave a seat that has promised to stop in a match that goes on. With neither a return nor full agreement, the match ends at 120 s [N3]. Several seats may be away at once. The permission names one seat and stays valid when others blink, but nobody consents until that seat is the only one away.
 2. All remaining seats must consent. **Consent is a durable promise to sign nothing more in the old epoch.** Each seat consents once per epoch. One exception: an authority that stored a draft and restarted before signing it releases that same ENTRY with its consent, because the consent names it as its tip.
-3. The DO checks in one transaction: current epoch, all remaining seats consented, at least 2 remain, the previous epoch was opened, proven by the signatures of all its members on one GRANT and one base (START for the first epoch) [N1]. It signs `GRANT{epoch+1, members, authority}`. The authority stays if present, otherwise the lowest remaining seat takes over.
+3. The DO checks in one transaction: current epoch, all remaining seats consented, at least 2 remain, the previous epoch was opened, proven by the signatures of all its members on one GRANT and one base (START for the first epoch) [N1]. It signs `GRANT{epoch+1, members, authority}`. The authority stays if present. Only in open games may the lowest remaining seat replace a lost authority.
 4. Remaining seats exchange their signed tips and take the longest. A pending move that anyone voted for is kept, because it may have been committed. The previous base is the minimum tip.
 5. **Two different entry hashes signed by one authority for the same START, epoch and revision prove a cheating host [N4]. The match ends, nothing is rolled back.** For a signer that is already out, or whose removal a seat has sealed with its own BASE signature, that seat only records the proof.
 6. Each remaining seat checks the evidence, **stores the base, then signs it**, one base per GRANT [N1]. The full signature set also commits a pending move inside the base. This is a recovery step, not a game move. Play resumes only when all signatures exist. The evidence goes to the DO; every seat also keeps the certificate of the current epoch, so the DO can still get it before the next removal.
@@ -24,7 +24,7 @@ If anything fails, for example a second seat that does not return within the lim
 
 ### No migration
 - Two seats: 120 s pause, no early choice, then "abandoned". On reconnect both exchange signed tips; the longest is kept, and the same clash rule applies. Unprovable values such as chess clocks fall back to the last entry both signed.
-- Hidden-information games: the same dealer must return within 120 s, otherwise the match ends.
+- Hidden-information games: guests can be removed as above. The same dealer must return within 120 s, otherwise the match ends.
 - Signaling lost while P2P works: play continues. Signaling and host both lost: pause, nobody elects themselves.
 
 ### Why the old host cannot continue

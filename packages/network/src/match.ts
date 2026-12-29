@@ -964,6 +964,12 @@ export class Match {
     action: Signed<Body<'ACTION'>> | null,
     hash = this.state.history[entry.body.revision - 1]?.tip.hash,
   ): Item | null {
+    // A recovering hidden-game guest has only its own projection, never another seat's.
+    if (
+      this.state.information === 'hidden' &&
+      this.options.seat !== entry.body.seat
+    )
+      return null;
     const secret = this.secrets.get(hash ?? '');
     if (secret === undefined) return null;
     return proposalItem(entry, action, this.detail(secret, seat));

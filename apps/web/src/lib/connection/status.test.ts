@@ -4,6 +4,7 @@ import {
   actMessage,
   brokenOff,
   connectionNotice,
+  consentAfter,
   doorState,
   roomErrorMessage,
 } from './status';
@@ -235,4 +236,82 @@ test('a fleet match says nothing until its verdict is there', () => {
     { view, verdict: { status: 'no-result' } },
   );
   expect(brokenOff(judged)?.reason).toBe('endByLeft');
+});
+
+test('removal takes precedence over a local end and cards stay private', () => {
+  const match = { watching: true, ended: 'no-result' };
+  expect(said(at({ match }))).toEqual(['watching', 'leave']);
+  const cards = at({ match }, { game: 'color-cards' });
+  expect(said(cards)).toEqual(['out', 'room', 'leave']);
+  expect(brokenOff(cards)).toBeNull();
+});
+
+test('the missing player and the dealer cannot be voted out here', () => {
+  const match = { removal: { seat: 1, possible: true } };
+  expect(said(at({ waitingForSeat: 1, seats: asGuest, match }))).toEqual([
+    'own-loss',
+    'retry',
+    'leave',
+  ]);
+  const dealer = at(
+    { waitingForSeat: 0, seats: asGuest, match },
+    { game: 'color-cards' },
+  );
+  expect(connectionNotice(dealer, time)).toMatchObject({
+    body: 'connDealerAway',
+    actions: ['retry', 'leave'],
+  });
+  const unnamed = at({
+    waitingForSeat: 1,
+    seats: [host, { ...guest, name: '' }],
+    match,
+  });
+  expect(connectionNotice(unnamed, time)).toMatchObject({
+    title: 'connPausedSomeone',
+    actions: ['retry', 'continue', 'leave'],
+  });
+});
+
+test('signed consent lasts only for this pause, match and missing seat', () => {
+  const paused = {
+    matchStatus: 'paused',
+    waitingForSeat: 1,
+    match: { start: 'first', removal: null },
+  };
+  const chosen = at({
+    ...paused,
+    match: { start: 'first', removal: { seat: 1, chosen: true } },
+  });
+  const consent = consentAfter(chosen, null);
+  for (const waitingForSeat of [1, null]) {
+    expect(
+      connectionNotice(at({ ...paused, waitingForSeat }), time, consent),
+    ).toMatchObject({ body: 'connRemovalWait', actions: ['retry', 'leave'] });
+  }
+  for (const change of [
+    { matchStatus: 'playing' },
+    { waitingForSeat: 2 },
+    { match: { start: 'second' } },
+  ])
+    expect(consentAfter(at({ ...paused, ...change }), consent)).toBeNull();
+});
+
+test('only disconnected seats outside the card match are ignored', () => {
+  const room = {
+    mode: 'reconnecting',
+    seats: [
+      { ...host, connected: true },
+      { ...guest, connected: false },
+    ],
+  };
+  const cards = {
+    game: 'color-cards',
+    order: [1, 0],
+    view: { hand: [], table: { status: ['removed', 'playing'] } },
+  };
+  expect(said(at(room, cards))).toBeNull();
+  expect(said(at(room, { ...cards, order: [0, 1] }))).toEqual([
+    'reconnecting',
+    'retry',
+  ]);
 });

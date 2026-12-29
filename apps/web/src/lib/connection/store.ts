@@ -3,6 +3,7 @@ import { Storage } from '@masa/storage';
 import { get, writable } from 'svelte/store';
 import type { Options, Runtime, Snapshot } from '../../runtime';
 import { preferences, preferencesReady } from '../preferences/preferences';
+import { consentAfter, type Consent } from './status';
 import { roomFetch, roomService } from './service';
 
 export const toastController = createToastController();
@@ -15,6 +16,11 @@ export const ROOM_SERVICE = roomService(import.meta.env.VITE_ROOM_SERVICE);
 const local = writable<Snapshot | null>(null);
 const online = writable<Snapshot | null>(null);
 export const localTable = { subscribe: local.subscribe };
+const consent = writable<Consent>(null);
+online.subscribe((snapshot) =>
+  consent.update((last) => (snapshot ? consentAfter(snapshot, last) : null)),
+);
+export const removalConsent = { subscribe: consent.subscribe };
 export const onlineTable = { subscribe: online.subscribe };
 
 /** Keeps the match of this visit where the browser refuses to store anything. */

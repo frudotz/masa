@@ -27,6 +27,7 @@
     localRuntime,
     localTable,
     onlineTable,
+    removalConsent,
     toastController,
   } from '../lib/connection/store';
   import { clockTime } from '../lib/dom';
@@ -56,7 +57,11 @@
   const mine = $derived(roomId !== null && table?.room?.room === roomId);
   const notice = $derived(
     table && (roomId === null ? match : mine)
-      ? connectionNotice(table, (at) => clockTime(at, $preferences.locale))
+      ? connectionNotice(
+          table,
+          (at) => clockTime(at, $preferences.locale),
+          $removalConsent,
+        )
       : null,
   );
   /* A match over the relay plays like any other: it is said once and covers no board. */
@@ -213,24 +218,30 @@
 
 <div class="screen" data-testid="screen-table">
   <h1 class="sr-only">{t(game.nameKey)}</h1>
-  <button
-    type="button"
-    class="menu-button"
-    aria-label={t('tableMenu')}
-    data-testid="table-menu"
-    onclick={() => (dialog = 'menu')}
-  >
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        d="M2 5h20M2 12h20M2 19h20"
-        stroke="currentColor"
-        stroke-width="3"
-        stroke-linecap="round"
-      />
-    </svg>
-  </button>
+  {#if notice?.id !== 'out'}
+    <button
+      type="button"
+      class="menu-button"
+      aria-label={t('tableMenu')}
+      data-testid="table-menu"
+      onclick={() => (dialog = 'menu')}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d="M2 5h20M2 12h20M2 19h20"
+          stroke="currentColor"
+          stroke-width="3"
+          stroke-linecap="round"
+        />
+      </svg>
+    </button>
+  {/if}
 
-  {#if failed}
+  {#if notice?.id === 'out'}
+    <div class="wait" data-testid="table-note" data-status="out">
+      <ConnectionNote {notice} {onaction} />
+    </div>
+  {:else if failed}
     <div class="wait">
       <Notice title={t('tableLoadError')} role="alert">
         {#snippet actions()}
@@ -256,7 +267,7 @@
     <p class="wait" role="status">{t('tableLoading')}</p>
   {/if}
 
-  {#if notice && !relayed}
+  {#if notice && notice.id !== 'out' && !relayed}
     <div class="note" data-testid="table-note" data-status={notice.id}>
       <ConnectionNote {notice} {onaction} />
     </div>
@@ -363,6 +374,9 @@
   .screen {
     position: relative;
   }
+  .wait[data-status='out'] {
+    padding: 20px;
+  }
   .menu-button {
     position: absolute;
     top: 10px;
@@ -440,6 +454,9 @@
     text-underline-offset: 4px;
   }
   @media (max-width: 760px) {
+    .wait[data-status='out'] {
+      padding: 20px;
+    }
     .menu-button {
       top: 6px;
       left: 6px;

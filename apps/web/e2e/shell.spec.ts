@@ -12,6 +12,8 @@ const POLICY = [
   "connect-src 'self'",
   "base-uri 'none'",
   "form-action 'none'",
+  "manifest-src 'self'",
+  "worker-src 'self'",
 ].join('; ');
 
 async function expectAbout(page: Page, warranty: string): Promise<void> {
@@ -37,8 +39,9 @@ test.describe('Shell', () => {
   }) => {
     const urls: URL[] = [];
     page.on('request', (request) => urls.push(new URL(request.url())));
+    // Without the few lines that register the service worker, which stand apart from the app.
     const scripts = () =>
-      urls.filter(({ pathname }) => pathname.endsWith('.js')).length;
+      urls.filter(({ pathname }) => /\/assets\/.*\.js$/.test(pathname)).length;
 
     await page.goto('./', { waitUntil: 'networkidle' });
     await expect(page.getByTestId('screen-home')).toBeVisible();
