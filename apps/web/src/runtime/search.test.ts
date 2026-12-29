@@ -30,10 +30,8 @@ describe('two-ply search', () => {
   it('never lets the tie noise lift a half-searched move over the best', () => {
     // The first answer to the second move ties the first move; the second one is a disaster.
     const noise = [0.5, 0.9];
-    const move = bestMove(
-      rules([[10], [10, -100]], 0),
-      { path: [] },
-      () => noise.shift()!,
+    const move = bestMove(rules([[10], [10, -100]], 0), { path: [] }, () =>
+      noise.shift()!,
     );
     expect(move).toBe(0);
   });
