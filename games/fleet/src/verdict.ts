@@ -116,17 +116,21 @@ export function judge(match: Match): Verdict {
   if (honest === undefined) return verdict('no-result');
   const rival = 1 - honest;
   const cells = shots[honest]!.map(({ cell }) => cell);
+  const fired = new Set(cells);
   if ((match.options ?? defaultOptions).hit === 'again') {
     // A miss called a hit gave this seat shots it had no right to. They prove nothing.
-    const gift = shots[honest]!.findIndex(
-      ({ cell, claim }, shot) =>
-        claim !== 'miss' &&
+    // The next turn, after an answer of "miss", is its own again.
+    let isGift = false;
+    shots[honest]!.forEach(({ cell, claim }, shot) => {
+      if (isGift) fired.delete(cell);
+      if (claim === 'miss') isGift = false;
+      else if (
         trueClaim(openings[rival]!.layout, cells.slice(0, shot), cell) ===
-          'miss',
-    );
-    if (gift >= 0) cells.length = gift + 1;
+        'miss'
+      )
+        isGift = true;
+    });
   }
-  const fired = new Set(cells);
   // The rival's own resignation is a signed end. Otherwise only the true positions count.
   const proven =
     end?.seat === rival ||

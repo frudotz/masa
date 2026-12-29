@@ -266,6 +266,16 @@ describe('play', () => {
         winners: [],
         faults: [{ seat: 1, kind: 'false-answer' }],
       });
+      // The next turn is its own again and proves the win.
+      state = shoot(await again(), cell('J1'), both, 'hit');
+      state = shoot(state, cell('J2'), both);
+      state = shoot(state, cell('J10'), both);
+      for (const target of eastCells) state = shoot(state, target, both);
+      if (!state.end) state = shoot(state, cell('J9'), both);
+      expect((await revealBoth(state)).verdict).toMatchObject({
+        status: 'awarded',
+        winners: [0],
+      });
       // One that comes when everything is found takes nothing away.
       state = await again();
       for (const target of eastCells.slice(0, -1))

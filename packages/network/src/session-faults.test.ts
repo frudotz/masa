@@ -228,6 +228,31 @@ test('an owner that reloads in the lobby hears again who is ready', async () => 
   await guest.until('a match', status('playing'));
 });
 
+test('an owner that could not open the match gets it from a guest', async () => {
+  const [host, guest] = (await gather(lab, 2)) as [Player, Player];
+  const enter = host.session['enterMatch'].bind(host.session);
+  let failures = 0;
+  host.session['enterMatch'] = async (certificate) => {
+    if (certificate && failures++ === 0) throw new Error('Disk full');
+    return enter(certificate);
+  };
+  expect(host.session.startMatch()).toBeNull();
+  for (const player of [host, guest])
+    await player.until('a match', status('playing'));
+  expect(failures).toBeGreaterThan(1);
+  await play([host, guest], 2);
+});
+
+test('a broken certificate does not open the settings again', async () => {
+  const [host] = (await gather(lab, 2)) as [Player];
+  host.session['isCertified'] = true;
+  host.session['open'](new Uint8Array([1]));
+  await pause(50);
+  expect(host.session.nextGame({ ...toy, settings: { laps: 9 } })).toBe(
+    'match-running',
+  );
+});
+
 test('other settings while the last signature is checked end the start', async () => {
   const [host, guest] = (await gather(lab, 2)) as [Player, Player];
   const propose = host.session['propose'].bind(host.session);
