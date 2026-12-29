@@ -7,7 +7,6 @@
   import GameChooser from '../components/GameChooser.svelte';
   import NetworkChoice from '../components/NetworkChoice.svelte';
   import RoomLayout from '../components/RoomLayout.svelte';
-  import type { TableSeat } from '../components/RoomTable.svelte';
   import { finishedMatch } from '../games/session';
   import RulesLink from '../components/RulesLink.svelte';
   import {
@@ -26,6 +25,7 @@
   } from '../lib/connection/status';
   import {
     onlineTable,
+    removalConsent,
     ROOM_SERVICE,
     toastController,
   } from '../lib/connection/store';
@@ -92,6 +92,7 @@
     if (
       mine &&
       table?.view &&
+      !(table.game === 'color-cards' && room?.match?.watching) &&
       table.game &&
       (room!.matchStatus === 'playing' || room!.matchStatus === 'paused')
     )
@@ -103,23 +104,31 @@
     mine && table?.game ? getGameById(table.game) : invited,
   );
   const game = $derived(current ?? GAME_CATALOG.at(-1)!);
-  const seats = $derived<readonly TableSeat[]>(mine ? room!.seats : []);
+  const seats = $derived(
+    mine
+      ? room!.seats.map((seat) =>
+          seat.name ? seat : { ...seat, name: t('unnamedPlayer') },
+        )
+      : [],
+  );
   const local = $derived(
-    mine ? (room!.seats.find((seat) => seat.isLocal) ?? null) : null,
+    mine ? (seats.find((seat) => seat.isLocal) ?? null) : null,
   );
   const host = $derived(
-    mine ? (room!.seats.find((seat) => seat.role === 'host') ?? null) : null,
+    mine ? (seats.find((seat) => seat.role === 'host') ?? null) : null,
   );
   const isHost = $derived(local?.role === 'host');
-  const others = $derived(
-    mine ? room!.seats.filter((seat) => !seat.isLocal) : [],
-  );
+  const others = $derived(mine ? seats.filter((seat) => !seat.isLocal) : []);
   const count = $derived(seats.length);
   const overCapacity = $derived(count > game.maxPlayers);
   const allReady = $derived(seats.every(({ ready }) => ready));
   const allLinked = $derived(seats.every(({ connected }) => connected));
   const door = $derived(mine && table ? doorState(table) : null);
-  const notice = $derived(mine && table ? connectionNotice(table, time) : null);
+  const notice = $derived.by(() => {
+    if (!mine || !table) return null;
+    const note = connectionNotice(table, time, $removalConsent);
+    return note?.id === 'out' ? { ...note, actions: ['leave'] as const } : note;
+  });
   const finished = $derived(room?.matchStatus === 'finished');
   const trust = $derived(
     current?.hiddenInformation === 'trusted-dealer'
@@ -430,7 +439,9 @@
           {t('roomOverCapacity', { count: game.maxPlayers })}
         </p>
       {/if}
-      {#if finished}
+      {#if notice?.id === 'out'}
+        <p>{t('roomWaitNext')}</p>
+      {:else if finished}
         <p role="status">{t('roomMatchOver')}</p>
         {#if isHost}
           <Button variant="main" big testId="room-rematch" onclick={rematch}>

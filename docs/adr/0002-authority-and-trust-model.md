@@ -34,7 +34,7 @@ If the authority leaves before opening, the match pauses. On return it must open
 - Revision 1 caught a false answer at once through one commitment per cell. That is dropped as disproportionate among friends; it can return without changing the rules module.
 
 ### 5. Color-cards [A6, A7]
-Plain trusted dealer with a CSPRNG shuffle and per-viewer projection. **No post-match audit:** revealing the seed would show every hand to everybody. We claim no verifiable shuffle. A DO dealer stays behind `DealerPort` for later; it would cost about 300 matches per day of the free quota (R-06).
+Plain trusted dealer with a CSPRNG shuffle and per-viewer projection. After a guest removal under ADR-0003, the same dealer returns the hand face down under the stock. Every seat checks the public change against the opened epoch before voting. **No post-match audit:** revealing the seed would show every hand to everybody. We claim no verifiable shuffle. A DO dealer stays behind `DealerPort` for later; it would cost about 300 matches per day of the free quota (R-06).
 
 ### 6. Text before "Ready"
 - color-cards: "Kartları oda kurucusunun cihazı dağıtır. Kurucu isterse herkesin elini görebilir."

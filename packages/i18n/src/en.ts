@@ -347,13 +347,20 @@ export const en: Record<keyof typeof tr, string> = {
   connLostLayoutTitle: 'Your fleet is not on this device',
   connLostLayoutBody:
     'Without the layout you cannot answer shots. You can resign in the menu.',
+  unnamedPlayer: 'A player',
+  connOutTitle: 'You are out of this match',
+  connOwnLoss: 'You lost connection',
+  connOwnLossDetail: 'The others may continue without you.',
+  connOutBody: 'You lost the connection and the others went on without you.',
+  cardsRemoved: 'Out of the match',
   connWatchingTitle: 'You are watching now',
   connWatchingBody: 'The others are going on without you.',
   connStalledGuestDetail: 'Ask again or leave the table.',
+  connRemovalChoice: 'If everyone agrees, the match goes on without them.',
   connRemovalWait: 'Waiting for the others to agree.',
   connRemovalAsked: 'The others want to go on without {player}.',
   connRemovalLater:
-    'If they do not return you can go on without {player} after {time}.',
+    'If they do not return you can continue without them after {time}.',
   connContinueWithout: 'Go on without {player}',
   connDeadline:
     'They lost the connection. If they are not back by {time} the match ends without a result.',

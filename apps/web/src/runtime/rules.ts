@@ -224,6 +224,10 @@ export class Engine {
   save() {
     return this.engine.checkpoint();
   }
+  private async advanceTo(epoch: number) {
+    while (this.engine.position.epoch < epoch)
+      await this.engine.openEpoch(this.engine.position.epoch + 1);
+  }
   async prepare(
     actor: number,
     action: Json,
@@ -231,8 +235,7 @@ export class Engine {
     epoch: number,
     facts: Json,
   ) {
-    while (this.engine.position.epoch < epoch)
-      await this.engine.openEpoch(this.engine.position.epoch + 1);
+    await this.advanceTo(epoch);
     const { revision, matchId } = this.engine.position;
     const prepared = await this.engine.prepare(
       name(actor),
@@ -274,6 +277,7 @@ export class Engine {
     return entry;
   }
   async apply(entry: Entry) {
+    await this.advanceTo(entry.head.epoch);
     await this.engine.applyCertified(entry);
     this.state = this.next(entry);
   }

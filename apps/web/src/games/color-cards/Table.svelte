@@ -337,7 +337,8 @@
     style:--all={rivals.length}
   >
     {#each rivals as rival (rival)}
-      {const left = $derived(table.sizes[rival]!)}
+      {const removed = $derived(table.status[rival] === 'removed')}
+      {const left = $derived(removed ? 0 : table.sizes[rival]!)}
       {const out = $derived(table.status[rival] !== 'playing')}
       <li
         class={{ turn: table.turn === rival && !table.end, out }}
@@ -359,11 +360,13 @@
             </button>
           {:else}
             <span class="count">
-              {out
-                ? t('cardsOut')
-                : left === 1 && table.catchable !== rival
-                  ? t('cardsOnlyOne')
-                  : t('cardsCount', { count: left })}
+              {removed
+                ? t('cardsRemoved')
+                : out
+                  ? t('cardsOut')
+                  : left === 1 && table.catchable !== rival
+                    ? t('cardsOnlyOne')
+                    : t('cardsCount', { count: left })}
             </span>
           {/if}
         </span>
