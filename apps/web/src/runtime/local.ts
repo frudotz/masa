@@ -7,7 +7,8 @@ import {
   Engine,
   fleetFacts,
   isDealt,
-  isTiles,
+  isBetween,
+  isWon,
   layout,
   legal,
   name,
@@ -33,10 +34,14 @@ type RecordOfPlay = {
   save: Save;
 };
 export const localKey = 'local';
-export function addWin(tally: readonly number[], result: Result | null) {
+export function addWin(
+  game: GameId,
+  tally: readonly number[],
+  result: Result | null,
+) {
+  if (!result || !isWon(game, tally.length, result)) return tally;
   return tally.map(
-    (wins, seat) =>
-      wins + Number(result?.winners.length === 1 && result.winners[0] === seat),
+    (wins, seat) => wins + Number(result.winners.includes(seat)),
   );
 }
 
@@ -106,8 +111,7 @@ export class Local {
   }
   /** A hand is over and the next one waits for somebody to deal. */
   private get between() {
-    const view = this.engine.project(null);
-    return isTiles(view) && view.table.phase === 'over' && !view.table.end;
+    return isBetween(this.engine.project(null));
   }
   get actor() {
     const { order, people } = this.record;
@@ -213,7 +217,7 @@ export class Local {
     const next = {
       ...this.record,
       save: await candidate.save(),
-      tally: addWin(tally, candidate.result()),
+      tally: addWin(game, tally, candidate.result()),
     };
     await this.store.update<RecordOfPlay>(localKey, (old) => {
       if (old?.save.checkpointHash !== save.checkpointHash)

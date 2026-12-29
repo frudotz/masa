@@ -17,6 +17,7 @@
     "@masa/game-engine": "workspace:*",
     "@masa/game-fleet": "workspace:*",
     "@masa/game-okey": "workspace:*",
+    "@masa/game-pisti": "workspace:*",
     "@masa/game-race-board": "workspace:*",
     "@masa/game-sdk": "workspace:*",
     "@masa/i18n": "workspace:*",

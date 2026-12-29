@@ -1,144 +1,18 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { expect, test } from 'vitest';
-import { hash } from '@masa/game-engine';
-import type { Json } from '@masa/game-sdk';
-import { chooseAction, okey } from '@masa/game-okey';
+import { okey } from '@masa/game-okey';
 import type { OkeyAction, OkeyView, OkeyViewEvent } from '@masa/game-okey';
-import type { Position } from '@masa/network';
 import type { Start } from '@masa/lobby';
 import { Storage } from '@masa/storage';
-import { certified } from './dealer';
+import { Deal, deal, forge } from './dealer.test-helper';
 import { tableOf } from './port';
-import type { Intent, Proposal } from './port';
-import { sha, terms } from './rules';
-import { Tiles } from './tiles';
-
-const start = 'masa-json-i1-sha256-v1:' + '0'.repeat(64);
-type Detail = {
-  view: OkeyView;
-  event: OkeyViewEvent | null;
-  digest: string;
-  common: string;
-};
-/** What a dealer sends to guest 1 who certifies this, with every digest right. */
-async function forge(
-  at: Position,
-  body: Proposal,
-  view: OkeyView,
-  event: OkeyViewEvent | null,
-) {
-  const common = 'a'.repeat(64);
-  const value = [at.start, at.revision, 1, view, event] as unknown as Json;
-  const digest = await hash(sha, 'okey-view', value);
-  const entry = { ...body, event: await certified(at, view, event, common) };
-  return { entry, detail: { view, event, digest, common } as never };
-}
-
-/** The dealer in seat 0 of the room and its guests, without a network. */
-class Deal {
-  revision = 0;
-  readonly ports: Tiles[];
-  constructor(
-    readonly people: number,
-    first = 0,
-  ) {
-    const seats = Array.from({ length: people }, (_, seat) => seat);
-    const signed = {
-      ...terms('okey', first),
-      match: 'm',
-      room: 'r',
-      authority: 0,
-    } as unknown as Start;
-    this.ports = seats.map(
-      (me) =>
-        new Tiles(tableOf(signed, me, seats, new Storage(new IDBFactory()))!),
-    );
-  }
-  get at() {
-    const members = this.ports.map(({ table }) => table.me);
-    const revision = this.revision + 1;
-    return { start, epoch: 1, revision, at: 1, members } as unknown as Position;
-  }
-  get table() {
-    return this.ports[0]!.view!.table;
-  }
-  async sign(port: Tiles, action: OkeyAction) {
-    const { payload, opening } = (await port.submit(this.at, action))!;
-    const { epoch, revision } = this.at;
-    const intent: Intent = {
-      kind: 'ACTION',
-      room: 'r',
-      start,
-      epoch,
-      revision,
-      previous: start,
-      actionId: revision,
-      seat: port.table.me,
-      payload,
-    };
-    return { intent, opening: opening as Json };
-  }
-  async entry(intent: Intent = null, opening?: Json) {
-    const { at, ports } = this;
-    const [dealer] = ports as [Tiles];
-    const decision = await dealer.decide(at, intent, opening);
-    if (!decision) return null;
-    const body = decision as unknown as Proposal;
-    const { secret } = decision;
-    const detail = (seat: number) =>
-      dealer.detail(secret, seat) as unknown as Detail;
-    const answers = await Promise.all(
-      ports
-        .slice(1)
-        .map((port) =>
-          port.check(at, body, intent, detail(port.table.me) as never),
-        ),
-    );
-    const commit = async () => {
-      for (const port of ports)
-        await port.apply(
-          at,
-          body,
-          intent,
-          port === dealer ? secret : (detail(port.table.me) as never),
-        );
-      this.revision++;
-    };
-    return { body, answers, detail, commit };
-  }
-  /** One move: a bot's if one is on turn, and otherwise what a bot would do in that place. */
-  async step(): Promise<OkeyViewEvent> {
-    const own = await this.entry();
-    if (own) {
-      expect(own.answers.every(Boolean)).toBe(true);
-      await own.commit();
-    } else {
-      const { phase, turn } = this.table;
-      const port =
-        phase === 'over'
-          ? this.ports.at(-1)!
-          : this.ports.find((item) => item.seat === turn)!;
-      const action = chooseAction(port.view!)!;
-      const { intent, opening } = await this.sign(port, action);
-      const entry = (await this.entry(intent, opening))!;
-      expect(entry.answers.every(Boolean), JSON.stringify(action)).toBe(true);
-      await entry.commit();
-    }
-    return this.ports[0]!.events[0] as OkeyViewEvent;
-  }
-}
-async function deal(people: number, first = 0) {
-  const game = new Deal(people, first);
-  const entry = (await game.entry())!;
-  expect(entry.answers.every(Boolean)).toBe(true);
-  await entry.commit();
-  return game;
-}
+import type { Proposal } from './port';
+import { terms } from './rules';
 
 test('empty chairs get bots, and two people sit opposite each other', () => {
   const at = (people: number) => {
-    const { order, bots } = new Deal(people).ports[0]!.table;
+    const { order, bots } = new Deal('okey', people).ports[0]!.table;
     return { order, bots };
   };
   expect(at(2)).toEqual({ order: [0, 7, 1, 6], bots: [7, 6] });
@@ -155,7 +29,7 @@ test('empty chairs get bots, and two people sit opposite each other', () => {
 test.each([2, 3, 4])(
   'honest matches with %i people pass every check',
   async (people) => {
-    const game = await deal(people, people - 1);
+    const game = await deal('okey', people, people - 1);
     const seen = new Set<string>();
     while (!game.table.end) {
       const { action, actor } = await game.step();
@@ -172,7 +46,7 @@ test.each([2, 3, 4])(
 );
 
 test('nobody gets another hand, the stock or where a drawn tile came from', async () => {
-  const game = await deal(3);
+  const game = await deal('okey', 3);
   for (let i = 0; i < 40 && !game.table.result; i++) {
     const before = game.ports.map(({ view }) => view!.hand);
     const { action, actor } = await game.step();
@@ -190,7 +64,7 @@ test('nobody gets another hand, the stock or where a drawn tile came from', asyn
 });
 
 test('a guest refuses what does not follow from the move', async () => {
-  const game = await deal(2);
+  const game = await deal('okey', 2);
   const signed = await game.sign(game.ports[0]!, {
     type: 'discard',
     tile: game.ports[0]!.view!.hand[0]!,
@@ -206,7 +80,7 @@ test('a guest refuses what does not follow from the move', async () => {
     const forged = { ...honest.view.table, ...table };
     const view = { ...honest.view, table: forged };
     const happened = { ...honest.event!, table: forged, ...event };
-    const sent = await forge(game.at, entry.body, view, happened);
+    const sent = await forge('okey', game.at, entry.body, view, happened);
     return guest.check(game.at, sent.entry, intent, sent.detail);
   };
   const { table } = honest.view;
@@ -231,7 +105,7 @@ test('a guest refuses what does not follow from the move', async () => {
 });
 
 test('a bot neither deals nor gives up, and nobody plays for it', async () => {
-  const game = await deal(2);
+  const game = await deal('okey', 2);
   // The first player may show the indicator before throwing.
   while (game.table.turn === 0) await game.step();
   const guest = game.ports[1]!;
@@ -247,6 +121,7 @@ test('a bot neither deals nor gives up, and nobody plays for it', async () => {
     result: { winners: [0, 1, 6] },
   } as unknown as Proposal;
   const sent = await forge(
+    'okey',
     game.at,
     body,
     { ...view, table },
@@ -259,7 +134,7 @@ test('a bot neither deals nor gives up, and nobody plays for it', async () => {
 });
 
 test('two guests cannot be shown different tables for one entry', async () => {
-  const game = new Deal(3);
+  const game = new Deal('okey', 3);
   const { at } = game;
   const entry = (await game.entry())!;
   const { view } = entry.detail(1);
@@ -267,7 +142,7 @@ test('two guests cannot be shown different tables for one entry', async () => {
     (tile) => tile !== view.table.indicator && !view.hand.includes(tile),
   )!;
   const other = { ...view, table: { ...view.table, indicator: free } };
-  const sent = await forge(at, entry.body, other, null);
+  const sent = await forge('okey', at, entry.body, other, null);
   const guest = game.ports[1]!;
   // The deal is possible, but the others vote on an entry for another table.
   expect(await guest.check(at, sent.entry, null, sent.detail)).toBe(true);
@@ -279,9 +154,10 @@ test('two guests cannot be shown different tables for one entry', async () => {
 
 test('a bot cannot show or finish with a tile that the guest holds', async () => {
   // A bot begins, and the guest is to hold the other copy of the indicator.
-  let game = await deal(2, 1);
+  let game = await deal('okey', 2, 1);
   const twin = () => (game.table.indicator + 52) % 104;
-  while (!game.ports[1]!.view!.hand.includes(twin())) game = await deal(2, 1);
+  while (!game.ports[1]!.view!.hand.includes(twin()))
+    game = await deal('okey', 2, 1);
   const guest = game.ports[1]!;
   const view = guest.view!;
   const act = async (action: OkeyAction, own: OkeyView) => {
@@ -304,6 +180,7 @@ test('a bot cannot show or finish with a tile that the guest holds', async () =>
     const seen = { ...event, table, drawn: null, hand: null } as never;
     const body = { event: '', result: null } as unknown as Proposal;
     const sent = await forge(
+      'okey',
       game.at,
       body,
       okey.reduceView(own, seen, 0),
