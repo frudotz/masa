@@ -159,6 +159,26 @@ test('somebody away: who, until when, and what the others can do', () => {
   expect(connectionNotice(dealer, time)?.body).toBe('connDealerAway');
 });
 
+test('Okey waits for its fourth player and does not ask to go on without', () => {
+  const removal = { possible: true, asked: false, chosen: false, from: 0 };
+  const away = (room: Parts) =>
+    connectionNotice(at(room, { game: 'okey' }), time);
+  expect(
+    away({ waitingForSeat: 1, match: { removal, deadline: 9 } }),
+  ).toMatchObject({
+    body: 'connFourAway',
+    params: { player: 'Can', time: 'at 9' },
+    actions: ['retry', 'leave'],
+  });
+  // With two people the host may end it at once.
+  expect(
+    away({ waitingForSeat: 1, match: { removal: null, deadline: 9 } }),
+  ).toMatchObject({ actions: ['retry', 'end', 'leave'] });
+  expect(
+    away({ waitingForSeat: 0, seats: asGuest, match: { deadline: 9 } })?.body,
+  ).toBe('connTileDealerAway');
+});
+
 test('the quota says when it comes back, a used-up room says so', () => {
   const full = at(
     { mode: 'quota-exhausted', service: stopped('quota', 42) },
@@ -226,6 +246,15 @@ test('how a match ended that the board does not show', () => {
       at({ match: { ended: 'left' }, seats: [guest] }, { game: 'color-cards' }),
     )?.reason,
   ).toBe('endDealerLost');
+  for (const ended of ['left', 'no-result']) {
+    const okey = { game: 'okey' };
+    expect(brokenOff(at({ match: { ended } }, okey))?.reason).toBe(
+      'endFourLeft',
+    );
+    expect(
+      brokenOff(at({ match: { ended }, seats: [guest] }, okey))?.reason,
+    ).toBe('endTileDealerLost');
+  }
 });
 
 test('a fleet match says nothing until its verdict is there', () => {

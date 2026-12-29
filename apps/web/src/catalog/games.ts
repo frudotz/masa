@@ -6,7 +6,7 @@ export type HiddenInfoModel = 'open' | 'per-player-commit' | 'trusted-dealer';
 export interface SupportedModes {
   readonly online: boolean;
   readonly bots: boolean;
-  /** Everybody on this device: only games without secrets. */
+  /** Several people on this device. With secrets, a cover asks to hand the device over. */
   readonly hotseat: boolean;
 }
 
@@ -18,6 +18,8 @@ export interface GameManifest {
   readonly maxPlayers: number;
   readonly supportedModes: SupportedModes;
   readonly hiddenInformation: HiddenInfoModel;
+  /** The rules need every chair: bots take those that stay empty, also in a room. */
+  readonly botsFill?: boolean;
   /** Whether the rules know `offer-draw`. Every game knows `resign`. */
   readonly drawOffers: boolean;
   /** Board, rules and texts of one game, in a chunk of their own. */
@@ -91,7 +93,22 @@ export const GAME_CATALOG: readonly GameManifest[] = [
     drawOffers: true,
     loadUi: async () => (await import('../games/checkers/ui')).ui,
   },
+  {
+    ...hidden,
+    gameId: 'okey',
+    nameKey: 'gameOkeyName',
+    minPlayers: 4,
+    maxPlayers: 4,
+    supportedModes: { online: true, bots: true, hotseat: true },
+    hiddenInformation: 'trusted-dealer',
+    botsFill: true,
+    loadUi: async () => (await import('../games/okey/ui')).ui,
+  },
 ];
+
+/** How many people have to come before a room can start. */
+export const peopleNeeded = ({ botsFill, minPlayers }: GameManifest) =>
+  botsFill ? 2 : minPlayers;
 
 export function getGameById(gameId: string): GameManifest | undefined {
   return GAME_CATALOG.find((game) => game.gameId === gameId);

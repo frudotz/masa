@@ -226,6 +226,9 @@
   .fleet .thing {
     width: 52%;
   }
+  .stage.okey .thing {
+    width: 33%;
+  }
   .color-cards .thing {
     width: 34%;
   }

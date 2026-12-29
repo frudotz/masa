@@ -33,8 +33,9 @@
     backgammon: { x: 454, y: 14, w: 456, r: 1, up: [420, 18, 356] },
     fleet: { x: 58, y: 446, w: 326, r: 2, up: [30, 700, 350] },
     chess: { x: 966, y: 16, w: 252, r: -2, up: [96, 434, 204] },
-    'color-cards': { x: 540, y: 436, w: 284, r: 0, up: [452, 690, 290] },
-    checkers: { x: 972, y: 350, w: 254, r: 3, up: [478, 372, 236] },
+    'color-cards': { x: 722, y: 440, w: 222, r: 0, up: [488, 612, 216] },
+    okey: { x: 420, y: 462, w: 280, r: -2, up: [448, 812, 286] },
+    checkers: { x: 972, y: 350, w: 254, r: 3, up: [496, 352, 200] },
   };
 
   let code = $state('');
@@ -334,7 +335,7 @@
       display: flex;
       align-items: center;
       width: 100%;
-      height: calc((100dvh - 194px) / 6);
+      height: calc((100dvh - 194px) / 7);
       min-height: 122px;
     }
     .thing {
@@ -357,6 +358,10 @@
     .color-cards .thing {
       width: 176px;
       margin-left: -30px;
+    }
+    .okey .thing {
+      width: 196px;
+      margin-left: -52px;
     }
     .checkers .thing {
       width: 142px;

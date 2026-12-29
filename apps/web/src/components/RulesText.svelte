@@ -3,6 +3,7 @@
   import { cardColours, cardShapes, colourOrder } from '../art/cards';
   import { discArt } from '../art/checkers';
   import { checkerArt } from '../art/tavla';
+  import { tileColours, tileShapes } from '../art/okey';
   import { pen } from '../art/notebook';
   import { raceColours } from '../art/race';
   import { tLocale } from '../lib/i18n';
@@ -12,6 +13,7 @@
   let { gameId }: { gameId: string } = $props();
 
   const t = (key: MessageKey): string => tLocale($preferences.locale, key);
+  const colours = ['red', 'yellow', 'blue', 'black'] as const;
   const texts = $derived(loadRules($preferences.locale));
 </script>
 
@@ -30,6 +32,13 @@
     {:else if gameId === 'backgammon'}
       <!-- eslint-disable-next-line svelte/no-at-html-tags -- our own constant drawing -->
       {@html checkerArt(i % 2 ? 1 : 0)}
+    {:else if gameId === 'okey'}
+      {const colour = $derived(colours[i % 4]!)}
+      <path
+        transform="scale(3.4)"
+        d={tileShapes[colour]}
+        fill={tileColours[colour]}
+      />
     {:else if gameId === 'fleet'}
       <path
         d="M-34-36L36 34M32-38L-36 38"

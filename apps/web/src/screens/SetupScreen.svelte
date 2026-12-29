@@ -36,33 +36,41 @@
 
   /* Nothing here speaks to the room service: a room costs free quota, so it is made only when
      the player asks for one. */
-  let bots = $state(1);
+  let added = $state(1);
+  /** On this device, in a game where bots take the empty chairs. */
+  let people = $state(1);
   let choosing = $state(false);
   let name = $state('');
   let creating = $state(false);
   let saved = $state(false);
   let error = $state.raw<ReturnType<typeof roomErrorMessage> | null>(null);
 
-  const seats = $derived<TableSeat[]>([
-    {
-      name: $preferences.nickname,
-      role: 'host',
+  const bots = $derived(game.botsFill ? game.maxPlayers - people : added);
+  const seats = $derived.by(() => {
+    const seat = (name: string, role: TableSeat['role']): TableSeat => ({
+      name,
+      role,
       ready: true,
       connected: true,
-      isLocal: true,
-    },
-    ...Array.from({ length: bots }, (_, i) => ({
-      name: `Masa Bot ${i + 1}`,
-      role: 'bot' as const,
-      ready: true,
-      connected: true,
-      isLocal: false,
-    })),
-  ]);
+      isLocal: role === 'host',
+    });
+    const near = [
+      seat($preferences.nickname, 'host'),
+      ...Array.from({ length: people - 1 }, (_, i) =>
+        seat(t('roomSecondPlayer', { number: i + 2 }), 'guest'),
+      ),
+    ];
+    const others = Array.from({ length: bots }, (_, i) =>
+      seat(`Masa Bot ${i + 1}`, 'bot'),
+    );
+    // Two people sit opposite each other.
+    if (people === 2 && bots === 2) near.splice(1, 0, others.shift()!);
+    return [...near, ...others];
+  });
   const count = $derived(seats.length);
   const trust = $derived(
     game.hiddenInformation === 'trusted-dealer'
-      ? t('noticeCardHostBody')
+      ? t(gameId === 'okey' ? 'noticeTileHostBody' : 'noticeCardHostBody')
       : game.hiddenInformation === 'per-player-commit'
         ? t('noticeFleetBody')
         : null,
@@ -70,7 +78,8 @@
 
   $effect(() => {
     const id = gameId;
-    bots = 1;
+    added = 1;
+    people = 1;
     saved = false;
     error = null;
     if (getGameById(id))
@@ -171,22 +180,53 @@
       big
       disabled={count < game.minPlayers}
       testId="room-start"
-      onclick={() => startBots(game.gameId, count)}
+      onclick={() =>
+        people > 1
+          ? startShared(game.gameId, people, bots)
+          : startBots(game.gameId, count)}
     >
-      {count < game.minPlayers ? t('roomNeedOne') : t('setupBots')}
+      {count < game.minPlayers
+        ? t('roomNeedOne')
+        : people > 1
+          ? t('setupPeople', { count: people })
+          : t('setupBots')}
     </Button>
     <div class="row">
+      {#if game.botsFill}
+        {#if people < game.maxPlayers}
+          <Button
+            variant="quiet"
+            testId="room-add-person"
+            onclick={() => people++}
+          >
+            {t('setupAddPerson')}
+          </Button>
+        {/if}
+        {#if people > 1}
+          <Button
+            variant="quiet"
+            testId="room-remove-person"
+            onclick={() => people--}
+          >
+            {t('setupRemovePerson')}
+          </Button>
+        {/if}
+      {/if}
       {#if count < game.maxPlayers}
-        <Button variant="quiet" testId="room-add-bot" onclick={() => bots++}>
+        <Button variant="quiet" testId="room-add-bot" onclick={() => added++}>
           {t('roomAddBot')}
         </Button>
       {/if}
-      {#if bots > 1}
-        <Button variant="quiet" testId="room-remove-bot" onclick={() => bots--}>
+      {#if !game.botsFill && added > 1}
+        <Button
+          variant="quiet"
+          testId="room-remove-bot"
+          onclick={() => added--}
+        >
           {t('roomRemoveBot')}
         </Button>
       {/if}
-      {#if game.supportedModes.hotseat}
+      {#if game.supportedModes.hotseat && !game.botsFill}
         <Button
           variant="quiet"
           testId="room-same-device"

@@ -34,6 +34,18 @@ reason names as `{about}`.
   without hitting on the way, the way without a hit is taken; to hit, go to that point first.
 - Checkers keep their identity in `art/tavla.ts`, so that they glide; the rules only know counts.
 
+## Okey
+
+- `rack.ts` is the player's rack: which tile stands in which row, in quarters of a tile. Tiles that
+  touch are a group. It lives in `localStorage` (`masa-okey-racks`), is found again by its tiles, and
+  is never part of an intent. `finish` sends the groups as sets, without places or rows.
+- A finish first tries the groups on the rack, then `layoutFor`. If neither wins, one line says why.
+- Seat + 1 sits to the right, as in the coffee house: throw to the lower right, take from the lower
+  left.
+- `data-ask` on the table says what is asked of this player: `draw`, `discard` or `deal`.
+- With several people on one device `TableScreen` covers the table until the next one uncovers it.
+  Nothing hidden is in the page while the cover lies there.
+
 ## Games with hidden cards or ships
 
 - A table only ever gets its own cards or ships in `view`. Of the others it draws a number of backs or
@@ -71,4 +83,4 @@ than eight events at once, jumps straight to `view`. A reconnect therefore needs
 - A match on this device is kept in IndexedDB and goes on after a reload.
 - Without `VITE_ROOM_SERVICE` (an https origin) online play is off, and the built page's content
   security policy allows no address but its own.
-- Bots live in `src/runtime/bots.ts`. Online rooms have no bots.
+- Bots live in `src/runtime/bots.ts`. Online, only Okey has bots.
