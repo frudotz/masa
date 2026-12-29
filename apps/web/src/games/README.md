@@ -46,6 +46,22 @@ reason names as `{about}`.
 - With several people on one device `TableScreen` covers the table until the next one uncovers it.
   Nothing hidden is in the page while the cover lies there.
 
+## 101
+
+- Reuses the rack of Okey with its own key (`masa-okey-101-racks`), three shelves on an upright phone.
+- `space.ts` gives everything a box for the window, `cloth.ts` lays the sets inside the cloth and picks
+  the largest tile that fits. `read.test.ts` lays out whole matches at ten window sizes: nothing
+  overlaps or leaves the cloth. If a rule changes how much can lie there, run it first.
+- `read.ts` reads the rack: groups that are sets count for "Açılacak". What cannot be laid is said in a
+  line, never sent.
+- A tile from the left is only lifted at first. `held` keeps it with the moves tried since, worked out
+  with the module's own `applyMove`. One `take` with all of them is sent when the tile lies in a set;
+  until then "Geri koy" undoes everything and nobody else has heard of it.
+- A throw that `fine` puts a price on is asked about first. The last tile of a hand is free.
+- `sheet.ts` keeps the lines of the score paper on this device (`masa-okey-101-sheet`). The rules only
+  know totals, so on another device earlier hands are one line.
+- `data-ask`: `draw`, `use` (a tile is lifted), `discard` or `deal`.
+
 ## Pişti
 
 - `art/pack.ts` draws the 52 cards; `Table.svelte` lays them out from `space`, in units of a card.
@@ -92,4 +108,5 @@ than eight events at once, jumps straight to `view`. A reconnect therefore needs
 - A match on this device is kept in IndexedDB and goes on after a reload.
 - Without `VITE_ROOM_SERVICE` (an https origin) online play is off, and the built page's content
   security policy allows no address but its own.
-- Bots live in `src/runtime/bots.ts`. Online, only Okey and Pişti have bots.
+- Bots live in `src/runtime/bots.ts`. Online, only Okey, 101 and Pişti have bots. 101 thinks in
+  `bot.worker.ts`, as a decision can take longer than a frame.
