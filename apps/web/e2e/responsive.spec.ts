@@ -29,6 +29,7 @@ const ON_SCREEN: Readonly<Record<string, readonly string[]>> = {
     'okey-line',
     'turn',
   ],
+  batak: ['batak-hand', 'batak-sheet', 'batak-rival-1', 'turn'],
   pisti: [
     'pisti-hand',
     'pisti-pile',

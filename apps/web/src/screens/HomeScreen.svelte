@@ -31,11 +31,12 @@
   > = {
     'race-board': { x: 44, y: 18, w: 354, r: -3, up: [30, 18, 350] },
     backgammon: { x: 454, y: 14, w: 456, r: 1, up: [420, 18, 356] },
-    fleet: { x: 42, y: 452, w: 280, r: 2, up: [24, 704, 344] },
+    fleet: { x: 26, y: 452, w: 245, r: 2, up: [24, 704, 344] },
     chess: { x: 966, y: 16, w: 252, r: -2, up: [96, 434, 204] },
-    'color-cards': { x: 766, y: 440, w: 176, r: 0, up: [396, 606, 176] },
-    okey: { x: 346, y: 466, w: 230, r: -2, up: [470, 802, 240] },
-    pisti: { x: 594, y: 446, w: 168, r: 3, up: [604, 606, 170] },
+    'color-cards': { x: 810, y: 442, w: 150, r: 0, up: [396, 606, 176] },
+    okey: { x: 284, y: 466, w: 193, r: -2, up: [560, 814, 214] },
+    batak: { x: 486, y: 442, w: 154, r: -4, up: [386, 804, 162] },
+    pisti: { x: 648, y: 446, w: 154, r: 3, up: [604, 606, 170] },
     checkers: { x: 972, y: 350, w: 254, r: 3, up: [496, 352, 200] },
   };
 
@@ -337,7 +338,7 @@
       display: flex;
       align-items: center;
       width: 100%;
-      height: calc((100dvh - 194px) / 8);
+      height: calc((100dvh - 194px) / 9);
       min-height: 122px;
     }
     .thing {
@@ -365,6 +366,7 @@
       width: 196px;
       margin-left: -52px;
     }
+    .batak .thing,
     .pisti .thing {
       width: 176px;
       margin-left: -36px;

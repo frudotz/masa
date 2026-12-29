@@ -59,7 +59,9 @@
     maxPlayers <= 2
       ? [near, far]
       : maxPlayers <= 4
-        ? [near, left(260), far, right(260)]
+        ? gameId === 'batak'
+          ? [near, right(260), far, left(260)]
+          : [near, left(260), far, right(260)]
         : [near, left(370), left(150), far, right(150), right(370)],
   );
   const vinyl = { fill: '#2f6f73', dark: '#173f42', light: '#7db4b5' };
@@ -68,7 +70,7 @@
 
   /** Two people sit opposite each other, also where four could. */
   const chairOf = (seat: number): number =>
-    ['race-board', 'pisti'].includes(gameId) &&
+    ['race-board', 'pisti', 'batak'].includes(gameId) &&
     seats.length === 2 &&
     maxPlayers === 4
       ? seat * 2
@@ -234,6 +236,7 @@
     width: 33%;
   }
   .color-cards .thing,
+  .batak .thing,
   .pisti .thing {
     width: 34%;
   }
