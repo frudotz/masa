@@ -18,6 +18,7 @@
   import { finishedMatch } from '../games/session';
   import type { TableSeat } from '../components/RoomTable.svelte';
   import RuleChoice from '../components/RuleChoice.svelte';
+  import Partners from '../components/Partners.svelte';
   import RuleNote from '../components/RuleNote.svelte';
   import RulesLink from '../components/RulesLink.svelte';
   import {
@@ -525,6 +526,9 @@
       {/if}
     {:else if mine && room!.gameId && !rules}
       <p role="alert" data-testid="rules-unknown">{t('rulesUnknown')}</p>
+    {/if}
+    {#if current && rules}
+      <Partners gameId={current.gameId} {rules} seats={chairs} />
     {/if}
 
     <div class="start">

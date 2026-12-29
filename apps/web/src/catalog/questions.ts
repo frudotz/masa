@@ -147,6 +147,14 @@ export const okeyQuestions: readonly RuleQuestion[] = [
 ];
 export const okey101Questions: readonly RuleQuestion[] = [
   ask<(typeof okey101Options)[0]>(
+    { id: 'form', values: ['solo', 'pairs'], default: 'solo' },
+    'okey101FormAsk',
+    {
+      solo: { label: 'okey101FormSolo', hint: 'okey101FormSoloHint' },
+      pairs: { label: 'okey101FormPairs', hint: 'okey101FormPairsHint' },
+    },
+  ),
+  ask<(typeof okey101Options)[1]>(
     { id: 'hands', values: [9, 5, 3], default: 9 },
     'okey101HandsAsk',
     {
@@ -155,7 +163,7 @@ export const okey101Questions: readonly RuleQuestion[] = [
       3: { label: 'okey101Hands3' },
     },
   ),
-  ask<(typeof okey101Options)[1]>(
+  ask<(typeof okey101Options)[2]>(
     { id: 'rising', values: ['no', 'yes'], default: 'no' },
     'okey101RisingAsk',
     {

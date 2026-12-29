@@ -84,6 +84,8 @@
     return t(outcome.reason, {
       player: match.names[winner]!,
       other: match.names[winner === 0 ? 1 : 0]!,
+      // Who won with them, where two did.
+      partner: match.names[outcome.winners[1] ?? winner]!,
       about: match.names[outcome.about ?? 0]!,
       ...outcome.values,
     });
