@@ -111,6 +111,25 @@ export function optionsFor(game: GameId, input?: unknown): Options | null {
   const known = manifestOf(game).options ?? [];
   return input === undefined ? defaultsOf(known) : readOptions(known, input);
 }
+const addedRule: Readonly<Partial<Record<GameId, string>>> = {
+  'color-cards': 'stack',
+  okey: 'colour',
+  'okey-101': 'rising',
+};
+
+/** Older local saves can predate these choices. The signed room format stays strict. */
+export function savedOptionsFor(game: GameId, input: unknown): Options | null {
+  const current = optionsFor(game, input);
+  if (current) return current;
+  const added = addedRule[game];
+  const declared = manifestOf(game).options;
+  if (!added || !declared) return null;
+  const saved = readOptions(
+    declared.filter(({ id }) => id !== added),
+    input,
+  );
+  return saved && { ...defaultsOf(declared), ...saved };
+}
 /** What every seat signs. A game without options has the settings it always had. */
 export function terms(game: GameId, first = 0, options = optionsFor(game)!) {
   const { information, version: rules, options: known } = manifestOf(game);

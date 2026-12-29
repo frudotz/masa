@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { expect, test } from 'vitest';
 import { Deal, deal } from './dealer.test-helper';
-import { readSettings, terms } from './rules';
+import { readSettings, savedOptionsFor, terms } from './rules';
 
 /* The length of a match is chosen at the table and signed in START. */
 const okeyEnd = ({ scores }: { scores: readonly number[] }) =>
@@ -90,3 +90,16 @@ test.each([
   expect(readSettings(game, { first: 0, options })).toBeNull();
   expect(readSettings(game, terms(game).settings)).not.toBeNull();
 });
+
+test.each([
+  ['color-cards', {}, { stack: 'no' }],
+  ['okey', { points: 10 }, { points: 10, colour: 'no' }],
+  ['okey-101', { hands: 3 }, { hands: 3, rising: 'no' }],
+] as const)(
+  '%s fills the new option only for a valid older local save',
+  (game, old, expected) => {
+    expect(savedOptionsFor(game, old)).toEqual(expected);
+    expect(savedOptionsFor(game, { ...old, unknown: true })).toBeNull();
+    expect(readSettings(game, { first: 0, options: old })).toBeNull();
+  },
+);

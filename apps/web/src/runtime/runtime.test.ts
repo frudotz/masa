@@ -15,7 +15,7 @@ import { Runtime } from './index';
 import type { GameId, Snapshot, Action, Rules } from './index';
 import { readPair, unpack } from '../../../../packages/network/src/packet';
 import { okey } from '@masa/game-okey';
-import type { OkeyView } from '@masa/game-okey';
+import type { OkeyState, OkeyView } from '@masa/game-okey';
 import type { Okey101View } from '@masa/game-okey-101';
 import type { PistiView } from '@masa/game-pisti';
 import { batak } from '@masa/game-batak';
@@ -848,6 +848,47 @@ test('a local match keeps its rules, and one saved without any goes on with the 
   expect(await before.act({ type: 'pass' })).toBe('accepted');
   await until(before, (s) => s.revision > 2, 'the bots go on');
 }, 30000);
+
+test('a saved short Okey match keeps its points when the colour option is added', async () => {
+  const storage = new Storage(new IDBFactory());
+  const client = new Runtime({ storage, thinkMs: 1e6 });
+  clients.add(client);
+  await client.startLocal('okey', [{ name: 'A' }, ...bots(3)], {
+    points: 10,
+    colour: 'yes',
+  });
+  type Saved = { options: Rules; save: Checkpoint<OkeyState> };
+  const record = (await storage.update<Saved>('local'))!;
+  const players = record.save.state.table.players;
+  const old = await Authority.create(okey, sha, {
+    matchId: 'old-okey',
+    players,
+    epoch: 1,
+    at: 0,
+    config: { players, points: 10 },
+    facts: deck,
+  });
+  const save = await old.checkpoint();
+  await storage.update<Saved>('local', () => ({
+    ...record,
+    save,
+    options: { points: 10 },
+  }));
+
+  const again = new Runtime({ storage, thinkMs: 1e6 });
+  clients.add(again);
+  expect(await again.restoreLocal()).toBe(true);
+  expect(again.getSnapshot().rules).toEqual({ points: 10, colour: 'no' });
+  const { table } = again.getSnapshot().view as OkeyView;
+  expect(table.options).toBeUndefined();
+  expect(table.scores).toEqual([10, 10, 10, 10]);
+  expect(await again.act({ type: 'resign' })).toBe('accepted');
+  await again.rematch();
+  expect((again.getSnapshot().view as OkeyView).table.options).toEqual({
+    points: 10,
+    colour: 'no',
+  });
+});
 
 test('a Tavla pair and a turn in its own order survive a reload', async () => {
   const players = await table('backgammon');

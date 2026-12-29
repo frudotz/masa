@@ -13,6 +13,7 @@ import {
   legal,
   name,
   optionsFor,
+  savedOptionsFor,
   player,
   rollFacts,
   rotate,
@@ -97,7 +98,7 @@ export class Local {
     const record = await store.update<RecordOfPlay>(localKey);
     if (!record) return null;
     const { game, save, order, first } = record;
-    const options = optionsFor(game, record.options);
+    const options = savedOptionsFor(game, record.options);
     if (!options) return null;
     return new Local(
       store,
