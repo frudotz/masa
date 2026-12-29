@@ -401,3 +401,9 @@ it('offers the higher opening when a complete layout misses the rising minimum',
   expect(next.table.openings?.sets).toBe(120);
   expect(next.hands[0]).toHaveLength(2);
 });
+
+it('fines a false joker that can complete an ambiguous three-colour group', () => {
+  const group = row([8, 21, wild], [8, 21, 34]);
+  const state = position([105, 2], null, [group]);
+  expect(act(state, discard(105)).table.fines[0]).toBe(101);
+});
