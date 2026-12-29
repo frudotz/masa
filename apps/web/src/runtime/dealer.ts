@@ -25,12 +25,17 @@ type Happened = {
   readonly actor: number;
   readonly action: Action;
 };
-type Delivery<V, E> = { view: V; event: E | null; digest: string };
+type Delivery<V, E> = {
+  view: V;
+  event: E | null;
+  digest: string;
+  /** Opens the certified event. Everybody at the table gets the same one. */
+  common: string;
+};
 type Private<V, E> = {
   deal: readonly number[] | null;
   entry: Entry | null;
   deliveries: readonly Delivery<V, E>[];
-  salt: string;
 };
 /** Openings of the moves this seat signed for its newest revision. */
 type Openings = {
@@ -40,6 +45,21 @@ type Openings = {
 /** Moves that nobody may ask for, and that a bot never makes. */
 const ownUse = ['remove-seat'];
 const peopleOnly = ['deal', 'resign'];
+
+/**
+ * What the entry certifies: the move and the table that everybody sees. All votes cover it, so
+ * the dealer cannot show two guests different tables. The salt keeps it from outsiders.
+ */
+export function certified(
+  at: Position,
+  { table }: Seen,
+  event: Happened | null,
+  common: string,
+) {
+  const happened = event && [event.actor, event.action];
+  const value = [happened, table] as unknown as Json;
+  return eventDigest(sha, 'hidden', at, value, common);
+}
 
 /**
  * A game with a trusted dealer. Only the dealer instantiates a full engine, and the deal itself is
@@ -173,6 +193,7 @@ export abstract class Dealer<V extends Seen, E extends Happened> extends Port {
     }
     if (!entry && !deal) return null;
     const next = entry ? engine.next(entry) : engine.state;
+    const common = salt();
     const deliveries = await Promise.all(
       order.map(async (seat) => {
         const view = engine.rules.project(next, player(seat)) as V;
@@ -186,17 +207,17 @@ export abstract class Dealer<V extends Seen, E extends Happened> extends Port {
           view,
           event,
           digest: await this.digest(at, seat, view, event),
+          common,
         };
       }),
     );
-    const secret: Private<V, E> = { entry, deal, deliveries, salt: salt() };
+    const secret: Private<V, E> = { entry, deal, deliveries };
     return {
-      event: await eventDigest(
-        sha,
-        'hidden',
+      event: await certified(
         at,
-        entry?.event ?? deal,
-        secret.salt,
+        deliveries[0]!.view,
+        deliveries[0]!.event,
+        common,
       ),
       result: engine.result(next),
       secret: secret as unknown as Json,
@@ -236,7 +257,8 @@ export abstract class Dealer<V extends Seen, E extends Happened> extends Port {
 
   async check(at: Position, entry: Proposal, action: Intent, detail: Json) {
     try {
-      const { view, event, digest } = detail as unknown as Delivery<V, E>;
+      const delivery = detail as unknown as Delivery<V, E>;
+      const { view, event, digest } = delivery;
       const { order, me } = this.table;
       const { table, hand } = view;
       if (
@@ -248,7 +270,8 @@ export abstract class Dealer<V extends Seen, E extends Happened> extends Port {
         new Set(hand).size !== hand.length ||
         order[table.turn] === undefined ||
         !this.isSound(view) ||
-        (await this.digest(at, me, view, event)) !== digest
+        (await this.digest(at, me, view, event)) !== digest ||
+        (await certified(at, view, event, delivery.common)) !== entry.event
       )
         return false;
       if (!this.view)

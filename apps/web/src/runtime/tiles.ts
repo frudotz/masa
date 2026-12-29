@@ -10,20 +10,34 @@ import { Dealer } from './dealer';
 
 const order = Array.from({ length: tileCount }, (_, tile) => tile);
 
-/** The hand of the seat that moves, as far as the move itself tells it. */
-function handFor(size: number, action: OkeyAction, indicator: number) {
+/** The tiles that a move says its player holds. */
+function claimed(action: OkeyAction, indicator: number): number[] {
   if (action.type === 'finish') return [...action.sets.flat(), action.tile];
-  const hand = Array<number>(size).fill(tileCount - 1);
-  if (action.type === 'discard') hand[0] = action.tile;
+  if (action.type === 'discard') return [action.tile];
   // Whoever shows the indicator holds its other copy.
   if (action.type === 'show')
-    hand[0] = (indicator + faceCount) % (2 * faceCount);
+    return [(indicator + faceCount) % (2 * faceCount)];
+  return [];
+}
+/** The hand of the seat that moves, as far as the move itself tells it. */
+function handFor(size: number, action: OkeyAction, indicator: number) {
+  const known = claimed(action, indicator);
+  if (action.type === 'finish') return known;
+  const hand = Array<number>(size).fill(tileCount - 1);
+  hand.splice(0, known.length, ...known);
   return hand;
 }
 
 /** The public table that the rules make of this move, whatever lies hidden. */
 function expected(view: OkeyView, { action, actor }: OkeyViewEvent) {
   const { table, seat } = view;
+  const seen = [...view.hand, table.indicator, ...table.discards.flat()];
+  // Nobody else can hold a tile that this player sees elsewhere.
+  if (
+    actor !== seat &&
+    claimed(action, table.indicator).some((tile) => seen.includes(tile))
+  )
+    return null;
   const hands = table.sizes.map((size, i) => {
     if (i === seat) return view.hand;
     if (i !== actor) return [];

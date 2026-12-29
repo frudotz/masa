@@ -260,7 +260,9 @@ test('cards: no guest can find the hand of another one, now, at the end or in a 
     const digests = values(owner!, 'digest');
     const salts = values(dealer!, 'salt');
     expect(digests.length, `${moment}: digests`).toBeGreaterThan(0);
-    expect(salts.length, `${moment}: salts`).toBeGreaterThan(0);
+    // A deal certifies the public table only. The first secret salt comes with the first move.
+    if (moment !== 'first match, dealt')
+      expect(salts.length, `${moment}: salts`).toBeGreaterThan(0);
     for (const value of [...digests, ...salts])
       expect(other!.includes(value), `${moment}: digest or salt`).toBe(false);
   };
