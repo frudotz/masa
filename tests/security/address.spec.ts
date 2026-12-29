@@ -27,14 +27,14 @@ test.beforeAll(async () => {
 test.afterAll(() => product?.stop());
 
 type Watched = { links: RTCPeerConnection[] };
-/** Remembers every direct link of the page, and lets none of them ask a server outside. */
+/** Remembers every direct link of the page. */
 const watch = (page: Page) =>
   page.addInitScript(() => {
     const links: RTCPeerConnection[] = [];
     Object.assign(globalThis, { links });
     globalThis.RTCPeerConnection = class extends RTCPeerConnection {
-      constructor() {
-        super({ iceServers: [] });
+      constructor(configuration?: RTCConfiguration) {
+        super(configuration);
         links.push(this);
       }
     };
