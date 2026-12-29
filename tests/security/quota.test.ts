@@ -140,9 +140,18 @@ const settle = async () => {
   do await new Promise((resolve) => setTimeout(resolve, 5));
   while (underWay > 0);
 };
-/** Lets the clocks of all pages run. Every timer that is due fires. */
-async function pass(players: readonly Player[], minutes: number, step = 3) {
+/**
+ * Lets the clocks of all pages run. Every timer that is due fires. The room's own clock stands still
+ * unless `together`: then each of its answers moves the deadline of a paused match further away.
+ */
+async function pass(
+  players: readonly Player[],
+  minutes: number,
+  step = 3,
+  together = false,
+) {
   for (let at = 0; at < minutes; at += step) {
+    if (together) await lab.advance(step * MINUTE);
     for (const { clock } of players) clock.skip(step * MINUTE);
     await settle();
   }
@@ -245,7 +254,7 @@ describe('the relay budget is closed', () => {
       expect(obstacle).toMatchObject({ reason: 'quota' });
       expect(Number((obstacle as { resetAt: number }).resetAt)).not.toBeNaN();
     }
-    await pass(relayed, 60);
+    await pass(relayed, 60, 3, true);
     // No frame after the word of the room, no new connection, and few reports of the absence.
     const frames = relayed.flatMap(({ net }) =>
       net.state.sent.filter((item) => typeof item === 'number'),
@@ -271,7 +280,7 @@ describe('the relay budget is closed', () => {
       ).toHaveLength(missing! + back! + asked!);
     }
     for (const { net } of relayed) net.state.sent.length = 0;
-    await pass(relayed, 180, 30);
+    await pass(relayed, 180, 30, true);
     expect(relayed.flatMap(({ net }) => net.state.sent)).toEqual([]);
     expect(gate.take()).toBe(0);
     expect(relayed.map(({ now }) => now.match!.result)).toEqual([null, null]);
