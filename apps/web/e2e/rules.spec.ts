@@ -40,7 +40,9 @@ test.describe('Rules', () => {
     await page.getByTestId('rules-open').press('Enter');
     const dialog = page.getByTestId('rules-dialog');
     await expect(dialog.getByTestId(body)).toBeVisible();
-    const { violations } = await new AxeBuilder({ page }).analyze();
+    const { violations } = await new AxeBuilder({ page })
+      .setLegacyMode()
+      .analyze();
     expect(violations, JSON.stringify(violations, null, 1)).toEqual([]);
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);

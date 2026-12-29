@@ -46,7 +46,9 @@ export async function startProduct() {
     server.listen(0, '127.0.0.1', () => resolve()),
   );
   const site = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const lab = await startLab({ vars: { ALLOWED_ORIGINS: site } });
+  // All players of a file share one address and open more rooms a minute than a home does. The real
+  // limits are tested with the service itself.
+  const lab = await startLab({ vars: { ALLOWED_ORIGINS: site }, rate: 1_000 });
   const service = (await lab.mf.ready).origin;
   process.env['VITE_ROOM_SERVICE'] = service;
   try {

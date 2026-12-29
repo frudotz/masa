@@ -47,7 +47,9 @@ test.describe('Complete matches against bots through the interface', () => {
       expect(presses).toBeGreaterThan(3);
       await expect(page.getByTestId('result-reason')).not.toBeEmpty();
       await expect(page.getByTestId('tally')).toBeVisible();
-      const { violations } = await new AxeBuilder({ page }).analyze();
+      const { violations } = await new AxeBuilder({ page })
+        .setLegacyMode()
+        .analyze();
       expect(violations, JSON.stringify(violations, null, 1)).toEqual([]);
       expect(problems).toEqual([]);
 
