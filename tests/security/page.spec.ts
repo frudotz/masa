@@ -78,10 +78,21 @@ test('the built page has no inline script, and its own policy stops foreign code
     form.action = 'https://foreign.example/';
     document.body.append(form);
     form.submit();
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    return { found, ran: 'ran' in globalThis };
+    // From a timer: the policy does not hold for `eval` directly in a call of the test tool.
+    const evalError = await new Promise<string>((resolve) =>
+      setTimeout(() => {
+        try {
+          globalThis['eval']('globalThis.ran = 4');
+          resolve('');
+        } catch (error) {
+          resolve((error as Error).name);
+        }
+      }, 200),
+    );
+    return { found, evalError, ran: 'ran' in globalThis };
   });
   expect(blocked.ran).toBe(false);
+  expect(blocked.evalError).toBe('EvalError');
   const text = blocked.found.join('\n');
   expect(text).toMatch(/script-src\S* inline/);
   expect(text).toMatch(/script-src\S* https:\/\/foreign\.example/);
