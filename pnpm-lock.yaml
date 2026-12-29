@@ -86,6 +86,9 @@ importers:
       '@masa/game-okey':
         specifier: workspace:*
         version: link:../../games/okey
+      '@masa/game-okey-101':
+        specifier: workspace:*
+        version: link:../../games/okey-101
       '@masa/game-pisti':
         specifier: workspace:*
         version: link:../../games/pisti

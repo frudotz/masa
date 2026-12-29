@@ -12,6 +12,7 @@ import { Storage } from '@masa/storage';
 import { Cards } from './cards';
 import { Pisti } from './pisti';
 import { Tiles } from './tiles';
+import { Yuzbir } from './okey-101';
 import { Replay } from './replay';
 import { Port, tableOf } from './port';
 import { Local, localKey } from './local';
@@ -186,6 +187,7 @@ export class Runtime {
         if (!table) return null;
         if (table.game === 'color-cards') return new Cards(table);
         if (table.game === 'pisti') return new Pisti(table);
+        if (table.game === 'okey-101') return new Yuzbir(table);
         return table.game === 'okey' ? new Tiles(table) : new Replay(table);
       },
     }));
@@ -223,8 +225,9 @@ export class Runtime {
     this.session?.removeSeat(seat);
   }
   continueWithoutSeat() {
-    // Okey and Pişti need everybody: the match then ends at its deadline.
-    if (['okey', 'pisti'].includes(this.snapshot.game ?? '')) return false;
+    // Okey, 101 and Pişti need everybody: the match then ends at its deadline.
+    if (['okey', 'okey-101', 'pisti'].includes(this.snapshot.game ?? ''))
+      return false;
     return this.session?.continueWithoutSeat() ?? false;
   }
   /** Also after a storage error: a bot's or an automatic move is tried again. */

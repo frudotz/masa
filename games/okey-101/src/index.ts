@@ -4,6 +4,7 @@ export {
   tiles,
   tileCount,
   faceCount,
+  isTile,
   faceOf,
   colourOf,
   numberOf,
@@ -15,8 +16,9 @@ export {
 export type { Colour } from './tiles';
 export { solve, points, validMeld } from './sets';
 export type { Meld, Plan } from './sets';
-export type { Row, Move, Mode } from './moves';
-export { okey101, needsShuffle, seats, defaultHands } from './game';
+export { applyMove, extensions } from './moves';
+export type { Row, Move, Mode, Rack } from './moves';
+export { okey101, needsShuffle, seats, defaultHands, fine } from './game';
 export type {
   Okey101Action,
   Okey101Config,

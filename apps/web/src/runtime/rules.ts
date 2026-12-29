@@ -37,6 +37,16 @@ import {
 } from '@masa/game-okey';
 import type { OkeyAction, OkeyState, OkeyView } from '@masa/game-okey';
 import {
+  okey101,
+  chooseAction as sitDown,
+  needsShuffle as needsTiles,
+} from '@masa/game-okey-101';
+import type {
+  Okey101Action,
+  Okey101State,
+  Okey101View,
+} from '@masa/game-okey-101';
+import {
   pisti,
   legalActions as turnsOf,
   chooseAction as throwOne,
@@ -57,6 +67,7 @@ const modules = {
   fleet,
   'color-cards': colorCards,
   okey,
+  'okey-101': okey101,
   pisti,
   'race-board': raceBoard,
 };
@@ -83,28 +94,33 @@ export function terms(game: GameId, first = 0) {
   const { information, version: rules } = modules[game].manifest;
   return { game, information, rules, settings: { first } };
 }
-/** Between how many people a game can start. In Okey and Pişti bots take chairs that stay empty. */
+/** Between how many people a game can start. In the dealt games but the cards, bots take empty chairs. */
 export function supports(game: string, count: number): game is GameId {
   const most =
     game === 'color-cards'
       ? 6
-      : ['okey', 'pisti', 'race-board'].includes(game)
+      : ['okey', 'okey-101', 'pisti', 'race-board'].includes(game)
         ? 4
         : 2;
   return Object.hasOwn(modules, game) && count >= 2 && count <= most;
 }
+/** Both are played by four with the same 106 tiles. */
+export const isTileGame = (game: string) =>
+  game === 'okey' || game === 'okey-101';
 /** How many seats the rules get for so many people. Pişti is for two, or for two pairs. */
 export const chairs = (game: string, people: number) =>
-  game === 'okey' || (game === 'pisti' && people > 2) ? 4 : people;
+  isTileGame(game) || (game === 'pisti' && people > 2) ? 4 : people;
 /** Whether these winners won: a single seat, or both partners. A match shared by all is no win. */
 export const isWon = (game: string, seats: number, { winners }: Result) =>
   winners.length === (game === 'pisti' && seats === 4 ? 2 : 1);
 /** A dealer shuffles. The order round the table never changes, only who begins. */
 export const isDealt = (game: GameId) =>
-  game === 'color-cards' || game === 'okey' || game === 'pisti';
+  game === 'color-cards' || isTileGame(game) || game === 'pisti';
 /** The dealt games all keep what everybody sees in `table`. */
 export const isTiles = (view: View): view is OkeyView =>
-  'table' in view && 'indicator' in view.table;
+  'table' in view && 'indicator' in view.table && !('rows' in view.table);
+export const isYuzbir = (view: View): view is Okey101View =>
+  'table' in view && 'rows' in view.table;
 export const isPisti = (view: View): view is PistiView =>
   'table' in view && 'faceUp' in view.table;
 /** A hand is over, and the next one waits for somebody to deal. */
@@ -116,7 +132,9 @@ export const isBetween = (view: View) =>
 const isPistiState = (state: State): state is PistiState =>
   'table' in state && 'faceUp' in state.table;
 const isTileState = (state: State): state is OkeyState =>
-  'table' in state && 'indicator' in state.table;
+  'table' in state && 'indicator' in state.table && !('rows' in state.table);
+const isYuzbirState = (state: State): state is Okey101State =>
+  'table' in state && 'rows' in state.table;
 export function rotate<T>(items: readonly T[], first: number) {
   return [...items.slice(first), ...items.slice(0, first)];
 }
@@ -133,8 +151,11 @@ export function salt() {
   ).join('');
 }
 export function shuffle(game: GameId) {
-  const length =
-    game === 'okey' ? tileCount : game === 'pisti' ? cardCount : 108;
+  const length = isTileGame(game)
+    ? tileCount
+    : game === 'pisti'
+      ? cardCount
+      : 108;
   const order = Array.from({ length }, (_, id) => id);
   for (let i = order.length - 1; i > 0; i--) {
     const j = random(i + 1);
@@ -173,6 +194,18 @@ export function legal(view: View, seat: number): Action[] {
   const resign = { type: 'resign' } as const;
   if (isTiles(view)) return [...calls(view), resign];
   if (isPisti(view)) return [...turnsOf(view), resign];
+  // Finding every way to lay a rack takes too long for each snapshot: `variant` judges those.
+  if (isYuzbir(view)) {
+    const { phase, turn, stock } = view.table;
+    if (phase === 'over') return [{ type: 'deal' }, resign];
+    if (turn !== seat) return [resign];
+    if (phase === 'draw')
+      return stock > 0 ? [{ type: 'draw' }, resign] : [resign];
+    return [
+      ...view.hand.map((tile) => ({ type: 'discard', tile }) as const),
+      resign,
+    ];
+  }
   if ('table' in view)
     return view.table.status[seat] === 'playing'
       ? [...plays(view), resign]
@@ -213,8 +246,19 @@ export function legal(view: View, seat: number): Action[] {
   return [...actions, resign];
 }
 
-/** Moves that `legal` cannot list in full: a named claim, or a turn in another order. */
+/** Moves that `legal` cannot list in full: a named claim, a turn in another order, tiles laid in 101. */
 export function variant(view: View, seat: number, action: Action): boolean {
+  if (isYuzbir(view))
+    return okey101.validate(
+      {
+        kind: 'full',
+        table: view.table,
+        hands: view.table.players.map((_, i) => (i === seat ? view.hand : [])),
+        stock: [],
+      },
+      action,
+      { actor: view.table.players[seat]! },
+    ).ok;
   if (action.type === 'finish')
     // The sets as they stand on the rack, which can differ from the ones that `legal` found.
     return (
@@ -247,6 +291,7 @@ export function variant(view: View, seat: number, action: Action): boolean {
 export function choose(view: View, seat: number): Action | null {
   if (isTiles(view)) return sit(view);
   if (isPisti(view)) return throwOne(view);
+  if (isYuzbir(view)) return sitDown(view);
   if ('table' in view) return play(view);
   if ('pawns' in view) return step(view, view.players[seat]!);
   if ('bar' in view) return roam(view, view.players[seat]!);
@@ -396,6 +441,8 @@ export class Engine {
 export function dealFacts(state: State, action: Action) {
   if (isTileState(state))
     return needsDeal(action as OkeyAction) ? shuffle('okey') : null;
+  if (isYuzbirState(state))
+    return needsTiles(action as Okey101Action) ? shuffle('okey-101') : null;
   if (isPistiState(state))
     return needsPack(action as PistiAction) ? shuffle('pisti') : null;
   return needsShuffle(state as CardState, action as CardAction)
