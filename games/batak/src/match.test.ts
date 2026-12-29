@@ -20,6 +20,8 @@ import {
   chooseAction,
   legalActions,
   needsShuffle,
+  openSeat,
+  partnerOf,
   suitOf,
 } from './index';
 import type { BatakAction, BatakState, BatakEvent } from './index';
@@ -73,100 +75,122 @@ function shuffled(random: (sides: number) => number): number[] {
   return list;
 }
 
-it('ends a four-player bot match and replays it to the same checkpoint hash', async () => {
-  const orders = await shuffles(44, 11);
-  const matchId = 'batak';
-  const config = { players };
-  const live = await Authority.create(game, sha256, {
-    matchId,
-    players,
-    epoch: 0,
-    at: 0,
-    config,
-    facts: orders[0]!,
-  });
-  const checkpoint = await live.checkpoint();
-  let state = checkpoint.state;
-  const entries: AuthorityEntry<BatakEvent>[] = [];
-  let deals = 0;
-  while (!live.result()) {
-    const { revision, epoch } = live.position;
-    const seat = state.table.turn;
-    const { view } = await live.snapshot(player(seat));
-    const action = chooseAction(view)!;
-    expect(action).toEqual(chooseAction(view));
-    const prepared = await live.prepare(
-      players[seat]!,
-      {
-        version: ENGINE_VERSION,
-        matchId,
-        epoch,
-        expectedRevision: revision,
-        actionId: revision + 1,
-        action,
-      },
-      () => ({
-        at: revision,
-        facts: needsShuffle(action) ? orders[++deals]! : null,
-      }),
+const forms = [
+  { form: 'auction', hands: 11 },
+  { form: 'pairs', hands: 11 },
+  { form: 'spades', hands: 5 },
+] as const;
+it.each(forms)(
+  'ends a bot match of $form and replays it to the same checkpoint hash',
+  async (options) => {
+    const orders = await shuffles(44, 11);
+    const matchId = 'batak';
+    const config = { players, options };
+    const live = await Authority.create(game, sha256, {
+      matchId,
+      players,
+      epoch: 0,
+      at: 0,
+      config,
+      facts: orders[0]!,
+    });
+    const checkpoint = await live.checkpoint();
+    let state = checkpoint.state;
+    const entries: AuthorityEntry<BatakEvent>[] = [];
+    let deals = 0;
+    while (!live.result()) {
+      const { revision, epoch } = live.position;
+      const seat = state.table.turn;
+      const { view } = await live.snapshot(player(seat));
+      const action = chooseAction(view)!;
+      expect(action).toEqual(chooseAction(view));
+      const prepared = await live.prepare(
+        players[seat]!,
+        {
+          version: ENGINE_VERSION,
+          matchId,
+          epoch,
+          expectedRevision: revision,
+          actionId: revision + 1,
+          action,
+        },
+        () => ({
+          at: revision,
+          facts: needsShuffle(action) ? orders[++deals]! : null,
+        }),
+      );
+      if (!prepared.ok || prepared.value.duplicate)
+        throw new Error('Bot action rejected');
+      const { entry } = prepared.value;
+      entries.push(entry);
+      state = game.reduce(state, entry.event, revision);
+      inventory(state);
+      await live.applyCertified(entry);
+    }
+    expect(state.table.end?.reason).toBe('score');
+    const replay = await Authority.resume(game, sha256, checkpoint, entries);
+    expect((await live.checkpoint()).checkpointHash).toBe(
+      (await replay.checkpoint()).checkpointHash,
     );
-    if (!prepared.ok || prepared.value.duplicate)
-      throw new Error('Bot action rejected');
-    const { entry } = prepared.value;
-    entries.push(entry);
-    state = game.reduce(state, entry.event, revision);
-    inventory(state);
-    await live.applyCertified(entry);
-  }
-  expect(state.table.end?.reason).toBe('score');
-  const replay = await Authority.resume(game, sha256, checkpoint, entries);
-  expect((await live.checkpoint()).checkpointHash).toBe(
-    (await replay.checkpoint()).checkpointHash,
-  );
-});
+  },
+);
 
-it('ends random matches, preserving every card and every viewer through new deals', () => {
-  fc.assert(
-    fc.property(
-      fc.shuffledSubarray(ids, { minLength: 52 }),
-      fc.integer(),
-      (order, seed) => {
-        const random = generator(seed);
-        let state = game.create({ players, first: random(4) }, order);
-        inventory(state);
-        const viewers = [...players.map((_, i) => player(i)), spectator];
-        for (let i = 0; i < 726 && !state.table.end; i++) {
-          const moves = legalActions(view(state));
-          const action = moves[random(moves.length)]!;
-          const e = event(
-            state,
-            action,
-            state.table.turn,
-            needsShuffle(action) ? shuffled(random) : ids,
+it.each(forms)(
+  'ends random matches of $form, preserving every card and every viewer through new deals',
+  (options) => {
+    fc.assert(
+      fc.property(
+        fc.shuffledSubarray(ids, { minLength: 52 }),
+        fc.integer(),
+        (order, seed) => {
+          const random = generator(seed);
+          let state = game.create(
+            { players, first: random(4), options },
+            order,
           );
-          const next = game.reduce(state, e, i);
-          inventory(next);
-          for (const viewer of viewers) {
-            const projected = game.projectEvent(e, viewer);
-            const snapshot = game.project(next, viewer);
-            deepStrictEqual(
-              game.reduceView(game.project(state, viewer), projected, i),
-              snapshot,
+          inventory(state);
+          const viewers = [...players.map((_, i) => player(i)), spectator];
+          for (let i = 0; i < 726 && !state.table.end; i++) {
+            const moves = legalActions(view(state));
+            const action = moves[random(moves.length)]!;
+            const e = event(
+              state,
+              action,
+              state.table.turn,
+              needsShuffle(action) ? shuffled(random) : ids,
             );
-            deepStrictEqual(
-              projected.hand,
-              needsShuffle(action) ? snapshot.hand : null,
-            );
+            const next = game.reduce(state, e, i);
+            inventory(next);
+            for (const viewer of viewers) {
+              const projected = game.projectEvent(e, viewer);
+              const snapshot = game.project(next, viewer);
+              deepStrictEqual(
+                game.reduceView(game.project(state, viewer), projected, i),
+                snapshot,
+              );
+              // The open hand is the only one that others see, and only once trump is named.
+              const { open } = snapshot.table;
+              strictEqual(
+                open !== undefined,
+                options.form === 'pairs' && next.table.trump !== null,
+              );
+              if (open)
+                deepStrictEqual(open, next.hands[openSeat(next.table)!]);
+              deepStrictEqual(
+                projected.hand,
+                needsShuffle(action) ? snapshot.hand : null,
+              );
+            }
+            state = next;
           }
-          state = next;
-        }
-        strictEqual(state.table.hand, 11);
-        strictEqual(state.table.end?.reason, 'score');
-      },
-    ),
-    { seed: 505, numRuns: 20 },
-  );
-});
+          strictEqual(state.table.hand, options.hands);
+          strictEqual(state.table.end?.reason, 'score');
+        },
+      ),
+      { seed: 505, numRuns: 20 },
+    );
+  },
+);
 
 it('replays through a second deal and hides twin opponents in snapshots and events', () => {
   const steps: {
@@ -278,5 +302,88 @@ it.each([0, 100, 200, 300])(
       if (winners.includes(bot)) wins += 1 / winners.length;
     }
     expect(wins).toBeGreaterThan(65);
+  },
+);
+
+it('hides twin defenders before and after the partner lays the hand open', () => {
+  const steps: {
+    actor: string;
+    action: BatakAction;
+    facts: null;
+    at: number;
+  }[] = [];
+  const config = { players, options: { form: 'pairs', hands: 11 } } as const;
+  const order = shuffled(generator(12));
+  let state = game.create(config, order);
+  while (state.table.played.length < 24) {
+    const action = legalActions(view(state)).at(state.table.trump ? 0 : -1)!;
+    steps.push({
+      actor: players[state.table.turn]!,
+      action,
+      facts: null,
+      at: steps.length,
+    });
+    state = act(state, action);
+  }
+  // Seat 0 took the contract, seat 2 lies open. The defenders swap two cards of one suit that
+  // would not have changed what either of them had to play.
+  expect(openSeat(state.table)).toBe(2);
+  const swap = (a: number, b: number, from = order) =>
+    from.map((c) => (c === a ? b : c === b ? a : c));
+  const fits = (deal: readonly number[]) => {
+    let twin = game.create(config, deal);
+    return steps.every(({ action, actor }) => {
+      if (!game.validate(twin, action, { actor }).ok) return false;
+      twin = act(twin, action);
+      return true;
+    });
+  };
+  const twin = state.hands[1]!.flatMap((a) =>
+    state.hands[3]!.map((b) => [a, b] as const),
+  )
+    .filter(([a, b]) => suitOf(a) === suitOf(b))
+    .map(([a, b]) => swap(a, b))
+    .find(fits)!;
+  expect(twin).toBeDefined();
+  const trace = { players, config, initializationFacts: order, steps };
+  gameConformance(game, trace);
+  const swapped = { ...trace, initializationFacts: twin };
+  gameSecrecy(game, trace, swapped, [player(0), player(2), spectator]);
+  // Until trump is named the partner's cards are as secret as any others.
+  const early = { ...trace, steps: steps.slice(0, 1) };
+  const hidden = swap(order[26]!, order[39]!);
+  gameSecrecy(game, early, { ...early, initializationFacts: hidden }, [
+    player(0),
+    player(1),
+    spectator,
+  ]);
+});
+
+it.each(['pairs', 'spades'] as const)(
+  'bots win matches of %s against uniform legal players',
+  (form) => {
+    let wins = 0;
+    for (let i = 0; i < 60; i++) {
+      const random = generator(7919 * (i + 1) + 4);
+      const own = (seat: number) =>
+        seat === i % 4 || (form === 'pairs' && seat === partnerOf(i % 4));
+      let state = game.create(
+        { players, options: { form, hands: 5 } },
+        shuffled(random),
+      );
+      while (!state.table.end) {
+        const seat = state.table.turn;
+        const moves = legalActions(view(state));
+        state = act(
+          state,
+          own(seat) ? chooseAction(view(state))! : moves[random(moves.length)]!,
+          seat,
+          shuffled(random),
+        );
+      }
+      const { winners } = state.table.end;
+      wins += winners.filter(own).length / winners.length;
+    }
+    expect(wins).toBeGreaterThan(45);
   },
 );
