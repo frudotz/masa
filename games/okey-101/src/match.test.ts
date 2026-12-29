@@ -18,16 +18,22 @@ type Step = {
   facts: readonly number[] | null;
   at: number;
 };
-it.each(['no', 'yes'] as const)(
-  'conserves all ids and rebuilds every view with rising %s',
-  (rising) => {
+const variants = (['solo', 'pairs'] as const).flatMap((form) =>
+  (['no', 'yes'] as const).map((rising) => ({ form, rising })),
+);
+it.each(variants)(
+  'conserves all ids and rebuilds every view, $form with rising $rising',
+  ({ form, rising }) => {
     fc.assert(
       fc.property(
         shuffle,
         shuffle,
         fc.array(fc.nat(), { minLength: 100, maxLength: 150 }),
         (a, b, picks) => {
-          let s = game.create({ ...config, options: { hands: 9, rising } }, a);
+          let s = game.create(
+            { ...config, options: { form, hands: 9, rising } },
+            a,
+          );
           inventory(s);
           for (let i = 0; !s.table.end; i++) {
             if (i > 600) throw new Error('Match did not terminate');
@@ -46,10 +52,10 @@ it.each(['no', 'yes'] as const)(
     );
   },
 );
-it.each(['no', 'yes'] as const)(
-  'replays a deterministic bot match under the SDK contract with rising %s',
-  async (rising) => {
-    const chosen = { ...config, options: { hands: 9, rising } as const };
+it.each(variants)(
+  'replays a deterministic bot match, $form with rising $rising',
+  async ({ form, rising }) => {
+    const chosen = { ...config, options: { form, hands: 9, rising } as const };
     const [a, b] = await fc.sample(shuffle, { seed: 101, numRuns: 2 });
     const steps: Step[] = [];
     let s = game.create(chosen, a!);
@@ -77,9 +83,18 @@ it.each(['no', 'yes'] as const)(
 function swap(order: readonly number[], a: number, b: number) {
   return order.with(a, order[b]!).with(b, order[a]!);
 }
-it.each([0, 1, 2, 3, 4])(
-  'hides rival hands, private draws, pile and redeal from viewer %i',
-  (seat) => {
+it.each(
+  (['solo', 'pairs'] as const).flatMap((form) =>
+    [0, 1, 2, 3, 4].map((seat) => [form, seat] as const),
+  ),
+)(
+  'hides other hands, a partner’s too, draws, pile and redeal: %s, viewer %i',
+  (form, seat) => {
+    const config = {
+      players: names,
+      hands: 2,
+      options: { form, hands: 9, rising: 'no' } as const,
+    };
     const viewer = viewers[seat]!;
     const others = [0, 1, 2, 3].filter((i) => i !== seat);
     const [a, b] = others.map((i) => 21 * i + 5);
@@ -156,4 +171,42 @@ it('beats three uniformly random legal-action players in seeded matches', async 
       wins += 1 / s.table.end.winners.length;
   }
   expect(wins).toBeGreaterThan(8);
+});
+it('two bots as partners beat two random players in seeded matches', async () => {
+  const orders = await fc.sample(shuffle, { seed: 7919, numRuns: 60 });
+  let seed = 101,
+    wins = 0;
+  for (let i = 0; i < 12; i++) {
+    const side = i % 2;
+    let s = game.create(
+      {
+        players: names,
+        hands: 5,
+        first: i % 4,
+        options: { form: 'pairs', hands: 5, rising: 'no' },
+      },
+      orders[5 * i]!,
+    );
+    while (!s.table.end) {
+      const seat = s.table.turn;
+      const view = game.project(s, player(seat));
+      const actions = legalActions(view);
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const action =
+        seat % 2 === side
+          ? chooseAction(view)!
+          : actions[seed % actions.length]!;
+      const event = game.decide(
+        s,
+        action,
+        { actor: names[seat]! },
+        needsShuffle(action) ? orders[5 * i + s.table.hand]! : null,
+      );
+      if (!event.ok) throw new Error(event.code);
+      s = game.reduce(s, event.value, 0);
+    }
+    expect(s.table.end.winners.length).toBe(2);
+    if (s.table.end.winners.includes(side)) wins++;
+  }
+  expect(wins).toBeGreaterThan(9);
 });
