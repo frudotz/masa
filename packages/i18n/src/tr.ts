@@ -742,7 +742,7 @@ export const tr = {
   raceTries3: 'Üç',
   raceTries1: 'Bir',
   raceTries1Hint: 'Tek hak: 6 gelmezse sıra hemen geçer, oyun uzar.',
-  raceHitAsk: 'Piyon yiyen bir daha atsın mı?',
+  raceHitAsk: 'Yiyen bir daha atsın mı?',
   raceHitPass: 'Hayır',
   raceHitAgain: 'Evet',
   okeyPointsAsk: 'Kaç puanla başlansın?',
