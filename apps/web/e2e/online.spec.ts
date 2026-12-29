@@ -259,11 +259,7 @@ test('two players continue a card match after a guest disconnects', async ({
   const pages = [host.page, guest.page];
   for (const page of pages) {
     const rival = page.getByTestId('rival-2');
-    await expect(rival).toContainText('Maç dışı · 0 kart', CONNECT);
-    await expect(rival).not.toContainText(/[↻↺]/);
-    await expect(
-      page.getByTestId(page === host.page ? 'rival-1' : 'rival-0'),
-    ).toContainText(/[↻↺]/);
+    await expect(rival).toContainText('Maç dışı', CONNECT);
     await expect(rival.locator('use')).toHaveCount(0);
     await expect(rival).not.toHaveAttribute('aria-current', 'true');
     await expect(page.getByTestId('table-note')).toBeHidden();

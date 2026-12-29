@@ -185,7 +185,7 @@ export function connectionNotice(
     });
   if (match?.watching && snapshot.game === 'color-cards')
     return notice('out', 'connOutTitle', {
-      body: 'connWatchingBody',
+      body: 'connOutBody',
       actions: ['room', 'leave'],
     });
   if (match?.watching)
