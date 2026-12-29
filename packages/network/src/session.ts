@@ -61,9 +61,17 @@ const NAME_LENGTH = 24;
 /** Time for the guests to open a match that the owner could not store. */
 const REOPEN_MS = 1500;
 
+export type SessionNotice =
+  /** The START was not agreed in time. It can be asked for again. */
+  | 'start-timeout'
+  /** The room refused a change because there were too many. */
+  | 'rate';
+
 export type SessionOptions = {
   readonly service: string;
   readonly onChat?: (line: ChatLine | null) => void;
+  /** Something the player asked for came to nothing, and no snapshot shows it. */
+  readonly onNotice?: (notice: SessionNotice) => void;
   /** Rules of a match, or null if this browser does not know the game or its settings. */
   readonly game: (
     start: Start,
@@ -579,6 +587,7 @@ export class Session {
         return;
       case 'failure':
         transport.failed(event.failure);
+        if (event.failure.code === 'rate') this.options.onNotice?.('rate');
         if (event.failure.code === 'unavailable')
           void this.match?.repeatReports();
         if (
@@ -891,6 +900,7 @@ export class Session {
       if (this.isCertified) return;
       this.stopStart();
       this.publish();
+      this.options.onNotice?.('start-timeout');
     });
     this.propose();
   }
