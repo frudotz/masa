@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Table } from '@masa/game-batak';
+  import { formOf, type Table } from '@masa/game-batak';
   import type { MessageKey } from '@masa/i18n';
   import { Button } from '@masa/ui/components';
   import { preferences } from '../../lib/preferences/preferences';
@@ -17,16 +17,54 @@
   }: {
     table: Table;
     names: readonly string[];
-    own: boolean;
+    /** Whose device it is. Null if several people share it. */
+    own: number | null;
     me: number;
     busy: boolean;
     ondeal: () => void;
   } = $props();
   const t = (key: MessageKey, params?: Record<string, string | number>) =>
     tLocale($preferences.locale, key, params);
-  const bidder = $derived(table.bidder!);
-  const made = $derived(table.result!.points[bidder]! > 0);
-  const zero = $derived(table.tricks.some((n, i) => i !== bidder && !n));
+  const list = (seats: readonly number[]) =>
+    new Intl.ListFormat($preferences.locale).format(
+      seats.map((seat) => names[seat]!),
+    );
+  /** In one or two sentences: who kept what they said, and what it meant. */
+  const summary = $derived.by(() => {
+    const { bidder, bid, declared, tricks, result } = table;
+    const points = result!.points;
+    if (declared) {
+      const short = declared.flatMap((_, i) => (points[i]! < 0 ? [i] : []));
+      return [
+        short.length
+          ? t('batakBroke', { players: list(short) })
+          : t('batakKeptAll'),
+        t('batakPromisePoints'),
+      ].join(' ');
+    }
+    const pairs = formOf(table) === 'pairs';
+    const side = pairs ? [bidder! % 2, (bidder! % 2) + 2] : [bidder!];
+    const made = points[bidder!]! > 0;
+    const mine = own !== null && side.includes(own);
+    const key = made
+      ? mine
+        ? pairs
+          ? 'batakMadeWe'
+          : 'batakMadeYou'
+        : 'batakMade'
+      : mine
+        ? pairs
+          ? 'batakMissWe'
+          : 'batakMissYou'
+        : 'batakMiss';
+    const zero = pairs
+      ? points[(bidder! + 1) % 4]! < 0
+      : tricks.some((n, i) => i !== bidder && !n);
+    return [
+      t(key, { player: list(side), bid }),
+      t(zero ? 'batakZero' : 'batakPoints', { bid }),
+    ].join(' ');
+  });
 </script>
 
 <section data-testid="batak-result">
@@ -34,24 +72,9 @@
   <div class="summary" role="status">
     <h2>{t('pistiHandOver', { hand: table.hand })}</h2>
     <b>{t('batakTrump', { suit: t(suitNames[table.trump!]) })}</b>
-    <p>
-      {t(
-        made
-          ? own
-            ? 'batakMadeYou'
-            : 'batakMade'
-          : own
-            ? 'batakMissYou'
-            : 'batakMiss',
-        {
-          player: names[bidder]!,
-          bid: table.bid,
-        },
-      )}
-      {t(zero ? 'batakZero' : 'batakPoints', { bid: table.bid })}
-    </p>
+    <p>{summary}</p>
   </div>
-  <div class="score"><Sheet {table} {names} /></div>
+  <div class="score"><Sheet {table} {names} {own} /></div>
   <div class="next">
     {#if !table.end}<Button
         variant="main"

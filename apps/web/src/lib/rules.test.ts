@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parseRules, readRules } from '../../rules-text';
+import { textFor } from './rules';
 import { GAME_CATALOG } from '../catalog/games';
 
 const folder = fileURLToPath(
@@ -51,9 +52,16 @@ describe('the format of the short rules', () => {
 describe.runIf(existsSync(folder))('the short rules', () => {
   it.each(['tr', 'en'] as const)('cover every game in %s', (locale) => {
     const texts = readRules(folder, locale)!;
+    // Batak has a text for each of its forms.
+    const forms = ['batak-pairs', 'batak-spades'];
     expect(Object.keys(texts).sort()).toEqual(
-      GAME_CATALOG.map(({ gameId }) => gameId).sort(),
+      [...GAME_CATALOG.map(({ gameId }) => gameId), ...forms].sort(),
     );
+    const of = (form: string) => textFor(texts, 'batak', { form, hands: 5 });
+    expect(of('auction')).toBe(texts['batak']);
+    expect(of('pairs')).toBe(texts['batak-pairs']);
+    expect(of('spades')).toBe(texts['batak-spades']);
+    expect(textFor(texts, 'okey', null)).toBe(texts['okey']);
     const shown = JSON.stringify(texts).toLowerCase();
     for (const word of ['monopoly', 'ludo', 'battleship'])
       expect(shown).not.toContain(word);

@@ -380,7 +380,12 @@
   </ul>
 </Dialog>
 
-<RulesDialog {game} open={dialog === 'rules'} onclose={() => (dialog = null)} />
+<RulesDialog
+  {game}
+  rules={table?.game === gameId ? table.rules : null}
+  open={dialog === 'rules'}
+  onclose={() => (dialog = null)}
+/>
 
 <Dialog
   open={dialog === 'resign' || dialog === 'leave'}

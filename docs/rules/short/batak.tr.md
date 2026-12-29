@@ -1,6 +1,6 @@
 # Batak
 
-İhaleli Batak’ta 11 el sonunda en çok puanı topla. Birincilik paylaşılabilir.
+Son elin sonunda en çok puanı topla. Maç 11 ya da 5 el sürer, birincilik paylaşılabilir.
 
 - Dört kişi tek tek oynar. Herkese 13 kart dağıtılır. Dağıtanın sağındaki başlar, sıra sağa döner.
 - 5 ile 13 arasında kaç löve alacağını söyle ya da pas geç. Öncekinden yüksek söylemelisin. Pas geçen ihaleden çıkar.

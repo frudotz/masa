@@ -1,5 +1,7 @@
 import {
   cards,
+  formOf,
+  tricksOf,
   strength,
   suitOf,
   type Suit,
@@ -57,6 +59,32 @@ export function reason(table: Table, card: number, alternative: number) {
     : 'batakRuff';
 }
 
+/** The columns of the score sheet: everybody, or in pairs the two sides with the own one first. */
+export function columns(
+  table: Table,
+  names: readonly string[],
+  own: number | null,
+  us: readonly [string, string],
+): readonly { readonly seat: number; readonly name: string }[] {
+  if (formOf(table) !== 'pairs')
+    return names.map((name, seat) => ({ seat, name }));
+  const first = (own ?? 0) % 2;
+  return [first, 1 - first].map((seat, i) => ({
+    seat,
+    name: own === null ? `${names[seat]}, ${names[seat + 2]}` : us[i]!,
+  }));
+}
+/** What the seat, or its pair, set out to take. A dash for whoever did not have to. */
+export function goalOf(table: Table, seat: number): number | '–' {
+  if (table.declared) return table.declared[seat] ?? '–';
+  const { bidder, bid } = table;
+  const isTheirs =
+    bidder === seat ||
+    (formOf(table) === 'pairs' && bidder !== null && bidder % 2 === seat % 2);
+  return isTheirs && bid ? bid : '–';
+}
+export { tricksOf };
+
 /** Reserve a full touch target for every exposed index, including the upper row.
  * Integer widths keep adjacent hit areas from rounding onto the same pixel. */
 export function fan(width: number, height: number, count: number) {
@@ -95,5 +123,33 @@ export function fan(width: number, height: number, count: number) {
     rows,
     n,
     height: paper * 1.4 + bow + pitch * (rows - 1) + 22,
+  };
+}
+
+/** How an open hand is laid out: two suits beside each other where height is short. */
+export function openLayout(
+  width: number,
+  height: number,
+  far: boolean,
+  held: readonly number[],
+): { readonly columns: 1 | 2; readonly size: number } {
+  const upright = height > width || (width < 660 && height > 500);
+  const low = height <= 500;
+  const columns = !upright && (far || low) ? 2 : 1;
+  const rows = new Map<string, number>();
+  for (const card of sorted(held))
+    rows.set(suitOf(card), (rows.get(suitOf(card)) ?? 0) + 1);
+  const widest = [0, 0];
+  [...rows.values()].forEach((count, i) => {
+    widest[i % columns] = Math.max(widest[i % columns]!, count);
+  });
+  const room = upright
+    ? width * (far ? 0.3 : 0.42)
+    : width * (low ? 0.23 : 0.25);
+  const usual = low ? 16 : upright ? (height <= 675 ? 15 : 19) : 24;
+  const most = Math.max(1, widest[0]! + widest[1]!);
+  return {
+    columns,
+    size: Math.min(usual, Math.floor((room - 10) / (1.08 * most))),
   };
 }
