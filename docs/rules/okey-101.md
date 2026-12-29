@@ -1,6 +1,6 @@
 # 101 Okey (Yüzbir), rules version 1
 
-**ASSUMED (scope)** Four individual seats with penalties enabled. Fixed opening thresholds are the default and rising thresholds (katlamalı) are a table option. Partners, indicator bonus and double-joker declaration are outside scope. The lowest cumulative score after the agreed number of hands wins.
+**ASSUMED (scope)** Four individual seats with penalties enabled. Fixed opening thresholds are the default and rising thresholds (katlamalı) are a table option, as are partners (eşli). Indicator bonus and double-joker declaration are outside scope. The lowest cumulative score after the agreed number of hands wins.
 
 ## Sources
 
@@ -49,6 +49,32 @@
 - **SOURCED (A, B, C, G)** Add 101 for each nonfinal discard of a wild or a tile immediately extendable on any row, even before opening. Check the table after this turn's moves. **ASSUMED (Q6, following A)** Fines are flat and automatic. A replacement alone is not an extension. An ambiguous group accepts either missing colour. The final discard is exempt. A false joker gets no special finish bonus.
 - **SOURCED (B, D, T)** Sum hands over a fixed match and prefer the lowest total. The table chooses nine (default), five or three hands (read on 2026-12-29, see `docs/research/P-12-rule-options.md`). **ASSUMED** Nine as default (D), ties share victory, negative totals are allowed.
 
+## Partners
+
+**SOURCED** Accessed 2026-12-29. A table option (`form`: `solo`, the default, or `pairs`). T, A to I above are used where they speak of partners, with:
+
+- [J · Partner scoring, fines and ties](https://okey101cetele.com/blog/esli-101-turnuva-kurallari)
+- [K · Partner table, score sheet and rising thresholds](https://segames.com.tr/101-okey-kurallari/) (the description B, read again)
+- [L · Partner scoring, the finisher's side](https://kerizim.com/101-okey-esli-ve-katlamali)
+- [M · Partner fines and totals](http://101okeyy.blogspot.com/p/puanlama-ve-cezalar.html)
+
+| Rule | Sources | Where they differ |
+| --- | --- | --- |
+| Partners sit opposite. A side's total is the sum of both, the lower one wins. | T, I, J, K, L | None found. |
+| The finisher's partner is charged nothing for the rack, opened or not. | T, I, J, K, M | L writes the finisher's credit for the partner too. |
+| Each of the two opponents is charged alone, with the same finish factor as without partners. | T, J, M | L doubles the charge if neither opponent has opened. J halves it for an unopened loser whose partner has opened, in two finishes. Neither is played. |
+| Opening is per player. Adding to the partner's rows is allowed like to any other. | A, L | None found for adding. |
+| Rising openings: only the other side's openings raise a minimum. | J, K | L raises it for everybody, and so may I. |
+
+**ASSUMED (most common reading, or no second source)**
+
+- The finisher's partner keeps their own flat fines for throws, as the finisher does. J and K write no score for the partner for the hand, L cancels the fines of both. None says it clearly for the other fines.
+- An equal sum of both sides is a draw with no winner, as ties are shared without partners. L agrees; J plays another hand.
+- Elden still means that nobody, the partner included, had opened before the turn (T's "other players").
+- Two or three pairs openers change nothing. Four pair openings still void the hand (T, H); J scores it normally.
+- A resignation ends the match and the other side wins.
+- With the hand exhausted nobody has finished, so no rack charge is waived.
+
 ## House-rule questions for the owner
 
 **ASSUMED** These choices follow the cited descriptions where they agree. No survey of Turkish tables establishes prevalence.
@@ -60,11 +86,12 @@
 5. Keep exchanges (T, A, C), forbid them (D), or fine the player who supplied the wild (B)? Include the double-joker finish from T, omitted by C?
 6. Keep flat wild charges and automatic fines (A), or count wilds inside the rack total (D) and require someone to call an offending discard (T)? Should invalid opening attempts incur a fine (T, C)?
 7. Keep the first-opener condition for elden (T, A, B, C), or double every same-turn opening finish (D)?
-8. The length is a choice at the table since 2026-12-29. Offer partners (T, B) separately?
+8. The length is a choice at the table since 2026-12-29, and so are partners (see below).
+9. Partners: should the finisher's partner also escape their own throwing fines, or get the finisher's credit too? Should an unopened loser whose partner has opened pay half in the two wild-discard factors (J)? Should two opening pairs sides void the hand differently (J)? How should an equal team sum end (another hand, J)?
 
 ## Engine contract
 
-**ASSUMED (API and security design)** Hidden GameModule `okey101`, id `okey-101`, version 1. Pass four distinct player ids in turn order, optional zero-based `first` (default 0) and optional signed `options` (`hands`: 9, 5 or 3, `rising`: `no` or `yes`). The test-only `hands` override accepts 1–100. The trusted authority supplies a permutation of 0–105 for creation and each `deal` only. Other facts must be null. The authority sees private tiles and can bias deals. Use sealed actions and event digests per ADR-0002.
+**ASSUMED (API and security design)** Hidden GameModule `okey101`, id `okey-101`, version 1. Pass four distinct player ids in turn order, optional zero-based `first` (default 0) and optional signed `options` (`form`: `solo` or `pairs`, `hands`: 9, 5 or 3, `rising`: `no` or `yes`). The test-only `hands` override accepts 1–100. The trusted authority supplies a permutation of 0–105 for creation and each `deal` only. Other facts must be null. The authority sees private tiles and can bias deals. Use sealed actions and event digests per ADR-0002.
 
 Ids below 104 map to face `id % 52`, with red, yellow, blue and black in blocks of thirteen starting at 1. Ids 104 and 105 are false jokers. Each meld holds parallel `tiles` and `faces` arrays, including represented faces for wilds. Runs are in ascending order. Table rows have stable zero-based indices and an owner.
 
@@ -77,9 +104,9 @@ Ids below 104 map to face `id % 52`, with red, yellow, blue and black in blocks 
 | `swap { row, tile, joker }` | Exchange a matching natural for the named physical wild. |
 | `discard { tile }` | Pass the turn or end the hand. |
 | `deal` | Any seat may start the next hand between hands. |
-| `resign` | Any seat may end the match. Lowest previous total among the others wins. |
+| `resign` | Any seat may end the match. Lowest previous total among the others wins. With partners the other side wins. |
 
-In discard phase, lay, add and swap may repeat unless `mustDiscard` is set. Invalid requests have no effect or fine. Committed rows cannot be withdrawn. A take needs at most 22 rack placements plus 22 replacements since only naturals can replace a wild. The public table includes full discard history still in each pile, rows, modes, sizes, indicator, pile count, scores, fines and hand results. Signed options are public when provided, and a rising table records the two current opening minimums. Each opening verifies them against the laid melds. A view contains only its owner's sorted rack. A projected event carries a replacement rack only for its actor or the viewer's own new deal. Spectators receive neither. No public draw id or losing rack is sent.
+In discard phase, lay, add and swap may repeat unless `mustDiscard` is set. Invalid requests have no effect or fine. Committed rows cannot be withdrawn. A take needs at most 22 rack placements plus 22 replacements since only naturals can replace a wild. The public table includes full discard history still in each pile, rows, modes, sizes, indicator, pile count, scores, fines and hand results. Signed options are public when provided, and a rising table records the two current opening minimums. Each opening verifies them against the laid melds. With partners it records them per side (`teamOpenings`, by seat modulo 2) instead. A view contains only its owner's sorted rack. A projected event carries a replacement rack only for its actor or the viewer's own new deal. Spectators receive neither. No public draw id or losing rack is sent.
 
 ## Bot and tests
 
