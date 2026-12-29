@@ -97,3 +97,11 @@ Muhtemel kaynak: uygulama kabuğunda ana bölümün odak stili.
 - WebKit çevrimdışı denemesinde tek seferlik bir kaynak hatası görüldü, ikincide çıkmadı.
 - Rok, en passant ve terfi gibi özel satranç durumları ayrıca üretilip denenmedi.
 - Sesler hoparlörle dinlenmedi; yalnız düğmenin kapalı başladığı görüldü.
+
+## Değerlendirme (orkestratör, 2026-12-29)
+
+- Yanlış oyun adresi: düzeltildi, `shell.spec.ts` içinde testi var.
+- WebKit CSP hatası: ürün hatası değil. MEASURED: konsol, Playwright ekran görüntüsü alana kadar boş; stili Playwright ekliyor.
+- 320 px resimleri: masanın kenarından taşma onaylanmış tasarımın parçası (390 px'te de öyle). Aynı ekranda son tahtanın yazar adına bindiği görüldü ve düzeltildi.
+- İngilizcede Tavla artık "Backgammon". "Kızma Birader" özel ad olarak kalıyor.
+- "İçeriğe geç" sonrası ana bölümde çerçeve olmaması bilinçli; sonraki sekme ilk düğmeye gider.
