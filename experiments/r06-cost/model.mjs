@@ -134,16 +134,30 @@ console.table([
 {
   // Tavla (G-06): the median of five matches with 306, 321, 405, 414 and 509 frames, 38 to 65 rolls.
   // MEASURE=1 corepack pnpm exec vitest run apps/web/src/runtime -t 'workerd backgammon' --disable-console-intercept
+  // Okey (G-07): medians of five whole matches each, people playing as the bot does, 8 to 10 hands.
+  // 2 people: 1335, 1480, 1557, 1574, 1659. 3: 2898, 3392, 3667, 3806, 3825. 4: 3145, 3471, 4495, 4560, 5317.
+  // MEASURE=1 corepack pnpm exec vitest run apps/web/src/runtime -t 'workerd okey' --disable-console-intercept
   const matches = [
     ['chess', 2, 250], ['checkers', 2, 61], ['fleet', 2, 387],
     ['color-cards', 2, 427], ['color-cards', 3, 163], ['color-cards', 4, 544],
     ['backgammon', 2, 405],
+    ['okey', 2, 1557], ['okey', 3, 3667], ['okey', 4, 4495],
     ['race-board', 2, 733], ['race-board', 3, 1776], ['race-board', 4, 3751],
   ]
   console.log('P-06 measured relay traffic and additional budget costs, excluding room signaling')
   console.table(matches.map(([game, seats, frames]) => {
     const leases = Math.ceil(frames / LEASE)
     return { game, seats, frames, leases, doReq: frames / 20 + leases, rowsWritten: leases * LEASE_COST.rowsWritten }
+  }))
+
+  // Okey with people who finish less often than the bot. Frames per decision are the measured ones of
+  // the five matches above; hands and discards are the medians of docs/rules/okey.md for one bot against
+  // three careless players (13 hands of 49 discards), each discard with a draw before it. ASSUMED.
+  const okeyFrames = [[2, 1391, 7605], [3, 2505, 17588], [4, 2689, 20988]]
+  console.log('G-07 long relayed Okey match, model')
+  console.table(okeyFrames.map(([people, decisions, frames]) => {
+    const long = Math.ceil(13 * 49 * 2 * (people / 4) * frames / decisions)
+    return { people, framesPerDecision: +(frames / decisions).toFixed(2), frames: long, leases: Math.ceil(long / LEASE), roomLeases: P03_CAP.leases }
   }))
 
   // Different real rolls. Before: 47ee65a. After: b429f9d. The setup remainder includes the
