@@ -2,7 +2,6 @@
   import {
     inCheck,
     legalActions,
-    startPosition,
     type ChessAction,
     type ChessEvent,
     type ChessView,
@@ -24,6 +23,7 @@
   import { narrow } from '../media.svelte';
   import { pause, Playback } from '../playback.svelte';
   import type { TableProps } from '../types';
+  import { lost, takes } from './material';
   import { follow, writeMove } from './notation';
 
   let {
@@ -159,7 +159,7 @@
         moves.filter(({ from }) => from === picked).map(({ to }) => to),
       ),
     ].map((square) => {
-      const capture = now.board[square] !== '.' || square === now.ep;
+      const capture = takes(now.board, now.ep, picked!, square);
       return {
         square,
         capture: now.board[square] !== '.',
@@ -170,18 +170,6 @@
     }),
   );
 
-  /** What each side has lost against the start position, cheapest first. */
-  function lost(owner: 0 | 1): string[] {
-    const order = owner === 0 ? 'PNBRQ' : 'pnbrq';
-    return [...order].flatMap((kind) => {
-      const count = (board: string) =>
-        [...board].filter((piece) => piece === kind).length;
-      return Array.from(
-        { length: Math.max(0, count(startPosition.board) - count(now.board)) },
-        () => kind,
-      );
-    });
-  }
   /** Rows of the move list: number, White, Black. */
   const rows = $derived.by(() => {
     const list: { white: string; black: string }[] = [];
@@ -191,8 +179,11 @@
       else list[list.length - 1]!.black = text;
     return list.map((row, i) => ({ ...row, number: i + 1 })).slice(-4);
   });
+  // Still your turn while your own action is being shown.
   const headline = $derived(
-    mine && !shared ? t('turnYou') : t('turnOf', { player: names[now.turn]! }),
+    now.turn === seat && !now.end && !shared
+      ? t('turnYou')
+      : t('turnOf', { player: names[now.turn]! }),
   );
 
   $effect(() => {
@@ -218,7 +209,7 @@
 </script>
 
 {#snippet person(owner: 0 | 1)}
-  {const taken = $derived(lost(owner === 0 ? 1 : 0))}
+  {const taken = $derived(lost(now.board, owner === 0 ? 1 : 0))}
   <section class="person">
     <h2>{shortName(names[owner]!, 14)}</h2>
     <div

@@ -199,8 +199,11 @@
   );
 
   const rules = $derived(optionsOf(now));
+  // Still your turn while your own action is being shown.
   const headline = $derived(
-    mine && !shared ? t('turnYou') : t('turnOf', { player: names[now.turn]! }),
+    now.turn === seat && !now.end && !shared
+      ? t('turnYou')
+      : t('turnOf', { player: names[now.turn]! }),
   );
   const hint = $derived.by(() => {
     if (play.moving) return seat === now.turn ? remark : '';
