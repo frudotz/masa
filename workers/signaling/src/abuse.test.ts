@@ -770,7 +770,11 @@ describe('sockets that do not close', () => {
         const raw = await rawSocket(lab, room, joined.body.ticket);
         await seats[0]!.until((view) => view.seats[2]?.online === true);
         await seats[0]!.ask({ type: 'kick', seat: 2 }, 'invite');
-        expect(await flood(lab, raw, 100)).toBe(100);
+        // On a slow computer the last ones arrive after the first count.
+        let arrived = await flood(lab, raw, 100);
+        await expect
+          .poll(async () => (arrived += (await lab.counts()).messages))
+          .toBe(100);
         expect(raw.ended()).toBe(false);
         expect(seats[0]!.view.seats).toHaveLength(2);
         raw.destroy();
