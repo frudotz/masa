@@ -128,7 +128,7 @@ test('a guest reloads in the middle of a match and keeps the seat', async ({
   await host.close();
 });
 
-test('two players throw, reload and finish a match of Tavla', async ({
+test('two players throw and move in Tavla, through a reload to the end', async ({
   browser,
 }) => {
   const host = await player(browser);
@@ -138,6 +138,7 @@ test('two players throw, reload and finish a match of Tavla', async ({
   await expect(host.page.getByTestId('room-seats')).toContainText('Derya');
   await begin(host.page, guest.page, 'tavla-board');
   const tables = [host.page, guest.page];
+  const mine = (name: string) => (spot: string) => spot.includes(`: ${name}`);
   // Everybody sees the own home at the lower right, so both hear the same start.
   for (const [page, own] of [
     [host.page, 'Oyuncu'],
@@ -165,9 +166,19 @@ test('two players throw, reload and finish a match of Tavla', async ({
   await expect.poll(() => tavlaSpots(guest.page), CONNECT).toEqual(before);
   await expect(guest.page.getByTestId('tavla-hint')).toHaveText(hint);
 
-  await playTavla(tables);
+  // A whole match takes minutes at this pace; runtime.test.ts plays one to the last checker.
+  await playTavla(tables, 5);
+  await expect
+    .poll(async () => (await tavlaSpots(host.page)).filter(mine('Derya')))
+    .toHaveLength((await tavlaSpots(guest.page)).filter(mine('Derya')).length);
+  await guest.page.getByTestId('table-menu').click();
+  await guest.page.getByTestId('menu-resign').click();
+  await guest.page.getByTestId('confirm-yes').click();
   for (const page of tables)
-    await expect(page.getByTestId('result-reason')).toHaveText(/ sayı/);
+    await expect(page.getByTestId('result-reason')).toHaveText(
+      'Derya pes etti.',
+      CONNECT,
+    );
   for (const p of [guest, host]) {
     expect(p.problems).toEqual([]);
     await p.close();

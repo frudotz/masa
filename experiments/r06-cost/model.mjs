@@ -132,6 +132,8 @@ console.table([
 // last certificate. The Worker routes them using the P-03 lease, without a new HTTP endpoint,
 // signaling command, timer or per-move row. Local play and bots use no server resources.
 {
+  // Tavla (G-06): the median of five matches with 306, 321, 405, 414 and 509 frames, 38 to 65 rolls.
+  // MEASURE=1 corepack pnpm exec vitest run apps/web/src/runtime -t 'workerd backgammon' --disable-console-intercept
   const matches = [
     ['chess', 2, 250], ['checkers', 2, 61], ['fleet', 2, 387],
     ['color-cards', 2, 427], ['color-cards', 3, 163], ['color-cards', 4, 544],
