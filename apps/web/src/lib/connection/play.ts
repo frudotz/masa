@@ -57,7 +57,10 @@ async function startLocal(gameId: string, people: readonly Person[]) {
 }
 
 /** A match against bots, without a room. */
-export function startBots(gameId: string, seats = 2): Promise<void> {
+export function startBots(
+  gameId: string,
+  seats = getGameById(gameId)?.minPlayers ?? 2,
+): Promise<void> {
   return startLocal(
     gameId,
     Array.from({ length: seats }, (_, i) =>
@@ -68,14 +71,22 @@ export function startBots(gameId: string, seats = 2): Promise<void> {
   );
 }
 
-/** A match for `players` people on this device. */
-export function startShared(gameId: string, players: number): Promise<void> {
-  return startLocal(
-    gameId,
-    Array.from({ length: players }, (_, i) => ({
-      name: i === 0 ? nickname() : t('roomSecondPlayer', i + 1),
-    })),
-  );
+/** A match for `players` people on this device, and bots in the chairs that are left. */
+export function startShared(
+  gameId: string,
+  players: number,
+  bots = 0,
+): Promise<void> {
+  const people: Person[] = Array.from({ length: players }, (_, i) => ({
+    name: i === 0 ? nickname() : t('roomSecondPlayer', i + 1),
+  }));
+  const others: Person[] = Array.from({ length: bots }, (_, i) => ({
+    name: `Masa Bot ${i + 1}`,
+    bot: true,
+  }));
+  // Two people sit opposite each other.
+  if (players === 2 && bots === 2) people.splice(1, 0, others.shift()!);
+  return startLocal(gameId, [...people, ...others]);
 }
 
 /** Whether an unfinished match of this game lies on this device. */

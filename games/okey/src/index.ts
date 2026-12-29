@@ -13,7 +13,16 @@ export {
   playsAs,
 } from './tiles';
 export type { Colour } from './tiles';
-export { isSet, isPair, isWinningLayout, solveSets, solvePairs } from './sets';
+export {
+  isSet,
+  isPair,
+  isWinningLayout,
+  solveSets,
+  solvePairs,
+  bestSets,
+  bestPairs,
+} from './sets';
+export type { Sorted } from './sets';
 export {
   okey,
   legalActions,

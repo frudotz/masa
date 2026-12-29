@@ -101,7 +101,14 @@ function awayNotice(
     });
   if (snapshot.game === 'color-cards' && gone?.role === 'host')
     body = 'connDealerAway';
-  else if (consent) body = 'connRemovalWait';
+  else if (snapshot.game === 'okey' && gone?.role === 'host')
+    body = 'connTileDealerAway';
+  else if (snapshot.game === 'okey' && deadline !== null) {
+    // Nobody can play on with three, so there is nothing to agree on.
+    body = 'connFourAway';
+    params['time'] = time(deadline);
+    if (me?.role === 'host' && !removal) actions.push('end');
+  } else if (consent) body = 'connRemovalWait';
   else if (removal) {
     if (removal.chosen) body = 'connRemovalWait';
     else if (removal.asked) body = 'connRemovalAsked';
@@ -242,7 +249,8 @@ export function connectionNotice(
     room.mode === 'reconnecting' &&
     room.matchStatus === 'playing' &&
     snapshot.view &&
-    'hand' in snapshot.view
+    'hand' in snapshot.view &&
+    'status' in snapshot.view.table
   ) {
     const { status } = snapshot.view.table;
     const offline = room.seats.filter((seat) => !seat.connected);
@@ -330,8 +338,10 @@ export function brokenOff(
   const { view } = snapshot;
   if (view && 'shots' in view && view.end && !snapshot.verdict) return null;
   if (match.ended === 'clash') return { reason: 'endByClash' };
-  if (match.ended === 'no-result') return { reason: 'endByTimeout' };
   const hostLeft = !snapshot.room!.seats.some((seat) => seat.role === 'host');
+  if (snapshot.game === 'okey')
+    return { reason: hostLeft ? 'endTileDealerLost' : 'endFourLeft' };
+  if (match.ended === 'no-result') return { reason: 'endByTimeout' };
   return {
     reason:
       snapshot.game === 'color-cards' && hostLeft

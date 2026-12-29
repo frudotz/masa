@@ -66,7 +66,7 @@ Two and three players are mentioned as possible (Pagat, EN) but no source descri
 - **ASSUMED (table practice)** Anyone may resign, also out of turn. The match ends at once and the highest score among the other three wins.
 - At the protocol boundary use `sealAction` for private inputs and `eventDigest` for events as in ADR-0002. `finish` is public once committed.
 
-**BLOCKED (integration)** Seat removal and a departing player are not handled by these rules: the game needs four seats. A client must have a bot play the seat, or abandon the match. Network, storage, DOM and real devices are untested.
+**Integration (G-07)** The rules need four seats and have no seat removal. `apps/web/src/runtime/tiles.ts` lets the dealer's device play bots in the chairs that are empty when a match starts. If a person leaves for good, the match ends without a result. **BLOCKED** Real devices and mobile networks are untested.
 
 ## Bot
 

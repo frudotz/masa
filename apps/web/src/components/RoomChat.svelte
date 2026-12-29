@@ -168,6 +168,16 @@
     top: 66px;
     left: 10px;
   }
+  :global(:root[data-surface='okey']) .playing:not(.open) {
+    top: 8px;
+    left: 62px;
+  }
+  /* On a low screen a corner of the Okey table lies there. */
+  @media (max-height: 480px) and (orientation: landscape) {
+    :global(:root[data-surface='okey']) .playing:not(.open) {
+      left: 150px;
+    }
+  }
   @media (orientation: portrait) {
     .playing:not(.open) {
       top: 8px;

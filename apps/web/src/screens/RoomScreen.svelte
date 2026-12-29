@@ -3,12 +3,13 @@
   import { untrack } from 'svelte';
   import type { MessageKey } from '@masa/i18n';
   import { Button, Notice, TextField } from '@masa/ui/components';
-  import { GAME_CATALOG, getGameById } from '../catalog/games';
+  import { GAME_CATALOG, getGameById, peopleNeeded } from '../catalog/games';
   import ConnectionNote from '../components/ConnectionNote.svelte';
   import GameChooser from '../components/GameChooser.svelte';
   import NetworkChoice from '../components/NetworkChoice.svelte';
   import RoomLayout from '../components/RoomLayout.svelte';
   import { finishedMatch } from '../games/session';
+  import type { TableSeat } from '../components/RoomTable.svelte';
   import RulesLink from '../components/RulesLink.svelte';
   import {
     createRoom,
@@ -112,6 +113,23 @@
         )
       : [],
   );
+  /** With the bots that will take the empty chairs, two people opposite each other. */
+  const chairs = $derived.by<TableSeat[]>(() => {
+    if (!game.botsFill || seats.length === 0) return seats;
+    const bots = Array.from(
+      { length: Math.max(0, game.maxPlayers - seats.length) },
+      (_, i): TableSeat => ({
+        name: `Masa Bot ${i + 1}`,
+        role: 'bot',
+        ready: true,
+        connected: true,
+        isLocal: false,
+      }),
+    );
+    return seats.length === 2
+      ? [seats[0]!, bots[0]!, seats[1]!, bots[1]!]
+      : [...seats, ...bots];
+  });
   const local = $derived(
     mine ? (seats.find((seat) => seat.isLocal) ?? null) : null,
   );
@@ -133,24 +151,33 @@
   const finished = $derived(room?.matchStatus === 'finished');
   const trust = $derived(
     current?.hiddenInformation === 'trusted-dealer'
-      ? t('noticeCardHostBody')
+      ? t(
+          current.gameId === 'okey'
+            ? 'noticeTileHostBody'
+            : 'noticeCardHostBody',
+        )
       : current?.hiddenInformation === 'per-player-commit'
         ? t('noticeFleetBody')
         : null,
   );
   const startLabel = $derived(
-    count < game.minPlayers
+    count < peopleNeeded(game)
       ? t('roomNeedOne')
       : !allLinked
         ? t('roomNeedLink')
         : !allReady
           ? t('roomNeedReady')
-          : game.maxPlayers > 2
-            ? t('roomStartWith', { count })
-            : t('roomStart'),
+          : game.botsFill && count < game.maxPlayers
+            ? t('roomStartWithBots', {
+                people: count,
+                bots: game.maxPlayers - count,
+              })
+            : game.maxPlayers > 2
+              ? t('roomStartWith', { count })
+              : t('roomStart'),
   );
   const canStart = $derived(
-    count >= game.minPlayers && !overCapacity && allReady && allLinked,
+    count >= peopleNeeded(game) && !overCapacity && allReady && allLinked,
   );
 
   const spaced = (code: string) =>
@@ -255,7 +282,7 @@
   {heading}
   gameId={game.gameId}
   maxPlayers={Math.max(game.maxPlayers, count)}
-  seats={door ? [] : seats}
+  seats={door ? [] : chairs}
 >
   {#snippet action()}
     {#if isHost && (room?.matchStatus === 'lobby' || finished)}
@@ -438,6 +465,9 @@
 
     <div class="start">
       {#if trust}<p class="trust" data-testid="trust-note">{trust}</p>{/if}
+      {#if game.botsFill && count < game.maxPlayers && room!.matchStatus === 'lobby'}
+        <p class="trust" data-testid="room-bots-fill">{t('roomBotsFill')}</p>
+      {/if}
       {#if overCapacity && room!.matchStatus === 'lobby'}
         <p role="status" data-testid="room-over-capacity">
           {t('roomOverCapacity', { count: game.maxPlayers })}

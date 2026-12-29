@@ -72,7 +72,7 @@
   let failed = $state(false);
   let frame = $state.raw<MatchFrame | null>(null);
   let dialog = $state<'menu' | 'rules' | 'resign' | 'leave' | null>(null);
-  let shownRevision = 0;
+  let shownRevision = $state(0);
   let ending = false;
 
   // The address was opened directly, or the page was reloaded.
@@ -212,6 +212,19 @@
     else void localRuntime().then((runtime) => runtime.retryConnection());
   }
 
+  /* Several people on one device: everything is shown, then the table is covered until the next
+     one has the device in hand. */
+  const cover = $derived(
+    roomId === null &&
+      match !== null &&
+      !!$localTable?.handoff &&
+      !!frame &&
+      shownRevision >= (frame.events.at(-1)?.revision ?? 0)
+      ? $localTable.names[$localTable.turn ?? 0]!
+      : null,
+  );
+  const reveal = () => void localRuntime().then((runtime) => runtime.reveal());
+
   const leave = () => (roomId === null ? leaveLocal() : leaveRoom());
 </script>
 
@@ -254,17 +267,32 @@
   {:else if ui && match && frame}
     {const { Table } = $derived(ui)}
     {#key match}
-      <Table
-        view={frame.view}
-        seat={frame.seat}
-        names={match.names}
-        events={frame.events}
-        busy={frame.busy}
-        shared={match.shared}
-        {act}
-        {onshown}
-      />
+      <div inert={cover !== null}>
+        <Table
+          view={frame.view}
+          seat={frame.seat}
+          names={match.names}
+          events={frame.events}
+          busy={frame.busy}
+          shared={match.shared}
+          {act}
+          {onshown}
+        />
+      </div>
     {/key}
+    {#if cover !== null}
+      <section
+        class="cover"
+        data-testid="handoff"
+        {@attach (node) => node.querySelector('button')?.focus()}
+      >
+        <h2 role="status">{t('handoffTitle', { player: cover })}</h2>
+        <p>{t('handoffBody', { player: cover })}</p>
+        <Button variant="main" big testId="handoff-open" onclick={reveal}>
+          {t('handoffOpen')}
+        </Button>
+      </section>
+    {/if}
   {:else}
     <p class="wait" role="status">{t('tableLoading')}</p>
   {/if}
@@ -378,6 +406,27 @@
   }
   .wait[data-status='out'] {
     padding: 20px;
+  }
+  .cover {
+    position: fixed;
+    inset: 0;
+    z-index: 4;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 14px;
+    padding: 64px 24px 24px;
+    background: var(--ground);
+    text-align: center;
+  }
+  .cover h2 {
+    font-size: clamp(34px, 8vmin, 64px);
+    overflow-wrap: anywhere;
+  }
+  .cover p {
+    max-width: 34ch;
+    margin-bottom: 10px;
+    font-size: 20px;
   }
   .menu-button {
     position: absolute;

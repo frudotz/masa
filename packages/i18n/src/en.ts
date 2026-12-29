@@ -39,7 +39,7 @@ export const en: Record<keyof typeof tr, string> = {
   navSource: 'Source code',
 
   gameRaceBoardName: 'Kızma Birader',
-  gameBackgammonName: 'Tavla',
+  gameBackgammonName: 'Backgammon',
   gameCheckersName: 'Turkish Draughts',
   gameChessName: 'Chess',
   gameFleetName: 'Sea Battle',
@@ -265,7 +265,7 @@ export const en: Record<keyof typeof tr, string> = {
   endByThreefold: 'The same position came up three times.',
 
   // Tavla
-  tavlaBoard: 'Tavla board',
+  tavlaBoard: 'Backgammon board',
   tavlaRoll: 'Roll',
   tavlaUndo: 'Undo',
   tavlaPips: 'Pips {count}',
@@ -534,4 +534,84 @@ export const en: Record<keyof typeof tr, string> = {
 
   doorAddressNote:
     'With a direct connection the devices at the table see each other’s network address.',
+
+  // Okey
+  gameOkeyName: 'Okey',
+  noticeTileHostBody:
+    'The room owner’s device shuffles the tiles. The owner could look at everybody’s tiles.',
+  okeyFace: '{colour} {number}',
+  okeyRed: 'red',
+  okeyYellow: 'yellow',
+  okeyBlue: 'blue',
+  okeyBlack: 'black',
+  okeyFalseJoker: 'false joker',
+  okeyWild: 'okey, {tile}',
+  okeyRack: 'Your rack',
+  okeyRackHelp:
+    'Arrow keys go from tile to tile. Enter picks a tile up, arrows carry it, Enter puts it down. To throw it, press Tab until you reach the right corner.',
+  okeyUpper: 'upper row {place}',
+  okeyLower: 'lower row {place}',
+  okeyRivals: 'At the table',
+  okeyPoints: '{count} points',
+  okeyTiles: '{count} tiles',
+  okeyPile: 'Draw from the pile, {count} tiles left',
+  okeyPileIdle: '{count} tiles in the pile',
+  okeyTake: 'Take the tile on your left: {tile}',
+  okeySpot: 'Thrown by {player}: {tile}',
+  okeySpotEmpty: '{player} has not thrown a tile yet',
+  okeyThrow: 'Throw to the right corner: {tile}',
+  okeyIndicator: 'Indicator {tile}. The okey is {okey}.',
+  okeyFinish: 'Finish by putting it on the indicator: {tile}',
+  okeySortRuns: 'Sort sets',
+  okeySortPairs: 'Sort pairs',
+  okeyShow: 'Show the indicator',
+  okeyPass: 'End the hand',
+  okeyDrawOrTake: 'Draw from the pile or take the tile on your left.',
+  okeyDraw: 'Draw a tile from the pile.',
+  okeyLastTake:
+    'The pile is empty. Take the tile on your left or end the hand.',
+  okeyThrowOne: 'Throw a tile. To finish, put your last tile on the indicator.',
+  okeyWhere:
+    'Throw it to the right corner, finish on the indicator, or place it on your rack.',
+  okeyLoose: 'Not finished: {count} tiles fit into no set.',
+  okeyPairsShort: 'Not finished: you have {count} pairs, 7 are needed.',
+  okeyDrew: '{player} drew from the pile.',
+  okeyTook: '{player} took {tile}',
+  okeyThrew: '{player} threw {tile}',
+  okeyShowed: '{player} showed the indicator, 1 point from everybody.',
+  okeyDealt: 'Hand {hand} has been dealt.',
+  okeyResigned: '{player} left the table.',
+  okeyWonHand: '{player} finished',
+  okeyWonPlain: 'Everybody else loses {points} points.',
+  okeyWonOkey: 'Finished with the okey, everybody else loses {points} points.',
+  okeyWonPairs: 'Finished with pairs, everybody else loses {points} points.',
+  okeyWonBoth:
+    'Finished with pairs and the okey, everybody else loses {points} points.',
+  okeyDrawn: 'Nobody finished this hand',
+  okeyExhausted: 'The pile ran out, no points change.',
+  okeyTurnLimit: 'The hand went on for too long, no points change.',
+  okeySets: 'The winning hand: {sets}',
+  okeyScores: 'Points',
+  okeyNextHand: 'Next hand',
+  okeyEndScore: 'The points ran out in hand {hands}.',
+  okeyEndLimit: '{hands} hands played, the highest score wins.',
+  okeyEndResigned:
+    'A player resigned, the highest score among the others wins.',
+  handoffTitle: '{player} is next',
+  handoffBody:
+    'Hand the device to {player}. Only the player whose turn it is should see the tiles.',
+  handoffOpen: 'Show my tiles',
+  setupPeople: '{count} people on this device',
+  setupAddPerson: 'Seat another person',
+  setupRemovePerson: 'Unseat one person',
+  roomStartWithBots: 'Start with {people} people and {bots} bots',
+  roomBotsFill: 'Bots take the empty chairs.',
+  connFourAway:
+    'Connection lost. Okey needs four players: the match ends without a result if they are not back by {time}.',
+  endFourLeft:
+    'A player did not come back. Okey needs four players, so the match has no result.',
+  endTileDealerLost:
+    'The device that shuffles the tiles left, so the match has no result.',
+  connTileDealerAway:
+    'The device that shuffles the tiles lost its connection. Without it the match ends with no result.',
 };

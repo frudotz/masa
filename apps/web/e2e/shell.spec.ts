@@ -146,6 +146,16 @@ test.describe('Shell', () => {
     await expect(page.getByTestId('settings-sound')).toBeChecked();
   });
 
+  test('a mistyped game opens no other game', async ({ page }) => {
+    for (const path of ['play/checker', 'table/checker', 'rules/checker']) {
+      await page.goto(`./${path}`);
+      await expect(page.getByTestId('screen-error')).toHaveAttribute(
+        'data-error-kind',
+        'not-found',
+      );
+    }
+  });
+
   test('goes on without storage', async ({ page }) => {
     await page.addInitScript(() => {
       Object.defineProperty(window, 'indexedDB', {

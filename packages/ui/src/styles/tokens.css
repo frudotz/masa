@@ -52,6 +52,12 @@
   --focus: #fff4ea;
   --focus-halo: #111;
 }
+:root[data-surface='okey'] {
+  --ground: #1f5a48; /* baize of a coffeehouse table */
+  --text: #f4f1e2;
+  --focus: #fff4c9;
+  --focus-halo: #0b231b;
+}
 :root[data-surface='fleet'] {
   --ground: #fdfdfb; /* squared paper */
 }

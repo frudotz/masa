@@ -12,6 +12,7 @@ import type {
 import type { Position } from '@masa/network';
 import { Storage } from '@masa/storage';
 import { Cards } from './cards';
+import { certified } from './dealer';
 import type { Intent, Proposal, Table } from './port';
 import { choose, sha, terms } from './rules';
 
@@ -27,6 +28,7 @@ class Deal {
       game: 'color-cards',
       me,
       order,
+      bots: [],
       first: 0,
       storage: new Storage(new IDBFactory()),
       start: {
@@ -165,23 +167,25 @@ test('the public table has to follow from the move', async () => {
     1,
   ) as unknown as {
     view: CardView;
-    event: { table: CardView['table'] };
+    event: CardViewEvent;
   };
   const check = async (change: Partial<CardView['table']>) => {
     const table = { ...view.table, ...change };
     const forged = [
       { ...view, table },
       { ...event, table },
-    ] as unknown as Json[];
+    ] as const;
     const { at } = game;
     const digest = await hash(sha, 'card-view', [
       at.start,
       at.revision,
       1,
       ...forged,
-    ]);
-    const detail = { view: forged[0]!, event: forged[1]!, digest };
-    return game.ports[1]!.check(at, body, intent, detail);
+    ] as unknown as Json);
+    const common = 'a'.repeat(64);
+    const entry = { ...body, event: await certified(at, ...forged, common) };
+    const detail = { view: forged[0], event: forged[1], digest, common };
+    return game.ports[1]!.check(at, entry, intent, detail as never);
   };
   expect(await check({})).toBe(true);
   expect(await check({ status: ['playing', 'resigned', 'playing'] })).toBe(
@@ -230,6 +234,7 @@ test.each([3, 4, 5, 6])(
       view: CardView;
       event: CardViewEvent;
       digest: string;
+      common: string;
     };
     expect(await guest.check(before, body, null, detail)).toBe(false);
     expect(await guest.check(unproven, body, null, detail)).toBe(false);
@@ -262,11 +267,14 @@ test.each([3, 4, 5, 6])(
         1,
         ...forged,
       ]);
+      const { common } = detail;
+      const entry = { ...body, event: await certified(at, ...forged, common) };
       expect(
-        await guest.check(at, body, null, {
+        await guest.check(at, entry, null, {
           view: forged[0],
           event: forged[1],
           digest,
+          common,
         }),
       ).toBe(false);
     }

@@ -23,6 +23,8 @@ Phase 1, wave 2; started 2026-12-28 under the binding zero-cost constraint (mast
 | P-07 security and quota drill | merged; found on the way: WebKit pages opened during the first activation never stored the games offline (fixed) |
 | P-11 room chat | merged; real phones not tested |
 | G-06 Tavla | merged: rules, bot and table; the owner has seen the screenshots but not commented yet |
+| G-07 Okey | rules, bot and table done, online with bots in the empty chairs (ADR-0002, section 5b); the owner's answer on house rules, look and leaving players is open |
+| Q-01 independent QA | done, no blocking finding; small findings fixed (`docs/qa/Q-01-report.md`) |
 | R-07 WebSocket Relay and budget guard | merged; 12/12 tests re-run by the orchestrator, constants corrected in ADR-0007 |
 | R-08 manual connection | merged; ADR-0008 amended after a re-run found that a stock Firefox guest gives up in 5 to 11 s. Default browser settings failed between two contexts on this Mac, so real phones are the release gate |
 | G1 real network test | link approved by the owner; needs the owner's devices |

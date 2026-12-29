@@ -3,6 +3,9 @@
   import type { CardFace } from '../art/cards';
   import CheckersBoard from '../art/CheckersBoard.svelte';
   import ChessBoard from '../art/ChessBoard.svelte';
+  import { rackSide, shelf, type TileFace } from '../art/okey';
+  import OkeyRack from '../art/OkeyRack.svelte';
+  import OkeyTile from '../art/OkeyTile.svelte';
   import { openNotebook } from '../art/notebook';
   import RaceBoard, { type Pawn } from '../art/RaceBoard.svelte';
   import { piecesOf } from '../art/squares';
@@ -71,6 +74,28 @@
           },
     ),
   );
+  /* Row, place in quarters of a tile, colour and number. */
+  const sorted: readonly (readonly [0 | 1, number, TileFace])[] = [
+    [0, 0, { colour: 'red', number: 5 }],
+    [0, 4, { colour: 'red', number: 6 }],
+    [0, 8, { colour: 'red', number: 7 }],
+    [0, 15, { colour: 'yellow', number: 11 }],
+    [0, 19, { colour: 'blue', number: 11 }],
+    [0, 23, { colour: 'black', number: 11 }],
+    [1, 1, { colour: 'black', number: 1 }],
+    [1, 5, { colour: 'black', number: 2 }],
+    [1, 9, 'joker'],
+    [1, 13, { colour: 'black', number: 4 }],
+    [1, 22, { colour: 'blue', number: 9 }],
+  ];
+  const dealt = [7, 2, 9, 4, 10, 0, 5, 3, 8, 1, 6];
+  const tiles = $derived(
+    sorted.map(([row, x], i) => ({
+      row,
+      x,
+      face: sorted[fresh ? dealt[i]! : i]![2],
+    })),
+  );
   const fan: readonly CardFace[] = [
     { colour: 'red', rank: 7 },
     { colour: 'green', rank: 'draw-two' },
@@ -93,6 +118,20 @@
       <span class="card" style:rotate="{(i - 2) * 11}deg"><Card {face} /></span>
     {/each}
   </span>
+{:else if gameId === 'okey'}
+  <span class="rack">
+    <OkeyRack units={27} detail={520}>
+      {#each tiles as { row, x, face }, i (i)}
+        <span
+          class="tile"
+          style:top="calc(var(--t) * {row * shelf.pitch + shelf.above})"
+          style:left="calc(var(--t) * {rackSide(27) + x / 4})"
+        >
+          <OkeyTile {face} />
+        </span>
+      {/each}
+    </OkeyRack>
+  </span>
 {:else if gameId === 'backgammon'}
   <TavlaBoard checkers={tavla} detail={620} />
 {:else}
@@ -100,6 +139,17 @@
 {/if}
 
 <style>
+  .rack {
+    display: block;
+    container-type: inline-size;
+  }
+  .rack :global(> *) {
+    --t: calc(100cqw / 6.79);
+  }
+  .tile {
+    position: absolute;
+    width: var(--t);
+  }
   .fan {
     position: relative;
     display: block;
