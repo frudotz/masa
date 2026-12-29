@@ -108,3 +108,7 @@ jobs:
           ENGINE: ${{ matrix.engine }}
           HOME: /root
         run: corepack pnpm test:pwa --project "$ENGINE"
+      # Only the local test service and made-up players are on these pages.
+      - name: Show what was on the page when a scenario failed
+        if: failure()
+        run: find test-results apps/web/test-results -name error-context.md -exec cat {} + 2>/dev/null || true
