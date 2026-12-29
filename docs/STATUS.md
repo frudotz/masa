@@ -25,7 +25,8 @@ Phase 1, wave 2; started 2026-12-28 under the binding zero-cost constraint (mast
 | G-06 Tavla | merged: rules, bot and table; the owner has seen the screenshots but not commented yet |
 | G-07 Okey | merged: rules, bot and table, online with bots in the empty chairs; the independent security review found two ways for a modified dealer to cheat, both closed (ADR-0002, sections 1 and 5b); the owner's answer on house rules, look and leaving players is open |
 | G-08 101 Okey | rules and bot done (29 tests) and read by the orchestrator; eight house-rule questions for the owner; table in progress |
-| G-10 Pişti | merged: rules, bot, partners and table; look and house rules wait for the owner. Batak is not started |
+| G-10 Pişti | merged: rules, bot, partners and table; look and house rules wait for the owner |
+| G-10 Batak | rules and bot done (33 tests) and read by the orchestrator; seven house-rule questions for the owner; table in progress on `feat/G-10-batak-table` |
 | Q-01 independent QA | done, no blocking finding; small findings fixed (`docs/qa/Q-01-report.md`) |
 | R-07 WebSocket Relay and budget guard | merged; 12/12 tests re-run by the orchestrator, constants corrected in ADR-0007 |
 | R-08 manual connection | merged; ADR-0008 amended after a re-run found that a stock Firefox guest gives up in 5 to 11 s. Default browser settings failed between two contexts on this Mac, so real phones are the release gate |
