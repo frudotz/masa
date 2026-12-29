@@ -358,20 +358,18 @@ export class RoomClient {
    * instead. Bytes are relay frames.
    */
   send(message: Command | string | Uint8Array<ArrayBuffer>): boolean {
+    // A browser silently discards messages sent to a closing socket.
+    if (!this.registered || this.socket?.readyState !== 1) return false;
     const lane = message instanceof Uint8Array ? 'relay' : 'room';
-    const isFree = typeof message === 'object' && 'type' in message;
+    const command = typeof message === 'object' && 'type' in message;
     // It is the last message, so it cannot wait for its turn.
-    if (typeof message === 'object' && 'type' in message)
-      if (message.type === 'leave' && this.registered) {
-        this.socket?.send(JSON.stringify(message));
-        return true;
-      }
-    // A browser takes a message for a closing socket without a word and throws it away.
+    if (command && message.type === 'leave') {
+      this.socket.send(JSON.stringify(message));
+      return true;
+    }
     if (
-      !this.registered ||
-      this.socket?.readyState !== 1 ||
-      (this.deps.clock.now() < this.quiet[lane].until &&
-        !(isFree && FREE.has(message.type)))
+      this.deps.clock.now() < this.quiet[lane].until &&
+      !(command && FREE.has(message.type))
     )
       return false;
     this.push(
@@ -396,7 +394,7 @@ export class RoomClient {
   sendIdle(bytes: Uint8Array<ArrayBuffer>): boolean {
     if (
       !this.registered ||
-      !this.socket ||
+      this.socket?.readyState !== 1 ||
       this.socket.bufferedAmount ||
       this.backlog.length ||
       this.deps.clock.now() < this.quiet.relay.until
