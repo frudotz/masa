@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect } from '@playwright/test';
-import type { Browser, Page } from '@playwright/test';
+import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { build } from 'vite';
 import { startLab } from '../../../workers/signaling/test/lab';
 
@@ -83,6 +83,19 @@ export interface Player {
   close(): Promise<void>;
 }
 
+/**
+ * Players on one computer find each other without a STUN server, and no test may ask one outside.
+ * Every context that enters a room needs this.
+ */
+export const stayLocal = (context: BrowserContext) =>
+  context.addInitScript(() => {
+    globalThis.RTCPeerConnection = class extends RTCPeerConnection {
+      constructor(configuration?: RTCConfiguration) {
+        super({ ...configuration, iceServers: [] });
+      }
+    };
+  });
+
 /** One browser context: its own storage, so another person. */
 export async function player(
   browser: Browser,
@@ -95,6 +108,7 @@ export async function player(
     locale: 'tr-TR',
     serviceWorkers,
   });
+  await stayLocal(context);
   await context.addInitScript(() => {
     // Reading the real clipboard needs a permission that only Chromium can be given.
     Object.defineProperty(navigator, 'clipboard', {

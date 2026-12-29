@@ -60,6 +60,12 @@ const AGREE_MS = 15_000;
 /** After a fast match over the relay a page may hold its messages back for a whole minute. */
 const AGREE_RELAY_MS = 75_000;
 const NAME_LENGTH = 24;
+/**
+ * What one seat may have waiting here, with what each item and each packet costs besides its bytes.
+ * A stored match of an honest hub comes in packets that are nearly full. Whatever is dropped is
+ * asked for again like anything else that got lost.
+ */
+const WAITING = { bytes: 8 * 1_048_576, item: 256, packet: 1_024 };
 /** Time for the guests to open a match that the owner could not store. */
 const REOPEN_MS = 1500;
 
@@ -69,7 +75,18 @@ export type SessionNotice =
   /** The room refused a change because there were too many. */
   | 'rate';
 
-export type SessionOptions = {
+/** Without `rtc` the browser's own is used. Null never connects directly. */
+export type LinkChoice = {
+  readonly rtc?: Rtc | null;
+  /** The player's own choice, see the settings screen. */
+  readonly relay?: boolean;
+};
+const linkOf = ({ rtc, relay = true }: LinkChoice) => ({
+  rtc: rtc === undefined ? { RTCPeerConnection, iceServers: STUN } : rtc,
+  relay,
+});
+
+export type SessionOptions = LinkChoice & {
   readonly service: string;
   readonly onChat?: (line: ChatLine | null) => void;
   /** Something the player asked for came to nothing, and no snapshot shows it. */
@@ -80,10 +97,7 @@ export type SessionOptions = {
     seat: number,
     seats: readonly number[],
   ) => Game | null;
-  /** The player's own choice, see the settings screen. */
-  readonly relay?: boolean;
   /** Replaceable for tests. Everything defaults to the browser. */
-  readonly rtc?: Rtc | null;
   readonly database?: Database;
   readonly clock?: Clock;
   readonly locks?: Pick<LockManager, 'request'>;
@@ -198,7 +212,7 @@ export class Session {
   match: Match | null = null;
   private readonly deps: RoomDeps;
   private readonly clock: Clock;
-  private readonly rtc: Rtc | null;
+  private link: { readonly rtc: Rtc | null; readonly relay: boolean };
   private readonly database: Database;
   private readonly listeners = new Set<(snapshot: SessionSnapshot) => void>();
   private client: RoomClient | null = null;
@@ -249,10 +263,7 @@ export class Session {
   constructor(private readonly options: SessionOptions) {
     this.clock = options.clock ?? systemClock;
     this.database = options.database ?? new Database(indexedDB);
-    this.rtc =
-      options.rtc === undefined
-        ? { RTCPeerConnection, iceServers: STUN }
-        : options.rtc;
+    this.link = linkOf(options);
     this.deps = {
       service: options.service,
       seats: seatStore(this.database),
@@ -418,6 +429,12 @@ export class Session {
     return true;
   }
 
+  /** The player's choice of connection has changed. It holds at once, also for an open table. */
+  chooseLink(choice: LinkChoice): void {
+    this.link = linkOf(choice);
+    this.transport?.choose(this.link);
+  }
+
   retryConnection(): void {
     this.client?.retry();
     this.transport?.retry();
@@ -502,8 +519,7 @@ export class Session {
     this.client = client;
     this.transport = new Transport({
       room: client,
-      rtc: this.rtc,
-      relay: this.options.relay ?? true,
+      ...this.link,
       clock: this.clock,
       on: {
         linked: (seat) => this.linked(seat),
@@ -815,7 +831,7 @@ export class Session {
   private items(from: number, batch: readonly Item[]): void {
     // Dispatch game items first, even if a sender put chat first on the wire.
     const items = batch.filter((item) => item[0] !== CHAT);
-    if (items.length) this.gameItems(from, items);
+    if (items.length) this.queueItems(from, items);
     if (items.length === batch.length) return;
     let left = 8;
     for (const item of batch) {
@@ -825,11 +841,32 @@ export class Session {
     }
   }
 
-  private gameItems(from: number, items: readonly Item[]): void {
+  /** Bytes of each seat that wait for the match or for the agreement on START. */
+  private readonly waiting = new Map<number, number>();
+
+  /** A direct link brings items faster than they can be checked, and nothing else holds them back. */
+  private queueItems(from: number, items: readonly Item[]): void {
+    const { waiting } = this;
+    const cost = items.reduce(
+      (sum, { length }) => sum + length + WAITING.item,
+      WAITING.packet,
+    );
+    const before = waiting.get(from) ?? 0;
+    if (before + cost > WAITING.bytes) return;
+    waiting.set(from, before + cost);
+    const done = () => {
+      const left = waiting.get(from)! - cost;
+      if (left > 0) waiting.set(from, left);
+      else waiting.delete(from);
+    };
+    this.gameItems(from, items).then(done, done);
+  }
+
+  /** Resolves when none of these items waits any more. */
+  private gameItems(from: number, items: readonly Item[]): Promise<unknown> {
     if (this.match) {
       if (items.some((item) => readNote(item)?.['hello'])) this.greet(from);
-      void this.match.items(from, items);
-      return;
+      return this.match.items(from, items);
     }
     for (const item of items)
       try {
@@ -837,6 +874,7 @@ export class Session {
       } catch {
         // Not a value that a correct page would send. The next items still count.
       }
+    return this.serial;
   }
   private certificate: Item | null = null;
 
@@ -1335,6 +1373,12 @@ function isTable(value: Json | undefined): value is Terms & {
   if (typeof value !== 'object' || value === null || Array.isArray(value))
     return false;
   const { game, rules, information, ready } = value as Record<string, Json>;
+  try {
+    // START needs this form. Without its limit on depth the snapshot could not be compared.
+    canonical(value);
+  } catch {
+    return false;
+  }
   return (
     typeof game === 'string' &&
     typeof rules === 'number' &&

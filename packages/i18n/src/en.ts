@@ -193,7 +193,7 @@ export const en: Record<keyof typeof tr, string> = {
   settingsReset: 'Reset settings',
   settingsResetTitle: 'Reset the settings?',
   settingsResetBody:
-    'Your name, language, sound and motion go back to the start.',
+    'Your name, language, sound, motion, chat and connection choices go back to the start. Direct connections are then allowed again.',
   settingsResetDone: 'Settings are back to the start.',
 
   aboutTitle: 'Licence and source code',
@@ -206,7 +206,10 @@ export const en: Record<keyof typeof tr, string> = {
   aboutSourceHeading: 'Source code',
   aboutPrivacyHeading: 'Privacy',
   aboutPrivacyBody:
-    'No account, no ads, no tracking. Your settings stay on your device. The key in an invitation link never goes to the server and is removed from the address bar once read.',
+    'No account, no ads, no tracking. Your settings stay on your device. The key in an invitation link goes to the room service only when you join, and is removed from the address bar once read. Online, the room service sees your network address. In a direct connection the other players and Cloudflare’s STUN service see it too.',
+  framedBody:
+    'Another page shows masa inside itself. So that nobody can lead your clicks astray, the games run only in a tab of their own.',
+  framedOpen: 'Open masa in its own tab',
   aboutFontsHeading: 'Typefaces',
   aboutFontsBody:
     'Asap (Omnibus-Type) and Patrick Hand (Patrick Wagesreiter), SIL Open Font License 1.1.',

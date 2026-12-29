@@ -19,6 +19,26 @@ import { Dealer } from './dealer';
 const deck = cards.map(({ id }) => id);
 
 /**
+ * How many points the winner gets, and who wins at the turn limit, depend on hidden hands. The
+ * dealer still has to name people who have not left, in order, and a number.
+ */
+function isPossibleEnd(
+  { end: known, status }: CardView['table'],
+  { reason, winners, score }: NonNullable<CardView['table']['end']>,
+): boolean {
+  const isScore =
+    reason === 'empty'
+      ? Number.isInteger(score) && score! >= 0
+      : score === null;
+  if (reason !== 'limit')
+    return isScore && canonical(winners) === canonical(known!.winners);
+  const named = status.flatMap((state, i) =>
+    state === 'playing' && winners.includes(i) ? i : [],
+  );
+  return isScore && named.length > 0 && canonical(named) === canonical(winners);
+}
+
+/**
  * The part of the rules that a guest can check: what everybody sees has to follow from the move.
  * Hidden cards are replaced by cards that allow it, so the dealer is trusted for those only.
  */
@@ -76,12 +96,11 @@ function follows(
   if (!next.ok) return false;
   const expected = next.value.table;
   const { end } = event.table;
-  // Points, and who wins at the turn limit, depend on hidden hands.
   const isSameEnd =
     expected.end && end
-      ? expected.end.reason === end.reason &&
-        (end.reason === 'limit' ||
-          canonical(expected.end.winners) === canonical(end.winners))
+      ? canonical({ ...expected.end, winners: [], score: null }) ===
+          canonical({ ...end, winners: [], score: null }) &&
+        isPossibleEnd(expected, end)
       : expected.end === end;
   return (
     isSameEnd &&

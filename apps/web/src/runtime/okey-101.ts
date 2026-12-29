@@ -154,6 +154,8 @@ function counted(
   const sound = points.every((value: number, i) => {
     if (i === seat || i === result.winner || i === spared || !modes[i])
       return value === result.points[i];
+    // Text and lists would pass a subtraction and join in the sums below.
+    if (!Number.isInteger(value)) return false;
     const times = factor * (modes[i] === 'pairs' ? 2 : 1);
     const cost = (tile: number) => {
       const face = playsAs(tile, wild);

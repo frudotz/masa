@@ -74,6 +74,52 @@ describe('direct links', () => {
     expect(hub['peers'].get(1)!.offers).toHaveLength(1);
   });
 
+  test.each([0, 1])(
+    'end at once when seat %i does not want to show its address any more',
+    async (seat) => {
+      const star = await Star.of(3);
+      const { transport } = star.seats[seat]!;
+      const peers = star.rtc.peers.length;
+      transport.choose({ rtc: null, relay: true });
+      await star.idle();
+      expect([...transport['peers'].values()].map(({ link }) => link)).toEqual(
+        seat === 0 ? [null, null] : [null],
+      );
+      const other = seat === 0 ? 1 : 0;
+      star.send(seat, [other], 'one');
+      await star.idle();
+      expect(star.seats[other]!.got).toEqual([`${seat}:one`]);
+      // The browser on the other side hears of the end.
+      star.seats[other]!.transport['peers'].get(seat)!.link!.close();
+      star.send(seat, [other], 'two');
+      await star.idle();
+      star.send(other, [seat], 'three');
+      await star.idle();
+      expect(star.seats[seat]!.got).toEqual([`${other}:three`]);
+      // Nor does a later offer of the others get an answer.
+      star.signals.length = 0;
+      star.clock.advance(600_000);
+      await star.idle();
+      expect(star.signals.filter(({ from }) => from === seat)).toEqual([]);
+      const own = star.rtc.peers.slice(peers);
+      expect(
+        own.every(({ connectionState }) => connectionState !== 'connected'),
+      ).toBe(true);
+      expect(transport.path(other)).toBe('relay');
+    },
+  );
+
+  test('come back when the guest allows them again', async () => {
+    const star = await Star.of(2);
+    const { transport } = star.seats[1]!;
+    transport.choose({ rtc: null, relay: true });
+    await star.idle();
+    expect(transport.path(0)).toBe('relay');
+    transport.choose({ rtc: star.rtc.port, relay: true });
+    await star.idle();
+    expect(star.paths()).toEqual(['direct', 'direct']);
+  });
+
   test('go on without the room', async () => {
     const star = await Star.of(2);
     for (const { room, transport } of star.seats) {

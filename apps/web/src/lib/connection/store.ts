@@ -56,6 +56,7 @@ async function deviceStorage(): Promise<Storage> {
 function once(
   into: typeof local,
   options: () => Promise<Options>,
+  ready: (runtime: Runtime) => void = () => undefined,
 ): () => Promise<Runtime> {
   let loading: Promise<Runtime> | null = null;
   return () =>
@@ -63,6 +64,7 @@ function once(
       .then(([{ Runtime }, chosen]) => {
         const runtime = new Runtime(chosen);
         runtime.subscribe((snapshot) => into.set(snapshot));
+        ready(runtime);
         return runtime;
       })
       .catch((error: unknown) => {
@@ -77,28 +79,42 @@ export const localRuntime = once(local, async () => ({
   storage: await deviceStorage(),
 }));
 
-export const onlineRuntime = once(online, async () => {
-  if (!ROOM_SERVICE) throw new Error('Online play is off');
-  // The choice about addresses must be known before the first connection.
-  await preferencesReady;
-  return {
-    service: ROOM_SERVICE,
-    onChat: receive,
-    onNotice: (notice) =>
-      toastController.push(
-        tLocale(
-          get(preferences).locale,
-          notice === 'rate' ? 'errRate' : 'startTimeout',
+/** An open table follows the choice about addresses at once, not only the next one. */
+function followLink(runtime: Runtime): void {
+  let last: string | null = null;
+  preferences.subscribe(({ relayOnly, allowRelayFallback }) => {
+    const next = `${relayOnly} ${allowRelayFallback}`;
+    if (last !== null && last !== next) runtime.relink();
+    last = next;
+  });
+}
+
+export const onlineRuntime = once(
+  online,
+  async () => {
+    if (!ROOM_SERVICE) throw new Error('Online play is off');
+    // The choice about addresses must be known before the first connection.
+    await preferencesReady;
+    return {
+      service: ROOM_SERVICE,
+      onChat: receive,
+      onNotice: (notice) =>
+        toastController.push(
+          tLocale(
+            get(preferences).locale,
+            notice === 'rate' ? 'errRate' : 'startTimeout',
+          ),
+          'warn',
         ),
-        'warn',
-      ),
-    fetch: roomFetch,
-    paced: true,
-    link: () => {
-      const { relayOnly, allowRelayFallback } = get(preferences);
-      return relayOnly
-        ? { relay: true, rtc: null }
-        : { relay: allowRelayFallback };
-    },
-  };
-});
+      fetch: roomFetch,
+      paced: true,
+      link: () => {
+        const { relayOnly, allowRelayFallback } = get(preferences);
+        return relayOnly
+          ? { relay: true, rtc: null }
+          : { relay: allowRelayFallback };
+      },
+    };
+  },
+  followLink,
+);

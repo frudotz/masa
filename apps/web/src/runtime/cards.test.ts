@@ -128,6 +128,59 @@ test('honest deals pass, also with an empty stock and at the turn limit', async 
   }
 }, 60000);
 
+test('an end that depends on hidden hands still names seats and points', async () => {
+  const game = await deal(3);
+  await game.play(0, { type: 'resign' });
+  const [dealer, guest] = game.ports as [Cards, Cards, Cards];
+  for (;;) {
+    const { turn, afterDraw } = game.view(0).table;
+    const { intent, opening } = await game.sign(turn, {
+      type: afterDraw ? 'pass' : 'draw',
+    });
+    const { decision, body, answers, commit } = await game.entry(
+      intent,
+      opening,
+    );
+    const { view, event } = dealer.detail(decision.secret, 1) as unknown as {
+      view: CardView;
+      event: CardViewEvent;
+    };
+    const honest = view.table.end;
+    if (!honest) {
+      await commit();
+      continue;
+    }
+    const check = async (change: object) => {
+      const end = { ...honest, ...change } as typeof honest;
+      const table = { ...view.table, end };
+      const { at } = game;
+      const forged = [
+        { ...view, table },
+        { ...event, table },
+      ] as const;
+      const value = [at.start, at.revision, 1, ...forged] as unknown as Json;
+      const common = 'a'.repeat(64);
+      const entry = {
+        ...body,
+        event: await certified(at, ...forged, common),
+        result: { winners: [...end.winners].sort((a, b) => a - b) },
+      } as Proposal;
+      const digest = await hash(sha, 'card-view', value);
+      const detail = { view: forged[0], event: forged[1], digest, common };
+      return guest.check(at, entry, intent, detail as never);
+    };
+    expect(answers).toEqual([true, true]);
+    expect(honest.reason).toBe('limit');
+    expect(await check({})).toBe(true);
+    // Nobody, somebody who resigned, twice the same, out of order and text.
+    for (const winners of [[], [0], [0, 1], [1, 1], [2, 1], ['1']])
+      expect(await check({ winners }), JSON.stringify(winners)).toBe(false);
+    for (const score of [5, '5', [5]])
+      expect(await check({ score }), JSON.stringify(score)).toBe(false);
+    return;
+  }
+}, 60000);
+
 test('a guest compares the certified move with the one it sealed', async () => {
   const game = await deal(3);
   await game.play(0, { type: 'draw' });

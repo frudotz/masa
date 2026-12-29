@@ -197,7 +197,8 @@ export const tr = {
     'Bu tarayıcı saklamaya izin vermiyor. Ayarların yalnızca bellekte, sayfa kapanınca silinir.',
   settingsReset: 'Ayarları sıfırla',
   settingsResetTitle: 'Ayarlar sıfırlansın mı?',
-  settingsResetBody: 'Adın, dil, ses ve hareket ayarı ilk hâline döner.',
+  settingsResetBody:
+    'Adın, dil, ses, hareket, sohbet ve bağlantı ayarların ilk hâline döner. Doğrudan bağlantıya yeniden izin verilir.',
   settingsResetDone: 'Ayarlar ilk hâline döndü.',
 
   // Licence page; the first two lines are the attribution of NOTICE.md
@@ -211,7 +212,10 @@ export const tr = {
   aboutSourceHeading: 'Kaynak kodu',
   aboutPrivacyHeading: 'Gizlilik',
   aboutPrivacyBody:
-    'Hesap, reklam ve takip yok. Ayarların cihazında kalır. Davet linkindeki anahtar sunucuya gitmez, okununca adres çubuğundan silinir.',
+    'Hesap, reklam ve takip yok. Ayarların cihazında kalır. Davet linkindeki anahtar yalnızca odaya girerken oda servisine gider, okununca adres çubuğundan silinir. Online oyunda oda servisi ağ adresini görür. Doğrudan bağlantıda diğer oyuncular ve Cloudflare’in STUN servisi de görür.',
+  framedBody:
+    'Başka bir sayfa masayı kendi içinde gösteriyor. Tıklamaların başka yere yönlendirilemesin diye oyunlar yalnızca kendi sekmesinde çalışır.',
+  framedOpen: 'masayı kendi sekmesinde aç',
   aboutFontsHeading: 'Yazı tipleri',
   aboutFontsBody:
     'Asap (Omnibus-Type) ve Patrick Hand (Patrick Wagesreiter), SIL Open Font License 1.1.',

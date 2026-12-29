@@ -12,6 +12,7 @@ import {
   playMatch,
   playTavla,
   startProduct,
+  stayLocal,
   tavlaSpots,
   type Product,
 } from './online';
@@ -463,6 +464,7 @@ test('two players continue a card match after a guest disconnects', async ({
     if (await pass.isVisible()) await pass.click();
   }
   const context = await browser.newContext({ storageState, locale: 'tr-TR' });
+  await stayLocal(context);
   const back = await context.newPage();
   await back.goto(url);
   await expect(back.getByTestId('note-room')).toBeVisible(CONNECT);
