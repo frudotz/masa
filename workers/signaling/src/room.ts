@@ -9,6 +9,7 @@ import {
   parseRelay,
   RELAY_BROADCAST,
   RELAY_FRAME_LIMIT,
+  RELAY_IDLE,
   signBody,
   webCryptoP256,
 } from '@masa/protocol';
@@ -68,6 +69,7 @@ import {
   sha256,
 } from './secrets';
 import {
+  countEntry,
   countResume,
   expiry,
   freeSeat,
@@ -318,17 +320,22 @@ export class Room extends DurableObject<Env> {
     return this.used(seat) > SEAT_SHARE ? this.usedUp('seat') : null;
   }
 
+  /** An owner pays nothing, so a seat that hands the room on starts its share at that moment. */
   private used(seat: number): number {
     const known = this.seat(seat);
     if (!known || seat === this.state!.owner) return 0;
     return this.counts(seat).used + known.entries * REQUEST_POINTS;
   }
 
+  private spend(seat: number, points: number): void {
+    if (seat !== this.state!.owner) this.counts(seat).used += points;
+  }
+
   /** For commands a seat can repeat as often as it likes. False if it did that too often. */
   private mayWrite(link: Link): boolean {
     const counts = this.counts(link.seat);
     const within = tick(counts.writes, this.now(), WRITES);
-    if (within) counts.used += WRITE_POINTS;
+    if (within) this.spend(link.seat, WRITE_POINTS);
     this.checkpoint();
     if (!within) this.fail(link, 'rate');
     return within;
@@ -383,6 +390,7 @@ export class Room extends DurableObject<Env> {
     if (!answer.ok) return answer;
     if (this.state) return refused;
     const owner = newSeat(0, name, resume, now);
+    owner.entries = 0;
     owner.ticket = newTicket(ticketHash!, now);
     this.ctx.storage.sql.exec(
       'CREATE TABLE IF NOT EXISTS room (id INTEGER PRIMARY KEY, body TEXT NOT NULL)',
@@ -465,7 +473,7 @@ export class Room extends DurableObject<Env> {
       let entry = draft.seats.find((item) => item.seat === seat);
       if (entry) {
         countResume(entry, now);
-        entry.entries++;
+        countEntry(draft, entry);
       } else {
         draft.entries++;
         entry = newSeat(seat, name, resume, now);
@@ -538,7 +546,7 @@ export class Room extends DurableObject<Env> {
     return this.update((draft) => {
       const seat = draft.seats.find((item) => item.seat === found.seat)!;
       countResume(seat, now);
-      seat.entries++;
+      countEntry(draft, seat);
       if (found.step === 'rotate') {
         seat.previous = seat.resume;
         seat.resume = next;
@@ -571,7 +579,7 @@ export class Room extends DurableObject<Env> {
       const connection = this.update((draft) => {
         const entry = draft.seats.find((item) => item.seat === seat.seat)!;
         entry.ticket = null;
-        entry.entries++;
+        countEntry(draft, entry);
         draft.emptySince = null;
         draft.traffic = null;
         draft.allowance.requests++;
@@ -837,7 +845,7 @@ export class Room extends DurableObject<Env> {
 
   private countMessage(link: Link): void {
     this.traffic.messages++;
-    this.counts(link.seat).used++;
+    this.spend(link.seat, 1);
   }
 
   private async text(link: Link, data: string): Promise<void> {
@@ -1371,6 +1379,8 @@ export class Room extends DurableObject<Env> {
 
   /** Routes by seat and never looks into a payload. No rows, except two per lease. */
   private async relay(link: Link, bytes: Uint8Array): Promise<void> {
+    const idle = bytes[4] === RELAY_IDLE;
+    if (idle) bytes[4] = RELAY_BROADCAST;
     const frame = parseRelay(bytes);
     // A refused frame is paid by the room, as a text message is. A lease pays the others.
     const refuse = async (code: ErrorCode) => {
@@ -1399,8 +1409,19 @@ export class Room extends DurableObject<Env> {
     if (seat !== hub && frame.to !== hub) return refuse('offline');
     if (targets.length === 0 || targets.length !== frame.records.length)
       return refuse('offline');
-    if (this.traffic.credit <= 0 && !(await this.lease(link))) return;
-    this.traffic.credit--;
+    if (idle) {
+      // Two of the three spare DO requests already reserved at creation (ledger.ts).
+      // No lease purchase, renewal or debit of a game frame. Excess counts as abuse.
+      if (!(this.traffic.idle > 0)) {
+        await this.payFrame(link);
+        return;
+      }
+      this.traffic.idle--;
+      if (this.traffic.credit <= 0) return this.checkpoint();
+    } else {
+      if (this.traffic.credit <= 0 && !(await this.lease(link))) return;
+      this.traffic.credit--;
+    }
     this.checkpoint();
     targets.forEach((target, index) =>
       this.send(

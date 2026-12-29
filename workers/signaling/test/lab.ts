@@ -219,6 +219,7 @@ export async function startLab(
   const set = (values: {
     offset?: number;
     budgetDown?: boolean;
+    roomsDown?: boolean;
     writesFail?: boolean;
   }) => control('set', { set: values });
   let offset = 0;
@@ -403,9 +404,24 @@ export class Client {
   ): Promise<string> {
     return (await this.ask(message, 'error')).code;
   }
-  /** Sends and tells which came first: an error code, or a new room view. */
-  async outcome(message: object): Promise<string> {
+  /** Waits until everything this seat sent is answered. Returns the number of frames so far. */
+  async answered(): Promise<number> {
     const from = this.frames.length;
+    this.send('x');
+    return this.when(() => {
+      const at = this.frames.findIndex(
+        (frame, index) =>
+          index >= from && frame.type === 'error' && frame.code === 'format',
+      );
+      return at >= 0 && at + 1;
+    });
+  }
+  /**
+   * Sends and tells which came first: an error code, or a new room view. A view that was already
+   * on its way, because of what another seat did, is no answer to this message.
+   */
+  async outcome(message: object): Promise<string> {
+    const from = await this.answered();
     this.send(message);
     return this.when(() => {
       for (const frame of this.frames.slice(from)) {

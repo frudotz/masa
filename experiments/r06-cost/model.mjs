@@ -168,3 +168,11 @@ console.table([
   const projected = Math.ceil(setup + 450 * (6.25 + 0.319 * 5.75))
   console.log('P-06 model for 450 rolls, frames and leases', projected, Math.ceil(projected / LEASE))
 }
+
+// P-11. Direct and piggybacked chat add no inbound frames. An idle batch uses an
+// existing lease only, with a lifetime ceiling paid from the room's three spare
+// DO requests. ASSUMED 50 ms per event inside the 20 s room allowance.
+const idle = 40
+console.table([{ feature: 'P-11 idle chat upper bound per room', messages: idle,
+  workerReq: 0, doReq: idle / 20, rowsWritten: 0, activeSec: idle * 0.05,
+  gameFramesDebited: 0, additionalLeases: 0 }])

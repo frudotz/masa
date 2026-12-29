@@ -1,6 +1,16 @@
 import type { tr } from './tr';
 
 export const en: Record<keyof typeof tr, string> = {
+  chatTitle: 'Room chat',
+  chatUnread: 'New message',
+  chatText: 'Your message',
+  chatSend: 'Send',
+  chatMute: 'Mute',
+  chatUnmute: 'Unmute',
+  chatEmpty: 'Start the conversation.',
+  chatFailed: 'Couldn’t send. Wait a moment and try again.',
+  chatRelay: 'On relay, messages may arrive late or get lost.',
+  chatClose: 'Close chat',
   appName: 'masa',
   skipToContent: 'Skip to content',
 
@@ -358,7 +368,7 @@ export const en: Record<keyof typeof tr, string> = {
   errUnavailable:
     'The room service cannot answer right now. Try again shortly.',
   errUnreachable:
-    'The room service cannot be reached. Check your connection; bots still work.',
+    'The room service cannot be reached. If your connection works, today’s limit may be used up: try again tomorrow. Bots still work.',
   errStorage: 'The browser does not allow storage. An online room needs it.',
   connConnectingLabel: 'Connecting…',
   connReplacedTitle: 'This table is open in another tab',

@@ -119,6 +119,12 @@ export async function openRoom(
   game = 'checkers',
 ): Promise<string> {
   await page.goto(`${site}/play/${game}`);
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-preferences-saved',
+    'true',
+  );
+  if (await page.getByTestId('invite-name').count())
+    await page.getByTestId('invite-name').fill('Ada');
   await page.getByTestId('room-invite').click();
   await expect(page.getByTestId('room-code')).toBeVisible();
   await page.getByTestId('room-copy-link').click();

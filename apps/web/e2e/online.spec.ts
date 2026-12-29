@@ -256,6 +256,12 @@ test('no room is made before it is asked for, and bots work without the service'
   expect(asked, 'playing alone asks the service for nothing').toEqual([]);
 
   await alone.page.goto(`${product.site}/play/checkers`);
+  await expect(alone.page.locator('html')).toHaveAttribute(
+    'data-preferences-saved',
+    'true',
+  );
+  if (await alone.page.getByTestId('invite-name').count())
+    await alone.page.getByTestId('invite-name').fill('Ada');
   await alone.page.getByTestId('room-invite').click();
   await expect(alone.page.getByTestId('room-error')).toBeVisible();
   expect(asked.length).toBeGreaterThan(0);
@@ -365,5 +371,140 @@ test('two players continue a card match after a guest disconnects', async ({
   for (const p of [guest, host]) {
     expect(p.problems).toEqual([]);
     await p.close();
+  }
+});
+
+test('seated chat follows the room, stays plain text and respects local mute', async ({
+  browser,
+  browserName,
+}) => {
+  const a = await player(browser);
+  const b = await player(browser, 390);
+  const host = a.page,
+    guest = b.page;
+  const toggle = (page: Page) => page.getByTestId('chat-toggle').click();
+  const log = (page: Page) => page.getByTestId('chat-log');
+  const send = async (page: Page, text: string) => {
+    const field = page.getByTestId('chat-input');
+    await field.fill(text);
+    await field.press('Enter');
+    await expect(field).toHaveValue('');
+  };
+  const shot = async (page: Page, state: string) => {
+    const dir = process.env['P11_SHOTS'];
+    if (dir && browserName === 'chromium')
+      await page.screenshot({
+        path: dir + '/' + page.viewportSize()!.width + '-' + state + '.png',
+      });
+  };
+  try {
+    await host.goto(product.site + '/play/checkers');
+    await expect(host.getByTestId('invite-name')).toBeVisible();
+    await expect(host.getByTestId('room-invite')).toBeDisabled();
+    await guest.goto(await openRoom(host, product.site));
+    await enter(guest, 'Derya');
+    await expect(guest.getByTestId('room-ready')).toBeEnabled(CONNECT);
+    await toggle(host);
+    const literal = '<img src=x onerror=alert(1)> https://example.org';
+    await send(host, literal);
+    await expect(guest.getByTestId('chat-unread')).toBeVisible();
+    await toggle(guest);
+    await expect(log(guest)).toContainText(literal);
+    await expect(log(guest).locator('img,a')).toHaveCount(0);
+    await send(guest, 'Merhaba!');
+    await expect(log(host)).toContainText('Merhaba!');
+    await expectNoViolations(guest);
+    await begin(host, guest, 'checkers-board');
+    if (process.env['P11_SHOTS'])
+      await expect(host.getByText('Link kopyalandı.')).toBeHidden({
+        timeout: 10000,
+      });
+    for (const page of [host, guest]) await shot(page, 'closed');
+    for (const [writer, reader] of [
+      [host, guest],
+      [guest, host],
+    ] as const) {
+      await toggle(writer);
+      await expect(log(writer)).toContainText('Merhaba!');
+      await shot(writer, 'open');
+      await send(writer, 'İyi oyunlar');
+      await toggle(writer);
+      await expect(reader.getByTestId('chat-unread')).toBeVisible();
+      await shot(reader, 'unread');
+    }
+    await toggle(host);
+    await expect(host.getByTestId('chat-unread')).toHaveCount(0);
+    await host.getByTestId('chat-mute').click();
+    await toggle(guest);
+    await guest.setViewportSize({ width: 360, height: 640 });
+    const board = await guest.getByTestId('checkers-board').boundingBox();
+    const panel = await guest.getByTestId('chat-panel').boundingBox();
+    expect(panel!.y + panel!.height).toBeLessThanOrEqual(board!.y);
+    await send(guest, 'Sessiz');
+    await expectNoViolations(guest);
+    await toggle(guest);
+    await toggle(host);
+    await moveOnce([host, guest]);
+    await toggle(host);
+    await expect(log(host)).not.toContainText('Sessiz');
+    await toggle(host);
+    await host.getByTestId('table-menu').click();
+    await host.getByTestId('menu-resign').click();
+    await host.getByTestId('confirm-yes').click();
+    await expect(guest.getByTestId('screen-result')).toBeVisible();
+    await toggle(guest);
+    await toggle(host);
+    await send(host, 'Rövanş?');
+    await expect(log(guest)).toContainText('Rövanş?');
+    expect([...a.problems, ...b.problems]).toEqual([]);
+  } finally {
+    await a.close();
+    await b.close();
+  }
+});
+
+test('chat respects settings and stays clear of a shared card table on small phones', async ({
+  browser,
+}) => {
+  const host = await player(browser, 390);
+  const guest = await player(browser, 390);
+  try {
+    await host.page.goto(product.site + '/settings');
+    await expect(host.page.locator('html')).toHaveAttribute(
+      'data-preferences-saved',
+      'true',
+    );
+    await host.page.getByTestId('settings-chat').uncheck();
+    await expect(host.page.locator('html')).toHaveAttribute(
+      'data-preferences-saved',
+      'true',
+    );
+    await guest.page.goto(
+      await openRoom(host.page, product.site, 'color-cards'),
+    );
+    await enter(guest.page, 'Ekin');
+    await expect(guest.page.getByTestId('room-ready')).toBeEnabled(CONNECT);
+    await expect(host.page.getByTestId('chat-toggle')).toHaveCount(0);
+    await begin(host.page, guest.page, 'cards-hand');
+    await expect(host.page.getByTestId('chat-toggle')).toHaveCount(0);
+    const page = guest.page;
+    const toggle = page.getByTestId('chat-toggle');
+    for (const [width, height] of [
+      [390, 844],
+      [360, 640],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await toggle.press('Enter');
+      await expect(page.getByTestId('chat-input')).toBeFocused();
+      const panel = await page.getByTestId('chat-panel').boundingBox();
+      const hand = await page.getByTestId('cards-hand').boundingBox();
+      expect(panel!.y + panel!.height).toBeLessThanOrEqual(hand!.y);
+      await page.getByTestId('chat-input').press('Escape');
+      await expect(toggle).toBeFocused();
+      await expect(page.getByTestId('cards-hand')).toBeInViewport();
+    }
+  } finally {
+    await host.close();
+    await guest.close();
   }
 });

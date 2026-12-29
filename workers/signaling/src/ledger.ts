@@ -40,7 +40,7 @@ export const COST: Readonly<Record<Pool, Usage>> = {
 /**
  * What one room block really covers. A room that needs more must reserve another block.
  * DO requests: 36 HTTP and code lookups + 240 messages at 20:1 + 3 alarms + 1 reservation, and
- * 3 to spare = 55.
+ * 40 optional frames during a live lease at 20:1 + 1 to spare = 55.
  */
 export const BLOCK = { requests: 36, messages: 240, rows: 94 };
 

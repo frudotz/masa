@@ -267,19 +267,6 @@ describe('absence', () => {
   });
 });
 
-/** Waits until everything this seat sent is answered. Returns the number of frames so far. */
-async function answered(seat: Client): Promise<number> {
-  const from = seat.frames.length;
-  seat.send('x');
-  return seat.when(() => {
-    const at = seat.frames.findIndex(
-      (frame, index) =>
-        index >= from && frame.type === 'error' && frame.code === 'format',
-    );
-    return at >= 0 && at + 1;
-  });
-}
-
 describe('change of members', () => {
   test('host lost: GRANT names the lowest seat, BASE opens, and a second change works', async () => {
     const { room, seats, start } = await lab.match(4);
@@ -430,13 +417,13 @@ describe('change of members', () => {
       await decided();
       const removed = others[0]!.view.match.removal !== null;
       // Answers to the messages above must not be mistaken for answers to the consents.
-      const from = await Promise.all(others.map(answered));
+      const from = await Promise.all(others.map((seat) => seat.answered()));
       others.forEach((seat, index) => seat.wire(consents[index]!));
       if (removed) {
         await seen(others, (seat) => seat.grants().length > 0);
         expect(await back.outcome({ type: 'return' })).toBe('removed');
       } else {
-        await Promise.all(others.map(answered));
+        await Promise.all(others.map((seat) => seat.answered()));
         others.forEach((seat, index) => {
           const errors = seat.frames
             .slice(from[index])
