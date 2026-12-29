@@ -83,7 +83,7 @@ export class Budget extends DurableObject<Env> {
     );
   }
 
-  reserve(kind: Kind, network: number | null, entry?: CodeEntry): Reservation {
+  reserve(kind: Kind, network: number, entry?: CodeEntry): Reservation {
     const now = this.now();
     const today = dayOf(now);
     return this.ctx.storage.transactionSync((): Reservation => {

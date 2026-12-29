@@ -71,7 +71,7 @@ test('a full relay does not touch rooms, and the reverse', () => {
   expect(fill('first', 0.5, rooms).count).toBe(fill('first', 0.5).count);
 });
 
-test('a group of networks gets a tenth of the rooms, and a fifth with their extensions', () => {
+test('a group of networks gets a tenth of each pool, and a fifth for what is running', () => {
   const spend = (kind: Kind, share: number, start: Ledger, network = 3) => {
     let ledger = start;
     for (let count = 0; ; count++) {
@@ -86,10 +86,11 @@ test('a group of networks gets a tenth of the rooms, and a fifth with their exte
   expect(rooms.count + more.count).toBe(90);
   // The others notice nothing.
   expect(spend('room', 0.5, more.ledger, 4).count).toBe(45);
-  // The relay has its own limits, and no group.
-  expect(charge(more.ledger, 'first', 0.5, 3)?.ledger.networks).toEqual(
-    more.ledger.networks,
-  );
+  // The relay is counted apart.
+  const first = spend('first', 0.5, more.ledger);
+  expect(first.count).toBe(93);
+  expect(first.count + spend('renew', 0.5, first.ledger).count).toBe(187);
+  expect(spend('first', 0.5, first.ledger, 4).count).toBe(93);
   // A tiny share still leaves a table for a family.
   expect(spend('room', 0.01, newLedger(1)).count).toBe(5);
 });
@@ -119,8 +120,15 @@ test('only a complete ledger counts', () => {
     { ...ledger, day: 0.5 },
     { ...ledger, relay: undefined },
     { ...ledger, networks: undefined },
-    { ...ledger, networks: [0] },
-    { ...ledger, networks: ledger.networks.map(() => -1) },
+    { ...ledger, networks: { rooms: ledger.networks.rooms } },
+    { ...ledger, networks: { ...ledger.networks, relay: [0] } },
+    {
+      ...ledger,
+      networks: {
+        ...ledger.networks,
+        rooms: ledger.networks.rooms.map(() => -1),
+      },
+    },
     { ...ledger, rooms: { ...ledger.rooms, rows: -1 } },
     { ...ledger, rooms: { ...ledger.rooms, rows: null } },
   ])

@@ -1516,7 +1516,7 @@ export class Room extends DurableObject<Env> {
 
   private async lease(link: Link): Promise<boolean> {
     const now = this.now();
-    const { match, leases } = this.state!;
+    const { match, leases, network } = this.state!;
     const closed = this.closedLane('relay');
     if (closed) {
       // Frames may still be on their way. Each socket is told once, the rest is dropped.
@@ -1533,7 +1533,7 @@ export class Room extends DurableObject<Env> {
       leases.used >= ROOM_LEASES
         ? this.usedUp('room')
         : await this.ctx.blockConcurrencyWhile(() =>
-            this.reserve((budget) => budget.reserve(kind, null)),
+            this.reserve((budget) => budget.reserve(kind, network)),
           );
     if (!answer.ok) {
       this.closeLane('relay', answer);

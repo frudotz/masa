@@ -14,10 +14,9 @@ import type { Client, Lab, Mutation } from '../test/lab';
 import { rawSocket } from '../test/raw';
 import type { Raw } from '../test/raw';
 import { askRemoval, frameTo, guest, lose, seen } from '../test/rules';
-import { COST, dayOf, networkBlocks } from './ledger';
+import { COST, networkLimit } from './ledger';
 import { OPEN_KNOCKS, ROOM_BLOCKS, ROOM_LEASES, STRIKES } from './limits';
 import { canConsent, newMatch } from './match';
-import { groupOf } from './network';
 
 /** What one hostile guest, visitor or address can do. Findings of the P-03 review. */
 const DAY = 86_400_000;
@@ -163,9 +162,9 @@ describe('one room cannot use up the day', () => {
         mutations: [
           {
             file: 'budget.ts',
-            find: '  reserve(kind: Kind, network: number | null, entry?: CodeEntry): Reservation {',
+            find: '  reserve(kind: Kind, network: number, entry?: CodeEntry): Reservation {',
             replace:
-              '  async reserve(kind: Kind, network: number | null, entry?: CodeEntry): Promise<Reservation> { await new Promise((r) => setTimeout(r, 25));',
+              '  async reserve(kind: Kind, network: number, entry?: CodeEntry): Promise<Reservation> { await new Promise((r) => setTimeout(r, 25));',
           },
         ],
       },
@@ -235,7 +234,7 @@ describe('addresses', () => {
       async (lab) => {
         const create = (address: string) =>
           lab.post('/v1/create', guest().body, { 'CF-Connecting-IP': address });
-        const most = networkBlocks('room', 0.5);
+        const most = networkLimit('room', 0.5);
         expect(most).toBe(45);
         for (let index = 0; index < most; index++)
           // Another /64 each time, as one customer with a /48 can do.
@@ -244,13 +243,11 @@ describe('addresses', () => {
         const { status, body } = await create('2001:db8:7:ffff::1');
         expect(status).toBe(503);
         expect(body).toMatchObject({ error: 'quota', reason: 'daily' });
-        // The Worker has no movable clock.
-        const day = dayOf(Date.now());
-        const own = await groupOf('2001:db8:7::', day);
-        let other = '192.0.2.1';
-        for (let last = 2; (await groupOf(other, day)) === own; last++)
-          other = `192.0.2.${last}`;
-        expect((await create(other)).status).toBe(200);
+        // One of 64 others shares the group. Never all five.
+        const others = await Promise.all(
+          [1, 2, 3, 4, 5].map((last) => create(`192.0.2.${last}`)),
+        );
+        expect(others.map((reply) => reply.status)).toContain(200);
         // What is kept names no address: a few counters, each for many networks.
         expect((await lab.budget()).rows[0]).not.toContain('2001');
         await lab.advance(DAY);
@@ -405,6 +402,47 @@ describe('seats', () => {
       },
       { mutations: [slowRoster] },
     ));
+
+  test('nothing that a kicked player or a refused visitor prepared works later', () =>
+    inLab(async (lab) => {
+      const { room, secret, code, seats } = await lab.table(3);
+      const statusOf = async (reply: Promise<{ status: number }>) =>
+        (await reply).status;
+      const resume = (current: string) =>
+        lab.post('/v1/resume', { room, current, next: hashOf(token()) });
+      const current = token();
+      const spare = await lab.post('/v1/resume', {
+        room,
+        current: seats[2]!.resume,
+        next: hashOf(current),
+      });
+      const invite = await seats[0]!.ask({ type: 'kick', seat: 2 }, 'invite');
+      const again = { name: 'Again', resume: hashOf(current) };
+      for (const attempt of [
+        lab.upgrade(room, spare.body.ticket),
+        resume(seats[2]!.resume),
+        resume(current),
+        lab.post('/v1/join', { room, secret, ...again }),
+        lab.post('/v1/join', { code, ...again }),
+      ])
+        expect(await statusOf(attempt)).toBe(403);
+
+      const { resume: own, body } = guest('Visitor');
+      const knock = () => lab.post('/v1/join', { code: invite.code, ...body });
+      const first = await knock();
+      const visitor = await lab.connect(room, first.body.ticket, own);
+      const second = await knock();
+      const { knocks } = await seats[0]!.until((v) => v.knocks?.length === 1);
+      const id = knocks![0]!.id;
+      seats[0]!.send({ type: 'admit', knock: id, accept: false });
+      expect((await visitor.closed).code).toBe(4003);
+      expect(await statusOf(lab.upgrade(room, second.body.ticket))).toBe(403);
+      expect(await statusOf(resume(own))).toBe(403);
+      expect(
+        await seats[0]!.refusal({ type: 'admit', knock: id, accept: true }),
+      ).toBe('refused');
+      expect(seats[0]!.view.seats).toHaveLength(2);
+    }));
 
   test('one hostile seat cannot close the way back of another', () =>
     inLab(async (lab) => {

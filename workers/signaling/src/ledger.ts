@@ -14,8 +14,8 @@ type Pool = 'rooms' | 'relay';
 export type Kind = 'room' | 'extend' | 'first' | 'renew';
 export type Ledger = {
   readonly day: number;
-  /** Room blocks by group of networks, see `groupOf`. No address and no hash of one. */
-  readonly networks: readonly number[];
+  /** Blocks and leases by group of networks, see `groupOf`. No address and no hash of one. */
+  readonly networks: Readonly<Record<Pool, readonly number[]>>;
 } & Readonly<Record<Pool, Usage>>;
 export const NETWORKS = 64;
 
@@ -57,11 +57,21 @@ const STOP: Readonly<Record<Kind, number>> = {
 };
 const CODES_STOP = 85;
 /**
- * Percent of the room blocks that one group of networks may use, so that one address cannot take
- * the day. Its rooms may go on after it gets no new ones. At least a few in a tiny share.
+ * Percent of a pool that one group of networks may use, so that one address cannot take the day.
+ * What is running may go on after nothing new begins. At least a few in a tiny share.
  */
-const NETWORK_STOP = { room: 10, extend: 20 };
-const NETWORK_LEAST = { room: 5, extend: 10 };
+const NETWORK_STOP: Readonly<Record<Kind, number>> = {
+  room: 10,
+  extend: 20,
+  first: 10,
+  renew: 20,
+};
+const NETWORK_LEAST: Readonly<Record<Kind, number>> = {
+  room: 5,
+  extend: 10,
+  first: 5,
+  renew: 20,
+};
 const RELAY_WARNING = 70;
 
 export type Denied = {
@@ -93,7 +103,8 @@ const usage = (value: (key: keyof Usage) => number): Usage => ({
   activeMs: value('activeMs'),
 });
 const empty = usage(() => 0);
-const noNetworks: readonly number[] = Array<number>(NETWORKS).fill(0);
+const zeros: readonly number[] = Array<number>(NETWORKS).fill(0);
+const noNetworks = { rooms: zeros, relay: zeros };
 export const newLedger = (day: number): Ledger => ({
   day,
   networks: noNetworks,
@@ -118,12 +129,21 @@ export function parseShare(value: unknown): number {
 export const capacity = (pool: Pool, share: number): Usage =>
   usage((key) => Math.floor((LIMITS[key] * share * SPLIT[pool][key]) / 100));
 
-export function networkBlocks(kind: 'room' | 'extend', share: number): number {
-  const cap = capacity('rooms', share);
-  const blocks = Math.min(...keys.map((key) => cap[key] / COST.rooms[key]));
+const poolOf = (kind: Kind): Pool =>
+  kind === 'first' || kind === 'renew' ? 'relay' : 'rooms';
+
+/** Blocks or leases that one group of networks may have before `kind` is refused. */
+export function networkLimit(kind: Kind, share: number): number {
+  const pool = poolOf(kind);
+  const cap = capacity(pool, share);
+  const total = Math.min(
+    ...keys
+      .filter((key) => COST[pool][key] > 0)
+      .map((key) => cap[key] / COST[pool][key]),
+  );
   return Math.max(
     NETWORK_LEAST[kind],
-    Math.floor((blocks * NETWORK_STOP[kind]) / 100),
+    Math.floor((total * NETWORK_STOP[kind]) / 100),
   );
 }
 
@@ -133,11 +153,14 @@ export function parseLedger(value: unknown): Ledger | null {
     Number.isSafeInteger(count) && Number(count) >= 0;
   const valid = (used: Usage | undefined) =>
     keys.every((key) => isCount(used?.[key]));
+  const isGroups = (counts: unknown) =>
+    Array.isArray(counts) &&
+    counts.length === NETWORKS &&
+    counts.every(isCount);
   return ledger &&
     Number.isSafeInteger(ledger.day) &&
-    Array.isArray(ledger.networks) &&
-    ledger.networks.length === NETWORKS &&
-    ledger.networks.every(isCount) &&
+    isGroups(ledger.networks?.rooms) &&
+    isGroups(ledger.networks?.relay) &&
     valid(ledger.rooms) &&
     valid(ledger.relay)
     ? (ledger as Ledger)
@@ -151,7 +174,7 @@ export function charge(
   share: number,
   network: number | null = null,
 ): { readonly ledger: Ledger; readonly reserved: Reserved } | null {
-  const pool: Pool = kind === 'first' || kind === 'renew' ? 'relay' : 'rooms';
+  const pool = poolOf(kind);
   const reached = (of: Pool, state: Ledger, percent: number) => {
     const cap = capacity(of, share);
     return keys.some(
@@ -166,9 +189,10 @@ export function charge(
   )
     return null;
   let { networks } = ledger;
-  if (network !== null && (kind === 'room' || kind === 'extend')) {
-    if (networks[network]! >= networkBlocks(kind, share)) return null;
-    networks = networks.with(network, networks[network]! + 1);
+  if (network !== null) {
+    const used = networks[pool][network]!;
+    if (used >= networkLimit(kind, share)) return null;
+    networks = { ...networks, [pool]: networks[pool].with(network, used + 1) };
   }
   const after = { ...ledger, networks, [pool]: next };
   return {
