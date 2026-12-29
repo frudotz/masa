@@ -641,3 +641,22 @@ test('who gets the number of a player who left learns nothing of the match', asy
   for (const word of ['PROPOSAL', 'CERTIFICATE', 'card-of', 'detail'])
     expect(fromHost).not.toContain(word);
 });
+
+test('a table that cannot be written down again is no table', async () => {
+  const [host, guest] = (await gather(lab, 2)) as [Player, Player];
+  const from = host.session['view']!.you;
+  const table = JSON.stringify({ ...toy, ready: [] });
+  const deep = '['.repeat(20_000) + ']'.repeat(20_000);
+  for (const ready of [true, false]) {
+    guest.session.setReady(ready);
+    for (const settings of ['1.5', deep]) {
+      const text = `{"table":${table.replace('null', settings)}}`;
+      guest.session['items'](from, [new TextEncoder().encode(text)]);
+      expect(guest.now.settings).toBeNull();
+    }
+  }
+  // The page still shows what happens next.
+  guest.session.setReady(true);
+  await host.until('the yes', ({ seats }) => seats[1]!.ready);
+  expect(guest.now.seats[1]!.ready).toBe(true);
+});

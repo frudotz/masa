@@ -1315,6 +1315,12 @@ function isTable(value: Json | undefined): value is Terms & {
   if (typeof value !== 'object' || value === null || Array.isArray(value))
     return false;
   const { game, rules, information, ready } = value as Record<string, Json>;
+  try {
+    // START needs this form. Without its limit on depth the snapshot could not be compared.
+    canonical(value);
+  } catch {
+    return false;
+  }
   return (
     typeof game === 'string' &&
     typeof rules === 'number' &&
