@@ -11,6 +11,7 @@ const GAMES = [
   'color-cards',
   'checkers',
   'okey',
+  'pisti',
 ];
 /** The texts come with docs/short-rules; without the folder the pages say so. */
 const texts = existsSync(resolve('docs/rules/short'));
