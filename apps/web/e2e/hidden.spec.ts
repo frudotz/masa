@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { seedRandom } from './matches';
+import { seedRandom, patience } from './matches';
 
 const PHONE = { width: 360, height: 640 };
 
@@ -27,7 +27,7 @@ async function expectAccessible(page: Page): Promise<void> {
 /** Lets the clock run until it is there. */
 async function runTo(page: Page, selector: string): Promise<void> {
   const target = page.locator(selector).first();
-  for (let i = 0; i < 150 && !(await target.count()); i++)
+  for (const more = patience(150); more() && !(await target.count());)
     await page.clock.runFor(300);
   await expect(target).toBeVisible();
 }

@@ -11,6 +11,15 @@ import type {
 
 const RESULT = '[data-testid="screen-result"]';
 
+/**
+ * For loops that run the page's clock ahead: that costs almost no real time, but files and the
+ * bots' worker still take theirs. So nobody gives up before both this many steps and 20 seconds.
+ */
+export function patience(steps: number): () => boolean {
+  const end = Date.now() + 20_000;
+  return () => steps-- > 0 || Date.now() < end;
+}
+
 /** Presses whatever the table offers until the score paper lies there. Returns the presses made. */
 async function playOn(
   page: Page,
@@ -25,7 +34,10 @@ async function playOn(
   for (let turn = 0; turn < 2000; turn++) {
     // Bots and moves take the time people need to follow them; here the clock runs ahead. Who lies
     // open in a pairs game watches a whole hand.
-    for (let i = 0; i < 300 && !(await result.or(offer.first()).count()); i++)
+    for (
+      const more = patience(300);
+      more() && !(await result.or(offer.first()).count());
+    )
       await page.clock.runFor(500);
     if (await result.count()) return turn;
     await observe?.();
@@ -182,7 +194,7 @@ export async function playOkey(
 ): Promise<number> {
   for (let presses = 0, over = 0; presses < 2000; presses++) {
     let asks: string | null = null;
-    for (let i = 0; i < 100 && !asks; i++) {
+    for (const more = patience(100); more() && !asks;) {
       if (await page.locator(RESULT).count()) return presses;
       asks = await okeyAsks(page);
       if (!asks) await page.clock.runFor(400);
@@ -332,7 +344,7 @@ export async function playOkey101(
 ): Promise<number> {
   for (let presses = 0, over = 0; presses < 3000; presses++) {
     let asks: string | null = null;
-    for (let i = 0; i < 150 && !asks; i++) {
+    for (const more = patience(150); more() && !asks;) {
       if (await page.locator(RESULT).count()) return presses;
       asks = await okey101Asks(page);
       if (!asks) await page.clock.runFor(400);
@@ -373,7 +385,7 @@ export async function pistiAdvice(page: Page): Promise<number> {
 export async function playPisti(page: Page, hands = Infinity): Promise<number> {
   for (let presses = 0, over = 0; presses < 2000; presses++) {
     let asks: string | null = null;
-    for (let i = 0; i < 100 && !asks; i++) {
+    for (const more = patience(100); more() && !asks;) {
       if (await page.locator(RESULT).count()) return presses;
       asks = await pistiAsks(page);
       if (!asks) await page.clock.runFor(400);

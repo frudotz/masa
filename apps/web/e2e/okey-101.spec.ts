@@ -6,6 +6,7 @@ import {
   okey101Do,
   playOkey101,
   seedRandom,
+  patience,
 } from './matches';
 
 const tiles = (page: Page) => page.getByTestId('okey-101-tile');
@@ -15,7 +16,7 @@ const fits = (page: Page) => page.getByTestId('okey-101-fit');
 
 /** Only the test moves the clock, so bots and pauses take the same course on every computer. */
 async function until(page: Page, ask: 'draw' | 'discard'): Promise<void> {
-  for (let i = 0; i < 150 && (await okey101Asks(page)) !== ask; i++)
+  for (const more = patience(150); more() && (await okey101Asks(page)) !== ask;)
     await page.clock.runFor(200);
   expect(await okey101Asks(page)).toBe(ask);
 }
@@ -332,7 +333,7 @@ test.describe('101', () => {
     const cover = page.getByTestId('handoff');
     const hands: string[][] = [];
     for (let turn = 0; turn < 3; turn++) {
-      for (let i = 0; i < 80 && !(await cover.count()); i++)
+      for (const more = patience(80); more() && !(await cover.count());)
         await page.clock.runFor(200);
       await expect(page.locator('[data-tile]')).toHaveCount(0);
       if (turn === 2) {
