@@ -10,7 +10,14 @@ function options(rack: Rack, wild: number, required?: number): Move[] {
   const moves: Move[] = [];
   if (rack.mustDiscard) return moves;
   if (mode !== 'pairs' && hand.length >= 4) {
-    const { melds, score, rest } = solve(hand, wild, 'sets', true, required);
+    const { melds, score, rest } = solve(
+      hand,
+      wild,
+      'sets',
+      true,
+      required,
+      mode ? undefined : openingMinimums(rack).sets,
+    );
     if (melds.length && (mode || canOpenSets(rack, score, rest.length)))
       moves.push({ type: 'lay', melds });
   }

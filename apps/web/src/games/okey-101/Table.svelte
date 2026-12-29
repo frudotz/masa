@@ -533,7 +533,14 @@
   function sort(kind: Mode): void {
     const hand = held?.now.hand ?? stage.hand;
     // On turn one tile has to be left to throw, and the one from the left has to be used.
-    const { melds, rest } = solve(hand, wild, kind, mine, held?.tile);
+    const { melds, rest } = solve(
+      hand,
+      wild,
+      kind,
+      mine,
+      held?.tile,
+      (held?.now.mode ?? mode) ? undefined : openingsFor(table, me)?.sets,
+    );
     // What is left over lies by colour.
     const heaps: Record<number, number[]> = {};
     for (const tile of byNumber(rest)) {

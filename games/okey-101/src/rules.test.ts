@@ -378,3 +378,26 @@ it('raises pairs separately, ignores later lays and resets on the next hand', ()
   );
   expect(redealt.table.openings).toEqual({ sets: 101, pairs: 5 });
 });
+
+it('offers the higher opening when a complete layout misses the rising minimum', () => {
+  // Covering 21 tiles earns 111. Leaving two loose earns 119 instead.
+  const base = position([
+    ...[0, 1, wild, 11, 24, 37, 12],
+    ...[15, 16, 17, 18, 19, 20],
+    ...[27, 28, 29, 30, 31, 32],
+    ...[40, 41, 42],
+  ]);
+  const state: State = {
+    ...base,
+    table: {
+      ...base.table,
+      options: { form: 'solo', rising: 'yes', hands: 9 },
+      openings: { sets: 115, pairs: 5 },
+    },
+  };
+  const move = chooseAction(game.project(state, player(0)));
+  expect(move?.type).toBe('lay');
+  const next = act(state, move);
+  expect(next.table.openings?.sets).toBe(120);
+  expect(next.hands[0]).toHaveLength(2);
+});
