@@ -3,7 +3,7 @@
 Amaç: eşinle birlikte, eller boyunca karşı taraftan daha az puan toplamak.
 
 - Dört kişi iki taraf olur. Eşler karşılıklı oturur ve birbirinin taşını görmez.
-- Dört kişi oynar. Maç dokuz eldir, masa isterse beş ya da üç. Başlayana 22, ötekilere 21 taş dağıtılır. Başlayan yalnız bir taş atar.
+- Maç dokuz eldir, masa isterse beş ya da üç. Başlayana 22, ötekilere 21 taş dağıtılır. Başlayan yalnız bir taş atar.
 - Sıran gelince ortadan bir taş çeker ya da solundaki oyuncunun son attığı taşı alırsın. Sonunda sağına bir taş atarsın.
 - Göstergenin aynı renkten bir büyüğü okeydir ve her taşın yerine geçer. Gösterge 13 ise okey 1 olur.
 - Elini açmak için seri ve aynı sayı perlerin toplamı en az 101 olmalı. Ya da en az beş çift açarsın. Katlamalı masada açışın, karşı tarafın en yüksek seri açışından en az 1 puan, çift açışından en az 1 çift fazla olmalı. Eşinin açışı sınırını yükseltmez. Güncel sınırlar masada yazar.

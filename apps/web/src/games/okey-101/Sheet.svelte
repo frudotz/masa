@@ -33,7 +33,10 @@
 
 <table data-testid="okey-101-sheet">
   <caption>
-    {t('okey101SheetNote', { hand: table.hand, hands: table.handLimit })}
+    {t(paired ? 'okey101SheetPairsNote' : 'okey101SheetNote', {
+      hand: table.hand,
+      hands: table.handLimit,
+    })}
   </caption>
   <thead>
     <tr>

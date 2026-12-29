@@ -3,7 +3,7 @@
 Goal: with your partner, collect fewer points than the other side over all hands.
 
 - The four make two sides. Partners sit opposite and never see each other’s tiles.
-- Four people play nine hands, or five or three if the table chose so. The starter gets 22 tiles, the others 21. The starter only throws one tile.
+- A match has nine hands, or five or three if the table chose so. The starter gets 22 tiles, the others 21. The starter only throws one tile.
 - On your turn draw a tile from the middle, or take the one your left neighbour has just thrown. At the end throw a tile to your right.
 - The next number after the indicator in the same colour is the okey, which stands for any tile. If the indicator is a 13, the okey is the 1.
 - To open, lay runs and groups worth at least 101 together, or at least five pairs. With rising openings you need at least one point more than the other side’s best sets opening, and one pair more than its best pairs opening. Your partner’s opening does not raise your minimum.

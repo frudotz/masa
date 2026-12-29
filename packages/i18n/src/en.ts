@@ -688,6 +688,8 @@ export const en: Record<keyof typeof tr, string> = {
   okey101SheetFines: 'Fines',
   okey101SheetTotal: 'Total',
   okey101SheetNote: 'The lowest total wins. Hand {hand} of {hands}.',
+  okey101SheetPairsNote:
+    'The side with the lower total wins. Hand {hand} of {hands}.',
   okey101Exhausted: 'The tiles ran out, nobody finished',
   okey101AllPairs: 'Everybody opened with pairs',
   okey101AllPairsBody: 'This hand does not count and is dealt again.',
@@ -791,7 +793,7 @@ export const en: Record<keyof typeof tr, string> = {
   okeyColourHint:
     'A red or black indicator doubles the penalty when someone goes out.',
   okeyColourHand: 'Going out this hand costs opponents double.',
-  okey101FormAsk: 'Play with partners?',
+  okey101FormAsk: 'Solo or partners?',
   okey101FormSolo: 'Solo',
   okey101FormSoloHint: 'Everybody scores for themselves.',
   okey101FormPairs: 'Partners',
