@@ -170,7 +170,7 @@
   }
   :global(
       :root:is(
-        [data-surface='okey'],
+        [data-surface^='okey'],
         [data-surface='pisti'],
         [data-surface='batak']
       )

@@ -112,6 +112,17 @@ export const GAME_CATALOG: readonly GameManifest[] = [
   },
   {
     ...hidden,
+    gameId: 'okey-101',
+    nameKey: 'gameOkey101Name',
+    minPlayers: 4,
+    maxPlayers: 4,
+    supportedModes: { online: true, bots: true, hotseat: true },
+    hiddenInformation: 'trusted-dealer',
+    chairs: [4],
+    loadUi: async () => (await import('../games/okey-101/ui')).ui,
+  },
+  {
+    ...hidden,
     gameId: 'batak',
     nameKey: 'gameBatakName',
     minPlayers: 4,
@@ -141,6 +152,9 @@ export const peopleNeeded = ({ chairs, minPlayers }: GameManifest) =>
 /** How many chairs stand at the table for so many people. */
 export const chairsFor = ({ chairs }: GameManifest, people: number) =>
   chairs?.find((count) => count >= people) ?? people;
+
+/** Tiles are shuffled and stand on a rack, cards are dealt into a hand. */
+export const hasTiles = (gameId: string) => gameId.startsWith('okey');
 
 export function getGameById(gameId: string): GameManifest | undefined {
   return GAME_CATALOG.find((game) => game.gameId === gameId);

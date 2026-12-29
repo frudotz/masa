@@ -11,6 +11,7 @@ const GAMES = [
   'color-cards',
   'checkers',
   'okey',
+  'okey-101',
   'batak',
   'pisti',
 ];

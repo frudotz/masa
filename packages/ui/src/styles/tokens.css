@@ -52,7 +52,8 @@
   --focus: #fff4ea;
   --focus-halo: #111;
 }
-:root[data-surface='okey'] {
+:root[data-surface='okey'],
+:root[data-surface='okey-101'] {
   --ground: #1f5a48; /* baize of a coffeehouse table */
   --text: #f4f1e2;
   --focus: #fff4c9;

@@ -140,6 +140,9 @@ console.table([
   // Pişti (G-10): medians of five whole matches each, 8 to 15 hands; two people play alone, three with a bot.
   // 2 people: 1548, 1719, 1890, 1890, 2232. 3: 2330, 2330, 2587, 2844, 2844. 4: 3060, 3439, 3818, 4576, 5713.
   // MEASURE=1 corepack pnpm exec vitest run apps/web/src/runtime -t 'workerd pisti' --disable-console-intercept
+  // 101 (G-08): medians of five whole matches of nine counted hands each, bots in the empty chairs.
+  // 2 people: 1250, 1333, 1387, 1440, 1446. 3: 2497, 2541, 2622, 2758, 2882. 4: 3522, 3673, 3837, 3903, 4078.
+  // MEASURE=1 corepack pnpm exec vitest run apps/web/src/runtime -t 'workerd okey-101' --disable-console-intercept
   // Batak (G-10) MEASURED on macOS arm64, Node 24.24.0, local workerd, five 11-hand matches per size.
   // MEASURE=1 corepack pnpm exec vitest run apps/web/src/runtime/runtime.test.ts -t 'workerd batak' --reporter=verbose
   // 2 people: 1887, 1887, 1888, 1893, 1893. 3: 3499, 3502, 3503, 3506, 3509. 4: 5083, 5087, 5093, 5098, 5112.
@@ -152,6 +155,7 @@ console.table([
     ['color-cards', 2, 427], ['color-cards', 3, 163], ['color-cards', 4, 544],
     ['backgammon', 2, 405],
     ['okey', 2, 1557], ['okey', 3, 3667], ['okey', 4, 4495],
+    ['okey-101', 2, 1387], ['okey-101', 3, 2622], ['okey-101', 4, 3837],
     ['batak', 2, 1888], ['batak', 3, 3503], ['batak', 4, 5093],
     ['batak pairs', 2, 1942], ['batak pairs', 3, 3536], ['batak pairs', 4, 5125], ['batak spades', 4, 5034],
     ['pisti', 2, 1890], ['pisti', 3, 2587], ['pisti', 4, 3818],
@@ -172,6 +176,14 @@ console.table([
     const long = Math.ceil(13 * 49 * 2 * (people / 4) * frames / decisions)
     return { people, framesPerDecision: +(frames / decisions).toFixed(2), frames: long, leases: Math.ceil(long / LEASE), roomLeases: P03_CAP.leases }
   }))
+
+  // 101 with four people who lay their tiles one by one. The length of a hand is bounded by the 20
+  // tiles in the pile; 130 decisions a hand and 8 frames each are ASSUMED and lie above the measured ones.
+  {
+    const long = 9 * 130 * 8
+    console.log('G-08 long relayed 101 match of nine hands, model')
+    console.table([{ people: 4, frames: long, leases: Math.ceil(long / LEASE), roomLeases: P03_CAP.leases }])
+  }
 
   // Different real rolls. Before: 47ee65a. After: b429f9d. The setup remainder includes the
   // initial commitment. The 200 forced moves in the second match used no separate frames.

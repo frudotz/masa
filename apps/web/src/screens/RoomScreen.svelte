@@ -8,6 +8,7 @@
     chairsFor,
     GAME_CATALOG,
     getGameById,
+    hasTiles,
     peopleNeeded,
   } from '../catalog/games';
   import ConnectionNote from '../components/ConnectionNote.svelte';
@@ -172,11 +173,23 @@
     const note = connectionNotice(table, time, $removalConsent);
     return note?.id === 'out' ? { ...note, actions: ['leave'] as const } : note;
   });
+  /* Everybody who comes in is linked within moments. Until that takes long, one line says so, as
+     high as the one that follows it: the buttons below must not move under a finger. */
+  const linking = $derived(notice?.id === 'connecting');
+  let slow = $state(false);
+  $effect(() => {
+    if (!linking) return;
+    const timer = setTimeout(() => (slow = true), 3000);
+    return () => {
+      clearTimeout(timer);
+      slow = false;
+    };
+  });
   const finished = $derived(room?.matchStatus === 'finished');
   const trust = $derived(
     current?.hiddenInformation === 'trusted-dealer'
       ? t(
-          current.gameId === 'okey'
+          hasTiles(current.gameId)
             ? 'noticeTileHostBody'
             : 'noticeCardHostBody',
         )
@@ -482,7 +495,11 @@
       {#if room!.mode === 'direct' && others.length > 0 && allLinked}
         <p class="state">{t('connDirectLabel')}</p>
       {/if}
-      {#if notice}<ConnectionNote {notice} onaction={noticeAction} />{/if}
+      {#if linking && !slow}
+        <p class="state" role="status">{t('connConnectingLabel')}</p>
+      {:else if notice}
+        <ConnectionNote {notice} onaction={noticeAction} />
+      {/if}
     </div>
 
     {#if isHost && table!.suggestNewRoom}

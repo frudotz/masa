@@ -23,7 +23,7 @@ import {
   turns,
 } from './rules';
 import type { Action, GameId, Projection, Result, Save } from './rules';
-import { botMove } from './bots';
+import { think } from './think';
 
 export type Person = { readonly name: string; readonly bot?: boolean };
 type RecordOfPlay = {
@@ -193,7 +193,7 @@ export class Local {
     const actor = input ? this.viewer : this.mover,
       seat = actor === null ? -1 : order.indexOf(actor);
     if (this.result || actor === null || actor === -1) return false;
-    let action = input ?? botMove(this.engine.project(actor), seat);
+    let action = input ?? (await think(this.engine.project(actor), seat));
     if (!action || action.type === 'remove-seat') return false;
     const { matchId, revision } = save.head;
     const { state } = this.engine;

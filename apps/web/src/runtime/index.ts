@@ -14,6 +14,7 @@ import { Cards } from './cards';
 import { Batak } from './batak';
 import { Pisti } from './pisti';
 import { Tiles } from './tiles';
+import { Yuzbir } from './okey-101';
 import { Replay } from './replay';
 import { Port, tableOf } from './port';
 import { Local, localKey } from './local';
@@ -205,6 +206,7 @@ export class Runtime {
         if (table.game === 'color-cards') return new Cards(table);
         if (table.game === 'batak') return new Batak(table);
         if (table.game === 'pisti') return new Pisti(table);
+        if (table.game === 'okey-101') return new Yuzbir(table);
         return table.game === 'okey' ? new Tiles(table) : new Replay(table);
       },
     }));
@@ -264,8 +266,10 @@ export class Runtime {
     this.session?.removeSeat(seat);
   }
   continueWithoutSeat() {
-    // Okey, Pişti and Batak need everybody: the match then ends at its deadline.
-    if (['okey', 'pisti', 'batak'].includes(this.snapshot.game ?? ''))
+    // Okey, 101, Pişti and Batak need everybody: the match then ends at its deadline.
+    if (
+      ['okey', 'okey-101', 'pisti', 'batak'].includes(this.snapshot.game ?? '')
+    )
       return false;
     return this.session?.continueWithoutSeat() ?? false;
   }
