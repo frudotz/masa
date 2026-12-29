@@ -296,7 +296,9 @@ export class Room extends DurableObject<Env> {
       return answer;
     }
     if (!this.state) return denied('unknown', this.now());
-    this.update(({ allowance }) => {
+    this.update((draft) => {
+      draft.scarce = answer.scarce;
+      const { allowance } = draft;
       const day = dayOf(this.now());
       if (allowance.day !== day)
         Object.assign(allowance, { day, blocks: 0, requests: 0, rows: 0 });
@@ -1471,6 +1473,7 @@ export class Room extends DurableObject<Env> {
       return false;
     }
     this.update((draft) => {
+      draft.scarce = answer.scarce;
       draft.leases = { used: draft.leases.used + 1, match: match.id };
       draft.allowance.rows--; // The lease pays for this row.
     });

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { hashOf, startLab, token } from '../test/lab';
 import type { Client, Lab } from '../test/lab';
 import { askRemoval, frameTo, guest, lose, seen } from '../test/rules';
-import { COST } from './ledger';
+import { COST, dayOf, newLedger } from './ledger';
 
 const DAY = 86_400_000;
 const relayed = (seat: Client) =>
@@ -169,6 +169,41 @@ test('a missing share closes the service', async () => {
 describe('quota exhaustion', () => {
   /** 1% of the account: 850 rows for rooms, 300 DO requests for the relay. */
   const vars = { ACCOUNT_SHARE: '0.01' };
+
+  test('existing room views reflect relay scarcity and the next UTC day', async () => {
+    const lab = await startLab({ vars });
+    try {
+      const { room, seats } = await lab.table(2);
+      const [host, guest] = seats as [Client, Client];
+      expect(host.view.relay).toBe('on');
+      // At 1% share, the fourteenth lease crosses 70% of 300 requests.
+      const ledger = newLedger(dayOf(lab.now()));
+      await lab.writeLedger(
+        JSON.stringify({
+          ...ledger,
+          rooms: COST.rooms,
+          relay: {
+            workerRequests: 0,
+            requests: 13 * COST.relay.requests,
+            rows: 13 * COST.relay.rows,
+            activeMs: 13 * COST.relay.activeMs,
+          },
+        }),
+      );
+      guest.send(frameTo(0));
+      await arrived(host, 1);
+      await lab.evict(room);
+      host.send({ type: 'lock', locked: true });
+      await seen(seats, ({ view }) => view.locked);
+      expect(guest.view.relay).toBe('scarce');
+      await lab.advance(DAY - (lab.now() % DAY));
+      host.send({ type: 'lock', locked: false });
+      await seen(seats, ({ view }) => !view.locked);
+      expect(guest.view.relay).toBe('on');
+    } finally {
+      await lab.stop();
+    }
+  });
 
   test('rooms: link only from 85%, none from 95%, running rooms continue', async () => {
     const lab = await startLab({ vars });
