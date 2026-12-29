@@ -134,14 +134,14 @@ test('the guest counts every trick, the penalty, the redeal and the winners', as
   );
 }, 60000);
 
-test('guest refuses contradictions even with recomputed public moves and valid digests', async () => {
+/** A guest checks an invented sequence against a known hand, including the signatures' actor slots. */
+async function contract(hand: readonly number[]) {
   const game = new Deal('batak', 4);
   const guest = game.ports[1]!;
   const opening = await next(game);
-  // Guest 1 has all diamonds. Seat 2 will discard a club on spades.
   const view = {
     ...opening.honest.view,
-    hand: Array.from({ length: 13 }, (_, i) => 26 + i),
+    hand,
   };
   const start = await forge('batak', game.at, opening.body, view, null);
   expect(await guest.check(game.at, start.entry, null, start.detail)).toBe(
@@ -187,6 +187,12 @@ test('guest refuses contradictions even with recomputed public moves and valid d
   await attempt({ type: 'bid', bid: 13 });
   await attempt({ type: 'trump', suit: 'hearts' });
   const play = (card: number, ok = true) => attempt({ type: 'play', card }, ok);
+  return play;
+}
+
+test('guest refuses contradictions even with recomputed public moves and valid digests', async () => {
+  // Guest 1 has all diamonds. Seat 2 will discard a club on spades.
+  const play = await contract(Array.from({ length: 13 }, (_, i) => 26 + i));
   await play(26, false); // guest's card
   await play(5);
   await play(26);
@@ -200,4 +206,47 @@ test('guest refuses contradictions even with recomputed public moves and valid d
   await play(41);
   await play(10, false); // would have beaten the six before
   await play(2);
+});
+
+test('a valid private digest cannot change the public move certified for the others', async () => {
+  const game = await deal('batak', 4);
+  const guest = game.ports[1]!;
+  const { body, intent, honest } = await next(game);
+  const before = guest.view!;
+  const { table } = before;
+  const action: BatakAction =
+    honest.event!.action.type === 'pass'
+      ? { type: 'bid', bid: 5 }
+      : { type: 'pass' };
+  const decision = batak.decide(
+    { kind: 'full', table, hands: [[], before.hand, [], []] },
+    action,
+    { actor: table.players[0]! },
+    null,
+  );
+  if (!decision.ok) throw new Error(decision.code);
+  const event = batak.projectEvent(decision.value, {
+    kind: 'player',
+    playerId: table.players[1]!,
+  });
+  const forged = await forge(
+    'batak',
+    game.at,
+    body,
+    batak.reduceView(before, event, 0),
+    event,
+  );
+  expect(await guest.check(game.at, forged.entry, intent, forged.detail)).toBe(
+    true,
+  );
+  expect(await guest.check(game.at, body, intent, forged.detail)).toBe(false);
+});
+
+test('a guest holding one heart disproves a lead of unbroken hearts from a full hand', async () => {
+  const play = await contract([
+    13,
+    ...Array.from({ length: 12 }, (_, i) => 26 + i),
+  ]);
+  await play(14, false);
+  await play(4);
 });
