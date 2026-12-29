@@ -1,6 +1,6 @@
 # ADR-0002: Authority and trust model
 
-Status: Proposed, revision 5 (Okey, section 5b). Date: 2026-12-28. Revision 1 is in git history (`6404dd3`). Changed after `docs/research/R-04-review.md`; finding ids in brackets.
+Status: Proposed, revision 6 (Okey and Pişti, sections 5b and 5c). Date: 2026-12-28. Revision 1 is in git history (`6404dd3`). Changed after `docs/research/R-04-review.md`; finding ids in brackets.
 
 ## Assumptions
 Private rooms of friends, no ranking or money. At most one seat runs a modified client. The room's Durable Object (DO) and the static host are honest: the project operates them. A host is also a player.
@@ -12,7 +12,7 @@ Private rooms of friends, no ranking or money. At most one seat runs a modified 
 - The DO signs the roster: seat, session generation, key. Every seat signs the same START hash, which binds match id, roster, game, rules version and settings.
 - Signed input is canonical and typed: kind, room, START hash, epoch, seat, revision, action id, hash of the previous entry, payload. A vote covers the full entry hash, never only an action id.
 - An entry names the player whose action it carries (`actor`). Without that player's signed action, `actor` and `input` are null, and seats must check that the rules allow an entry nobody asked for.
-- In hidden-information games the entry carries only salted digests (`eventDigest`, `sealAction`). The 32-byte salt is fresh per value and stays with its owner. One exception: the dealer of color-cards and okey certifies the move and the public table under a salt that every seat gets, and every guest recomputes it. All votes therefore cover the same public table, and two guests cannot be shown different ones. Engine entry and state hashes are never published there: with few unknown cards they can be guessed.
+- In hidden-information games the entry carries only salted digests (`eventDigest`, `sealAction`). The 32-byte salt is fresh per value and stays with its owner. One exception: the dealer of color-cards, okey and pisti certifies the move and the public table under a salt that every seat gets, and every guest recomputes it. All votes therefore cover the same public table, and two guests cannot be shown different ones. Engine entry and state hashes are never published there: with few unknown cards they can be guessed.
 - The host can stall. It cannot invent another player's move.
 
 ### 2. Per game
@@ -23,6 +23,7 @@ Private rooms of friends, no ranking or money. At most one seat runs a modified 
 | fleet | each player holds their own layout | the opponent | a false answer is found only at the end |
 | color-cards | host deals (`TrustedDealer`) | other guests, **not the host** | host peeking or stacking the deck |
 | okey | host deals and plays the bots | other guests, **not the host** | host peeking, stacking the tiles, or playing a bot with all hands in sight |
+| pisti | host deals and plays the bot | other guests, **not the host** | the same as in okey |
 
 ### 3. Dice [A2, A3]
 One commitment per roll. The entry before a roll carries the authority's `H(domain, START, k, secret_k)`. The roller sends a signed nonce; if the authority rolls, the next seat in fixed order does. The authority opens `secret_k`, and the result is derived by rejection sampling. A second nonce for the same `k` and attempt is refused.
@@ -45,6 +46,12 @@ The same trusted dealer as in section 5, with its own hash domain `okey-view` fo
 - Nobody else can show, throw or finish with a tile that the guest holds or sees elsewhere.
 - **Not prevented:** a modified dealer can let a bot finish with tiles that no guest can place, such as tiles of the pile or of the other bot. It could reach the same by stacking the deal.
 - A person who does not return ends the match without a result. No bot takes over: the dealer's device would then see and play that person's tiles.
+
+### 5c. Pişti
+The same trusted dealer and the same rule for a bot's moves as in section 5b, with the hash domain `pisti-view`. Two people play without a bot; three or four sit at a table of two pairs.
+- Every guest recomputes the move from the rules: turn, hand sizes, pile, captured cards, pişti points and new cards. At the end of a hand the heaps lie open, and the guest checks that they hold the whole pack and counts the points itself.
+- Nobody else can play a card that the guest holds or has already seen.
+- **The dealer's word:** the turned card of a new hand, the order of the stock and the three hidden cards in the middle, until the heaps are opened.
 
 ### 6. Text before "Ready"
 - color-cards: "Kartları oda kurucusunun cihazı dağıtır. Kurucu isterse herkesin elini görebilir."
