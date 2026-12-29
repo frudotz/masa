@@ -17,6 +17,7 @@ No network, no storage, no copy of a rule. What can be pressed comes from the mo
 | `act`     | `(intent) => Promise<ActResult>` | `{ ok: true }` or `{ ok: false, code }`. The shell tells the player about a refusal.              |
 | `busy`    | `boolean`                        | Nothing may be sent now: paused, reconnecting, another action on its way.                         |
 | `events`  | `{ revision, event }[]`          | The last projected events, oldest first, without gaps. The table animates those it has not shown. |
+| `past`    | `Event[]`, optional              | Every event since the match began, for tables that list their moves. Only chess gets it.          |
 | `shared`  | `boolean`, optional              | Several people use this device. The board does not turn round and names replace "Sıra sende".     |
 | `onshown` | `(revision) => void`, optional   | Everything up to this revision is on the board. Bots and the end screen wait for it.              |
 

@@ -49,6 +49,7 @@ export function runtimeFeed(
       // Between two people on one device the board stays as the last one left it.
       seat: snapshot.seat ?? (shared ? lastSeat : null),
       events,
+      past: snapshot.past,
       busy: snapshot.busy,
     };
     for (const listener of listeners) listener(frame);
