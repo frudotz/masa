@@ -6,6 +6,7 @@ import {
   type Claim,
   type Layout,
 } from './grid';
+import { defaultOptions } from './options';
 import type { FleetOptions } from './options';
 
 export type Shot = {
@@ -114,7 +115,18 @@ export function judge(match: Match): Verdict {
   );
   if (honest === undefined) return verdict('no-result');
   const rival = 1 - honest;
-  const fired = new Set(shots[honest]!.map(({ cell }) => cell));
+  const cells = shots[honest]!.map(({ cell }) => cell);
+  if ((match.options ?? defaultOptions).hit === 'again') {
+    // A miss called a hit gave this seat shots it had no right to. They prove nothing.
+    const gift = shots[honest]!.findIndex(
+      ({ cell, claim }, shot) =>
+        claim !== 'miss' &&
+        trueClaim(openings[rival]!.layout, cells.slice(0, shot), cell) ===
+          'miss',
+    );
+    if (gift >= 0) cells.length = gift + 1;
+  }
+  const fired = new Set(cells);
   // The rival's own resignation is a signed end. Otherwise only the true positions count.
   const proven =
     end?.seat === rival ||

@@ -256,6 +256,30 @@ describe('play', () => {
       });
     });
 
+    it('proves no win with shots that a false hit gave away', async () => {
+      // J1 is water, but the rival says hit. Without it the turn had ended there.
+      let state = shoot(await again(), cell('J1'), both, 'hit');
+      for (const target of eastCells) state = shoot(state, target, both);
+      if (!state.end) state = shoot(state, cell('J10'), both);
+      expect((await revealBoth(state)).verdict).toMatchObject({
+        status: 'no-result',
+        winners: [],
+        faults: [{ seat: 1, kind: 'false-answer' }],
+      });
+      // One that comes when everything is found takes nothing away.
+      state = await again();
+      for (const target of eastCells.slice(0, -1))
+        state = shoot(state, target, both);
+      state = shoot(state, eastCells.at(-1)!, both, 'hit');
+      state = act(state, 0, { type: 'fire', cell: cell('J1') });
+      state = act(state, 1, { type: 'answer', claim: 'sunk' });
+      if (!state.end) state = shoot(state, cell('J10'), both);
+      expect((await revealBoth(state)).verdict).toMatchObject({
+        status: 'awarded',
+        winners: [0],
+      });
+    });
+
     it('refuses other settings', () => {
       expect(() => begin({ hit: 'often' } as never)).toThrow();
     });

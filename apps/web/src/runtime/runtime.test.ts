@@ -775,6 +775,33 @@ test('a host that shows one rule and starts another gets no signature', async ()
   expect(guest.now.rules).toEqual(pairs);
 }, 30000);
 
+test('settings must be the plain object that was signed', () => {
+  const settings = { first: 0, options: { ...pairs } };
+  expect(rules.readSettings('batak', settings)).toEqual(settings);
+  const inherited = Object.assign(Object.create(settings) as object, {
+    'first,options': 1,
+  });
+  for (const bad of [
+    inherited,
+    { ...settings, [Symbol('x')]: 1 },
+    Object.assign(Object.create({ first: 0 }) as object, {
+      options: pairs,
+      x: 1,
+    }),
+  ])
+    expect(rules.readSettings('batak', bad)).toBeNull();
+});
+
+test('the first view has the signed rules', () => {
+  const tries = { tries: 1, hit: 'again' };
+  expect(rules.initial('race-board', [0, 1], 0, tries)).toMatchObject({
+    options: tries,
+  });
+  expect(rules.initial('fleet', [0, 1], 0, { hit: 'again' })).toMatchObject({
+    options: { hit: 'again' },
+  });
+});
+
 test('nobody can be ready for rules that this page does not know', async () => {
   const { host, guest } = await lobby();
   host.client['session']!.setGame({

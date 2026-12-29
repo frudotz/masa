@@ -80,7 +80,7 @@ await guest.joinByInvite({ roomId, secret: invite.secret, playerName: 'B' });
 4. House rules: `startLocal(game, people, rules?)`, `createRoom(game, name, rules?)` and
    `changeRules(rules)` in the lobby take the options of `docs/rules/OPTIONS.md`. `rules` in the
    snapshot is what the table shows, or null if this page does not understand it. Then nobody can
-   say ready. Show the rules before Ready. A change withdraws every Ready. A rematch keeps them.
+   say ready. Show the rules before Ready. A change withdraws every Ready, and so does a new match. A rematch keeps the rules.
 5. After a reload call `await resume(roomId?)`. It returns false if no seat was
    stored. Wait for the match to resume. `close()` releases the instance but keeps
    the saved seat. `await leave()` leaves the room or clears the local checkpoint.

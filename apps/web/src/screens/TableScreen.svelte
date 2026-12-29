@@ -199,11 +199,12 @@
   async function resign(): Promise<void> {
     dialog = null;
     // After a reload the table takes a moment to find the others. The choice is made, so it waits.
+    // Only in a room: on one device somebody else may have the table by then.
     const from = match;
-    for (let tries = 0; tries < 40; tries++) {
-      const answer = await from?.feed.act({ type: 'resign' });
-      if (answer?.ok || match !== from) return;
-      if (answer?.code !== 'busy') break;
+    for (let tries = 0; from && from.room !== null && tries < 40; tries++) {
+      const answer = await from.feed.act({ type: 'resign' });
+      if (answer.ok || match !== from) return;
+      if (answer.code !== 'busy') break;
       await new Promise((resolve) => setTimeout(resolve, 500));
       if (match !== from) return;
     }

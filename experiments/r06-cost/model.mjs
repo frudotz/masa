@@ -149,7 +149,8 @@ console.table([
   // Humans choose as bots do. Largest match used 18 of the 40 room leases.
   // Batak house rules (P-12) MEASURED the same way, one 11-hand match per size: pairs 1942, 3536, 5125, Koz Maça
   // with 4 people 5034, and 5 hands of it with 2 people 869. The longest needs 18 of 40 leases. Changing a rule in
-  // the lobby sends the table note that choosing a game sends, one per guest. No new message, request or row.
+  // the lobby sends the table note that choosing a game sends, one per guest, and every guest who was ready takes it back: 2 frames with 2 people and 4 with 4,
+  // if all were ready. No new message, request or row.
   const matches = [
     ['chess', 2, 250], ['checkers', 2, 61], ['fleet', 2, 387],
     ['color-cards', 2, 427], ['color-cards', 3, 163], ['color-cards', 4, 544],

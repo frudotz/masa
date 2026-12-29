@@ -122,9 +122,10 @@ export function readSettings(game: GameId, settings: unknown) {
   if (typeof settings !== 'object' || settings === null) return null;
   const { first, options: input } = settings as Record<string, unknown>;
   const known = manifestOf(game).options;
-  const keys = Reflect.ownKeys(settings).sort();
   if (
-    keys.join() !== (known ? 'first,options' : 'first') ||
+    Reflect.ownKeys(settings).length !== (known ? 2 : 1) ||
+    !Object.hasOwn(settings, 'first') ||
+    (known && !Object.hasOwn(settings, 'options')) ||
     typeof first !== 'number' ||
     !Number.isInteger(first) ||
     Object.is(first, -0) ||
@@ -526,10 +527,21 @@ export async function fleetFacts(
   return null;
 }
 
-export function initial(game: GameId, order: readonly number[], me: number) {
+export function initial(
+  game: GameId,
+  order: readonly number[],
+  me: number,
+  options: Options,
+) {
   const rules: Engine['rules'] = modules[game];
   return rules.project(
-    rules.create({ players: order.map(name) }, null),
+    rules.create(
+      {
+        players: order.map(name),
+        ...(manifestOf(game).options && { options }),
+      },
+      null,
+    ),
     player(me),
   );
 }

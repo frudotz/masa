@@ -56,7 +56,8 @@ west  A B C D E F G H I J       east  A B C D E F G H I J
    the answer** (`hit`: `pass`, the default). No cell twice.
    Where the table chose `hit`: `again`, a seat shoots until a miss or until nothing is left to hit. The
    turn then follows from the answers: a false miss takes a shot away, a false hit gives one. Like every
-   false answer it is found after the match, and a player who gave one never wins.
+   false answer it is found after the match, and a player who gave one never wins. Shots after a false hit
+   prove nothing in the check, because without it the turn had ended.
 3. **Answers.** The owner says `miss`, `hit` or `sunk`. `sunk` means that this shot found the last cell
    of a ship. Which ship is not said, but the hits show its length.
 4. **End of play.** At the end of a round, one turn each, when the answers say that a whole fleet is sunk
