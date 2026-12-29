@@ -24,7 +24,11 @@ test.each([20, 10])(
 test.each([9, 5, 3])(
   '101 over %i hands',
   async (hands) => {
-    const game = await deal('okey-101', 4, 0, { hands, rising: 'no' });
+    const game = await deal('okey-101', 4, 0, {
+      form: 'solo',
+      hands,
+      rising: 'no',
+    });
     while (!game.table.end) await game.step();
     expect(game.table.hand).toBe(hands);
   },
@@ -47,9 +51,17 @@ test.each([101, 151])(
 
 test.each([
   ['okey', { points: 20, colour: 'no' }, { points: 10, colour: 'no' }],
-  ['okey-101', { hands: 9, rising: 'no' }, { hands: 3, rising: 'no' }],
+  [
+    'okey-101',
+    { form: 'solo', hands: 9, rising: 'no' },
+    { form: 'solo', hands: 3, rising: 'no' },
+  ],
   ['okey', { points: 20, colour: 'yes' }, { points: 20, colour: 'no' }],
-  ['okey-101', { hands: 9, rising: 'yes' }, { hands: 9, rising: 'no' }],
+  [
+    'okey-101',
+    { form: 'solo', hands: 9, rising: 'yes' },
+    { form: 'solo', hands: 9, rising: 'no' },
+  ],
   ['pisti', { target: 101 }, { target: 151 }],
 ] as const)(
   '%s: a guest refuses a first table of with different rules from those signed',
@@ -77,6 +89,9 @@ test.each([
   ['okey', { points: 20 }],
   ['okey-101', { hands: 9, rising: 'on' }],
   ['okey-101', { hands: 9 }],
+  ['okey-101', { hands: 9, rising: 'no' }],
+  ['okey-101', { form: 'duo', hands: 9, rising: 'no' }],
+  ['okey-101', { form: 2, hands: 9, rising: 'no' }],
   ['okey', { points: 15 }],
   ['okey', {}],
   ['okey-101', { hands: 1 }],

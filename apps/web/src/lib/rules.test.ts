@@ -52,8 +52,8 @@ describe('the format of the short rules', () => {
 describe.runIf(existsSync(folder))('the short rules', () => {
   it.each(['tr', 'en'] as const)('cover every game in %s', (locale) => {
     const texts = readRules(folder, locale)!;
-    // Batak has a text for each of its forms.
-    const forms = ['batak-pairs', 'batak-spades'];
+    // Batak and 101 have a text for each of their forms.
+    const forms = ['batak-pairs', 'batak-spades', 'okey-101-pairs'];
     expect(Object.keys(texts).sort()).toEqual(
       [...GAME_CATALOG.map(({ gameId }) => gameId), ...forms].sort(),
     );

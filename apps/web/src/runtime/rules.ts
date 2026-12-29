@@ -158,7 +158,7 @@ export const chairs = (game: string, people: number) =>
 /** Whether partners sit opposite each other and win together. */
 export const isPaired = (game: string, seats: number, options: Options) =>
   (game === 'pisti' && seats === 4) ||
-  (game === 'batak' && options['form'] === 'pairs');
+  ((game === 'batak' || game === 'okey-101') && options['form'] === 'pairs');
 /** Whether these winners won: a single seat, or both partners. A match shared by all is no win. */
 export const isWon = (
   game: string,

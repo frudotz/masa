@@ -162,7 +162,7 @@ console.table([
     ['color-cards', 2, 427], ['color-cards', 3, 163], ['color-cards', 4, 544],
     ['backgammon', 2, 405], ['backgammon 5 / mars 2', 2, 3144], ['backgammon 5 / mars 3', 2, 3398],
     ['color-cards stack', 4, 220],
-    ['okey colour', 4, 4301], ['okey-101 rising', 4, 3724],
+    ['okey colour', 4, 4301], ['okey-101 rising', 4, 3724], ['okey-101 pairs rising', 4, 4009],
     ['okey', 2, 1557], ['okey', 3, 3667], ['okey', 4, 4495],
     ['okey-101', 2, 1387], ['okey-101', 3, 2622], ['okey-101', 4, 3837],
     ['batak', 2, 1888], ['batak', 3, 3503], ['batak', 4, 5093],
@@ -173,6 +173,10 @@ console.table([
   // P-12 cards and tiles, same command with -t 'workerd.*(stack|colour|rising)'.
   // One four-person match per option: 220 frames for stacking, 4301 for colour at 20 points,
   // and 3724 for rising over nine hands. All finished within the enforced room quota.
+  // 101 with partners (P-12d), MEASURED on macOS arm64, Node 24.24.0, local workerd.
+  // MEASURE=1 corepack pnpm exec vitest run apps/web/src/runtime/matches.test.ts -t 'workerd okey-101' --disableConsoleIntercept
+  // 4 people, nine hands, rising: 3595, 3877, 4009 frames (three matches). Two people 482 and three 843 over
+  // three hands, one match each. No new message type, request or row.
   console.log('P-06 measured relay traffic and additional budget costs, excluding room signaling')
   console.table(matches.map(([game, seats, frames]) => {
     const leases = Math.ceil(frames / LEASE)

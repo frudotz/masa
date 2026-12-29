@@ -4,8 +4,11 @@ import {
   isTile,
   numberOf,
   okey101,
+  formOf,
   okeyFace,
+  partnerOf,
   playsAs,
+  winnersOf,
   tiles as everyTile,
 } from '@masa/game-okey-101';
 import type {
@@ -128,8 +131,8 @@ export function canCost(
 }
 
 /**
- * The table after a counted hand. The points of this guest, of the winner and of whoever has not
- * opened follow from the rules. The rack of any other player stays closed, so its points are the
+ * The table after a counted hand. The points of this guest, of the winner, of the winner's partner
+ * in pairs and of whoever has not opened follow from the rules. The rack of any other player stays closed, so its points are the
  * dealer's word, as far as the tiles that this guest cannot see allow them.
  */
 function counted(
@@ -144,8 +147,12 @@ function counted(
   const known = new Set(seen({ kind: 'view', hand, seat, table: next }));
   const factor =
     (result.pairs || result.direct ? 2 : 1) * (result.okey ? 2 : 1);
+  const spared =
+    formOf(next) === 'pairs' && result.winner !== null
+      ? partnerOf(result.winner)
+      : null;
   const sound = points.every((value: number, i) => {
-    if (i === seat || i === result.winner || !modes[i])
+    if (i === seat || i === result.winner || i === spared || !modes[i])
       return value === result.points[i];
     const times = factor * (modes[i] === 'pairs' ? 2 : 1);
     const cost = (tile: number) => {
@@ -161,14 +168,13 @@ function counted(
   if (!sound) return null;
   const before = next.scores.map((score, i) => score - result.points[i]!);
   const scores = before.map((score, i) => score + points[i]!);
-  const best = Math.min(...scores);
   return {
     ...next,
     scores,
     result: { ...result, points },
     end: next.end && {
       ...next.end,
-      winners: scores.flatMap((score, i) => (score === best ? i : [])),
+      winners: winnersOf(next, scores),
     },
   };
 }

@@ -122,7 +122,11 @@ test.each<readonly [GameId, number, Rules?]>([
     [2, 3, 4].map((n) => [game, n] as const),
   ),
   ['okey', 4, { points: 20, colour: 'yes' }],
-  ['okey-101', 4, { hands: 9, rising: 'yes' }],
+  ['okey-101', 4, { form: 'solo', hands: 9, rising: 'yes' }],
+  // Partners: two people sit opposite each other, three leave one pair of opponents.
+  ['okey-101', 2, { form: 'pairs', hands: 3, rising: 'no' }],
+  ['okey-101', 3, { form: 'pairs', hands: 3, rising: 'yes' }],
+  ['okey-101', 4, { form: 'pairs', hands: 9, rising: 'yes' }],
   ...[2, 3, 4].map((n) => ['batak', n, pairs] as const),
   ['batak', 2, spades],
   ['batak', 4, { ...spades, hands: 11 }],
