@@ -1,6 +1,7 @@
 import type { GameOption, Options, OptionValue } from '@masa/game-sdk';
 import type { MessageKey } from '@masa/i18n';
 import type { batakOptions } from '@masa/game-batak/options';
+import type { colorCardsOptions } from '@masa/game-color-cards/options';
 import type { fleetOptions } from '@masa/game-fleet/options';
 import type { okeyOptions } from '@masa/game-okey/options';
 import type { okey101Options } from '@masa/game-okey-101/options';
@@ -51,6 +52,16 @@ export const batakQuestions: readonly RuleQuestion[] = [
   ),
 ];
 
+export const colorCardsQuestions: readonly RuleQuestion[] = [
+  ask<(typeof colorCardsOptions)[0]>(
+    { id: 'stack', values: ['no', 'yes'], default: 'no' },
+    'cardsStackAsk',
+    {
+      no: { label: 'ruleNo', rule: 'cardsStackNo' },
+      yes: { label: 'ruleYes', rule: 'cardsStackYes', hint: 'cardsStackHint' },
+    },
+  ),
+];
 export const fleetQuestions: readonly RuleQuestion[] = [
   ask<(typeof fleetOptions)[0]>(
     { id: 'hit', values: ['pass', 'again'], default: 'pass' },
@@ -92,6 +103,14 @@ export const okeyQuestions: readonly RuleQuestion[] = [
       10: { label: 'okeyPoints10', hint: 'okeyPoints10Hint' },
     },
   ),
+  ask<(typeof okeyOptions)[1]>(
+    { id: 'colour', values: ['no', 'yes'], default: 'no' },
+    'okeyColourAsk',
+    {
+      no: { label: 'ruleNo', rule: 'okeyColourNo' },
+      yes: { label: 'ruleYes', rule: 'okeyColourYes', hint: 'okeyColourHint' },
+    },
+  ),
 ];
 export const okey101Questions: readonly RuleQuestion[] = [
   ask<(typeof okey101Options)[0]>(
@@ -101,6 +120,18 @@ export const okey101Questions: readonly RuleQuestion[] = [
       9: { label: 'okey101Hands9' },
       5: { label: 'okey101Hands5' },
       3: { label: 'okey101Hands3' },
+    },
+  ),
+  ask<(typeof okey101Options)[1]>(
+    { id: 'rising', values: ['no', 'yes'], default: 'no' },
+    'okey101RisingAsk',
+    {
+      no: { label: 'ruleNo', rule: 'okey101RisingNo' },
+      yes: {
+        label: 'ruleYes',
+        rule: 'okey101RisingYes',
+        hint: 'okey101RisingHint',
+      },
     },
   ),
 ];

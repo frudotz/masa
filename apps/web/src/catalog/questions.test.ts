@@ -1,5 +1,6 @@
 import { batak } from '@masa/game-batak';
 import { fleet } from '@masa/game-fleet';
+import { colorCards } from '@masa/game-color-cards';
 import { okey } from '@masa/game-okey';
 import { okey101 } from '@masa/game-okey-101';
 import { pisti } from '@masa/game-pisti';
@@ -10,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { GAME_CATALOG } from './games';
 import { defaultRules, rulesHints, rulesInWords } from './questions';
 
-const modules = [batak, fleet, okey, okey101, pisti, raceBoard];
+const modules = [batak, colorCards, fleet, okey, okey101, pisti, raceBoard];
 
 describe('the questions before a game', () => {
   const asked = GAME_CATALOG.filter(({ questions }) => questions);

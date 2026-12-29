@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     applyMove,
+    openingMinimums,
     fine,
     okey101,
     okeyFace,
@@ -395,6 +396,7 @@
           hand: stage.hand,
           mode: table.modes[me]!,
           mustDiscard: table.mustDiscard,
+          openings: openingMinimums(table),
         }
       : null;
   });
@@ -423,6 +425,7 @@
     hand: [...stage.hand, tile],
     mode: stage.table.modes[me]!,
     mustDiscard: false,
+    openings: openingMinimums(stage.table),
   });
   const target = $derived(asking ?? picked);
   const hands = (tile: number | null) =>
@@ -494,12 +497,15 @@
     const melds = kind === 'sets' ? reading.sets : reading.pairs;
     if (canLay(melds)) return void perform({ type: 'lay', melds });
     const used = melds.reduce((sum, { tiles }) => sum + tiles.length, 0);
+    const minimum = openingMinimums(table);
     problem =
       used > 0 && used === now?.hand.length
         ? t('okey101KeepOne')
-        : kind === 'pairs' && melds.length < 5
-          ? t('okey101ShortPairs', { count: 5 - melds.length })
-          : t('okey101Short', { count: Math.max(0, 101 - reading.total) });
+        : kind === 'pairs' && melds.length < minimum.pairs
+          ? t('okey101ShortPairs', { count: minimum.pairs - melds.length })
+          : t('okey101Short', {
+              count: Math.max(0, minimum.sets - reading.total),
+            });
   }
 
   /** A throw that costs points is asked about first. */
@@ -1030,7 +1036,13 @@
           ? 'deal'
           : null}
   data-mode={mode}
-  class={['yuzbir', space.kind, { held: lifting !== null }]}
+  data-opening-sets={table.openings?.sets}
+  data-opening-pairs={table.openings?.pairs}
+  class={[
+    'yuzbir',
+    space.kind,
+    { held: lifting !== null, rising: !!table.openings },
+  ]}
   style:--t="{space.tile}px"
   style:--s="{space.near}px"
 >
@@ -1135,6 +1147,11 @@
       <div class="words">
         <p class="headline" data-testid="turn">{headline}</p>
         <p class="line" data-testid="okey-101-line">{line}</p>
+        {#if table.openings && !problem && asking === null && !held}
+          <p class="line" data-testid="okey-101-opening-minimums">
+            {t('okey101OpeningMinimums', table.openings)}
+          </p>
+        {/if}
       </div>
       {#if asking !== null}
         <Button
@@ -1513,6 +1530,9 @@
     font-size: 15px;
     line-height: 17px;
     text-wrap: balance;
+  }
+  .rising.wide .status:not(.asked) {
+    translate: 0 -8px;
   }
   .wide .headline {
     font-size: 28px;
