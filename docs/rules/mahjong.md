@@ -259,12 +259,12 @@ Implementation must measure whole matches (`MEASURE=1`) and add them to model.mj
 
 ### Tile faces
 
-Own drawings in SVG, no copied artwork and no Unicode tile glyphs, whose look differs between phones.
+Own drawings in SVG in the traditional design, because people should recognise the game (owner's rule for all classic games). No copied artwork and no Unicode tile glyphs, whose look differs between phones.
 
-- A large number in a corner of every suit tile, one colour and shape per suit.
-- Daire: plain filled circles. Bambu: short rounded sticks, also for 1 (no bird). Yazı: a large number over a simple brush stroke of our own.
-- Winds: a large letter D, G, B, K with a small arrow. The own wind is marked.
-- Dragons: a red diamond, a green leaf shape, an empty blue frame, each with its name.
+- Yazı: the Chinese numeral over 萬. Daire: ringed circles. Bambu: jointed sticks, and a bird of our own for the 1.
+- Winds: 東 南 西 北. Dragons: 中, 發 and an empty frame.
+- A small number, or the letter D, G, B, K for a wind, in the corner helps people who do not read the characters.
+- The characters are drawn as paths from an openly licensed font (licence recorded in `NOTICE.md`), so no phone has to have them.
 - Colour is never the only difference.
 
 ### Words
