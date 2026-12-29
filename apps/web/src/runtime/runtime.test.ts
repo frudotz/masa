@@ -805,7 +805,7 @@ test('a local match keeps its rules, and one saved without any goes on with the 
   clients.add(again);
   expect(await again.restoreLocal()).toBe(true);
   expect(again.getSnapshot().rules).toEqual(pairs);
-  await again.changeGame('okey');
+  await again.changeGame('color-cards');
   expect(again.getSnapshot().rules).toEqual({});
 
   // As it lay on the disk before there were options: neither the record nor the table has any.

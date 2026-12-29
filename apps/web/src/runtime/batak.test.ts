@@ -307,9 +307,12 @@ test('only the known options with allowed values make a table', () => {
   ])
     expect(opens(settings), JSON.stringify(settings)).toBeNull();
   // A game without options knows no such key, not even an empty one.
-  expect(terms('okey').settings).toEqual({ first: 0 });
-  expect(readSettings('okey', { first: 0, options: {} })).toBeNull();
-  expect(readSettings('okey', { first: 1 })).toEqual({ first: 1, options: {} });
+  expect(terms('checkers').settings).toEqual({ first: 0 });
+  expect(readSettings('checkers', { first: 0, options: {} })).toBeNull();
+  expect(readSettings('checkers', { first: 1 })).toEqual({
+    first: 1,
+    options: {},
+  });
 });
 
 test('a guest refuses other rules than the signed ones, from the first deal on', async () => {
