@@ -157,7 +157,7 @@ const captures = (card: number, top: number | null) =>
  * were played. The three cards under the turned one are left out: `centre` is the side that has
  * them, or null while they are still in the middle.
  */
-export function faceUpPiles({ players, first, faceUp, phase }: Table): {
+export function faceUpPiles({ first, faceUp, phase }: Table): {
   readonly pile: readonly number[];
   readonly captured: readonly (readonly number[])[];
   readonly centre: number | null;

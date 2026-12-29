@@ -23,7 +23,7 @@ type Game = keyof typeof kinds;
 type PortOf<G extends Game> = InstanceType<(typeof kinds)[G]['Port']>;
 type ViewOf<G extends Game> = NonNullable<PortOf<G>['view']>;
 type EventOf<G extends Game> =
-  PortOf<G> extends Dealer<infer _, infer E> ? E : never;
+  PortOf<G> extends Dealer<ViewOf<G>, infer E> ? E : never;
 type Detail<G extends Game> = {
   view: ViewOf<G>;
   event: EventOf<G> | null;
