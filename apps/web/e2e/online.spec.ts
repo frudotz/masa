@@ -168,9 +168,16 @@ test('two players throw and move in Tavla, through a reload to the end', async (
 
   // A whole match takes minutes at this pace; runtime.test.ts plays one to the last checker.
   await playTavla(tables, 5);
-  await expect
-    .poll(async () => (await tavlaSpots(host.page)).filter(mine('Derya')))
-    .toHaveLength((await tavlaSpots(guest.page)).filter(mine('Derya')).length);
+  // Each counts the points from the own side, so compare Derya's stacks by size. The last turn
+  // may still be on its way to either table.
+  const stacks = async (page: Page) =>
+    (await tavlaSpots(page))
+      .filter(mine('Derya'))
+      .map((spot) => spot.replace(/^\d+\. /, ''))
+      .sort();
+  await expect(async () =>
+    expect(await stacks(host.page)).toEqual(await stacks(guest.page)),
+  ).toPass({ timeout: 10_000 });
   await guest.page.getByTestId('table-menu').click();
   await guest.page.getByTestId('menu-resign').click();
   await guest.page.getByTestId('confirm-yes').click();
