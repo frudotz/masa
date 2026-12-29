@@ -382,3 +382,18 @@ it('settles a stack from recycled cards without drawing the top', () => {
   expect(paid.hands[2]).toEqual([2, 3, 4, 0, 5, 6]);
   expect(paid.discard).toEqual([48]);
 });
+
+it.each([19, 21])(
+  'keeps a rival catch open on a two-seat extra turn after card %i',
+  (card) => {
+    const again = act(position([[card, 1], [2]]), play(card));
+    expect(again.table).toMatchObject({ turn: 0, catchable: 0 });
+    const penalty = act(again, caught, 1);
+    expect(penalty.table).toMatchObject({
+      turn: 0,
+      sizes: [3, 1],
+      catchable: null,
+    });
+    refused(act(again, draw), caught, 1);
+  },
+);

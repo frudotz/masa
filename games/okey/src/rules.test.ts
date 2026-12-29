@@ -334,3 +334,26 @@ it.each(['red', 'black', 'yellow', 'blue'] as const)(
     }
   },
 );
+
+it('takes the winning discard even with an empty pile and keeps a wild otherwise', () => {
+  const hand = sets.flat();
+  const offered = hand.pop()!;
+  const state = position({
+    hands: [[...hand, loose]],
+    discards: [[], [], [], [offered]],
+    stock: 0,
+    phase: 'draw',
+  });
+  const take = chooseAction(game.project(state, player(0)));
+  expect(take).toEqual({ type: 'take' });
+  const ready = act(state, take);
+  const win = chooseAction(game.project(ready, player(0)));
+  expect(act(ready, win).table.result?.winner).toBe(0);
+
+  const scattered = position({
+    hands: [[wild, 0, 2, 5, 7, 10, 13, 16, 19, 23, 26, 30, 34, 37, 41]],
+  });
+  const move = chooseAction(game.project(scattered, player(0)));
+  expect(move?.type).toBe('discard');
+  if (move?.type === 'discard') expect(move.tile).not.toBe(wild);
+});
