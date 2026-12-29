@@ -284,6 +284,7 @@
           events={frame.events}
           busy={frame.busy}
           shared={match.shared}
+          local={roomId === null}
           {act}
           {onshown}
         />

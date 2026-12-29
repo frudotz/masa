@@ -62,11 +62,14 @@ const NAME_LENGTH = 24;
 export type SessionOptions = {
   readonly service: string;
   readonly onChat?: (line: ChatLine | null) => void;
-  /** Rules of a match, or null if this browser does not know the game or its settings. */
+  /** Rules of a match, or null if this browser does not know the game or its settings.
+   * The fourth argument marks a certificate verified after a load from local storage.
+   */
   readonly game: (
     start: Start,
     seat: number,
     seats: readonly number[],
+    saved?: boolean,
   ) => Game | null;
   /** The player's own choice, see the settings screen. */
   readonly relay?: boolean;
@@ -930,7 +933,12 @@ export class Session {
       if (view.match.start !== null && view.match.start !== start.id) return;
       const { roster } = start.message;
       const seats = roster.body.members.map(({ seat }) => seat);
-      const game = this.options.game(start.message.start, view.you, seats);
+      const game = this.options.game(
+        start.message.start,
+        view.you,
+        seats,
+        !received,
+      );
       // The number alone is not enough: this browser may have a new seat with an old number.
       const isMine = roster.body.members.some(
         ({ seat, signingKey }) =>

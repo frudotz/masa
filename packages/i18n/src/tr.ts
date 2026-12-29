@@ -276,6 +276,21 @@ export const tr = {
 
   // Tavla
   tavlaBoard: 'Tavla tahtası',
+  tavlaTargetAsk: 'Maç kaçta bitsin?',
+  tavlaTarget1: 'Tek oyun',
+  tavlaTarget3: '3 sayıda biter',
+  tavlaTarget5: '5 sayıda biter',
+  tavlaMarsAsk: 'Katmerli mars 3 mü?',
+  tavlaMars2Rule: 'Mars en çok 2 sayı',
+  tavlaMars3Rule: '3 veya 5 sayılık maçta katmerli mars 3 sayı',
+  tavlaMars2Hint: 'Bu seçim 3 ve 5 sayılık maçlarda geçerli.',
+  tavlaMars3Hint:
+    '3 ve 5 sayılık maçlarda, rakibin hiç pul toplamamışsa ve kırık pulu ya da kalende pulu varsa 3 sayı alırsın.',
+  tavlaGameOver: 'Oyun bitti',
+  tavlaGamePoints: '{player} {points} sayı aldı.',
+  tavlaScore: '{first} {a} · {second} {b} (hedef {target})',
+  tavlaNext: 'Sonraki oyun',
+  tavlaMatchWon: 'Hedef sayıya ulaşıldı.',
   tavlaRoll: 'Zar at',
   tavlaUndo: 'Geri al',
   tavlaPips: 'Kalan yol {count}',
@@ -753,6 +768,11 @@ export const tr = {
   raceHitAgainRule: 'yiyen bir daha atar',
   pistiTarget101Rule: '101’de biter',
   pistiTarget151Rule: '151’de biter',
+  raceBlockAsk: 'İki piyon kale kursun mu?',
+  raceBlockNoRule: 'kale yok',
+  raceBlockYesRule: 'kale var',
+  raceBlockHint:
+    'Aynı karedeki iki piyonun üstüne rakip gelemez, üzerinden de atlayamaz.',
   raceHitAsk: 'Yiyen bir daha atsın mı?',
   ruleNo: 'Hayır',
   ruleYes: 'Evet',

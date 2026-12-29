@@ -1,3 +1,4 @@
+import { backgammon } from '@masa/game-backgammon';
 import { batak } from '@masa/game-batak';
 import { fleet } from '@masa/game-fleet';
 import { okey } from '@masa/game-okey';
@@ -10,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { GAME_CATALOG } from './games';
 import { defaultRules, rulesHints, rulesInWords } from './questions';
 
-const modules = [batak, fleet, okey, okey101, pisti, raceBoard];
+const modules = [backgammon, batak, fleet, okey, okey101, pisti, raceBoard];
 
 describe('the questions before a game', () => {
   const asked = GAME_CATALOG.filter(({ questions }) => questions);
@@ -60,10 +61,10 @@ describe('the questions before a game', () => {
     expect(
       rulesInWords(
         race.questions,
-        { tries: 3, hit: 'again' },
+        { tries: 3, hit: 'again', block: 'yes' },
         (key) => messages.tr[key],
       ),
-    ).toBe('çıkarken üç zar hakkı, yiyen bir daha atar');
+    ).toBe('çıkarken üç zar hakkı, yiyen bir daha atar, kale var');
     expect(rulesInWords(undefined, {}, (key) => key)).toBe('');
   });
 });

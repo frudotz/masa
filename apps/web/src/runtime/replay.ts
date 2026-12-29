@@ -357,6 +357,8 @@ export class Replay extends Port {
         round = { ...round, roller };
         requested = false;
       }
+      // A Tavla continuation is its first opening roll. The commitment can
+      // be ready between games, but the nonce still follows the roll request.
       round ??= diceRound({
         room: start.room,
         start: at.start,

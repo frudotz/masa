@@ -26,6 +26,7 @@ import { placeFleet, vessels } from '@masa/game-fleet';
 import { parseWire, sealAction } from '@masa/protocol';
 import { expandProposal } from '../../../../packages/network/src/proposal';
 import * as rules from './rules';
+import { Replay } from './replay';
 import { choose, random, sha } from './rules';
 
 const deck = Array.from({ length: 106 }, (_, tile) => tile);
@@ -436,7 +437,7 @@ function meter(players: Browser[]) {
   };
 }
 
-async function play(players: Browser[]) {
+async function play(players: Browser[], beforeMove?: () => Promise<void>) {
   const stats = meter(players);
   let forced = 0;
   let count = 0,
@@ -446,6 +447,7 @@ async function play(players: Browser[]) {
       await lab.advance(61000);
       for (const p of players) p.clock.skip(61000);
     }
+    if (beforeMove) await beforeMove();
     const actor = players.find((p) => p.now.seat === players[0]!.now.turn)!;
     const choice = choose(actor.now.view!, actor.now.seat!)!;
     stats.set(choice);
@@ -494,6 +496,59 @@ test.each([
 );
 
 /** Until somebody at the table can move, or the match is over. Bots move by themselves. */
+test.each([2, 3] as const)(
+  'workerd backgammon target 5 mars %i resumes between games',
+  async (mars) => {
+    const players = await table('backgammon', 2, { target: 5, mars });
+    const [host, guest] = players as [Browser, Browser];
+    let games = 0;
+    let openingRoll: number | undefined;
+    const frames = await play(players, async () => {
+      const { view, revision } = host.now;
+      const roll = (host.client['port'] as Replay)['round']?.roll;
+      if (openingRoll !== undefined) {
+        expect(roll).toBe(openingRoll + 1);
+        expect(view).toMatchObject({
+          opening: [expect.any(Number), null],
+          rolled: null,
+        });
+        openingRoll = undefined;
+      }
+      if (!view || !rules.tavlaBreak(view)) return;
+      openingRoll = roll;
+      expect(openingRoll).toBeGreaterThan(1);
+      games++;
+      if (games !== 1) return;
+      expect(guest.now.view).toEqual(view);
+      await guest.reload();
+      for (const p of players)
+        await p.until(
+          (s) => stable(s) && s.revision === revision,
+          'resume between games',
+        );
+      expect(guest.now.view).toEqual(view);
+      expect((guest.client['port'] as Replay)['round']?.roll).toBe(openingRoll);
+      expect(guest.now.rules).toEqual({ target: 5, mars });
+    });
+    expect(games).toBeGreaterThanOrEqual(1);
+    expect(frames).toBeLessThanOrEqual(40 * 300);
+  },
+  120000,
+);
+
+test.each(['pass', 'again'] as const)(
+  'workerd race-board blocks with four players (hit: %s)',
+  async (hit) => {
+    const players = await table('race-board', 4, {
+      tries: 3,
+      hit,
+      block: 'yes',
+    });
+    expect(await play(players)).toBeLessThanOrEqual(40 * 300);
+  },
+  120000,
+);
+
 const asksPeople = (s: Snapshot) =>
   !!s.result || (stable(s) && s.due.some((seat) => !s.bots[seat]));
 async function settled(players: Browser[]) {
@@ -843,6 +898,39 @@ test('a local match keeps its rules, and one saved without any goes on with the 
   expect(await before.act({ type: 'pass' })).toBe('accepted');
   await until(before, (s) => s.revision > 2, 'the bots go on');
 }, 30000);
+
+test.each([
+  ['backgammon', {}, { target: 1, mars: 2 }],
+  ['race-board', {}, { tries: 3, hit: 'pass', block: 'no' }],
+  [
+    'race-board',
+    { tries: 1, hit: 'again' },
+    { tries: 1, hit: 'again', block: 'no' },
+  ],
+] as const)(
+  'a saved %s board with earlier settings can be played',
+  async (game, oldOptions, defaults) => {
+    const storage = new Storage(new IDBFactory());
+    const old = await rules.Engine.create(game, 'old', [0, 1], 0, oldOptions);
+    const save = await old.save();
+    await storage.update('local', () => ({
+      game,
+      people: [{ name: 'A' }, { name: 'B' }],
+      order: [0, 1],
+      first: 0,
+      tally: [0, 0],
+      options: oldOptions,
+      save,
+    }));
+    const client = new Runtime({ storage });
+    clients.add(client);
+    expect(await client.restoreLocal()).toBe(true);
+    const before = client.getSnapshot();
+    expect(before.rules).toEqual(defaults);
+    expect(await client.act({ type: 'roll' })).toBe('accepted');
+    expect(client.getSnapshot().revision).toBe(before.revision + 1);
+  },
+);
 
 test('a Tavla pair and a turn in its own order survive a reload', async () => {
   const players = await table('backgammon');

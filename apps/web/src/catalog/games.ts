@@ -1,6 +1,7 @@
 import type { MessageKey } from '@masa/i18n';
 import type { GameUi } from '../games/types';
 import {
+  backgammonQuestions,
   batakQuestions,
   okey101Questions,
   fleetQuestions,
@@ -70,6 +71,7 @@ export const GAME_CATALOG: readonly GameManifest[] = [
     minPlayers: 2,
     maxPlayers: 2,
     drawOffers: false,
+    questions: backgammonQuestions,
     loadUi: async () => (await import('../games/backgammon/ui')).ui,
   },
   {

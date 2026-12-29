@@ -26,6 +26,8 @@ export interface TableProps<View, Intent, Event> {
   readonly events: readonly TableEvent<Event>[];
   /** Several people share this device: `seat` follows the turn, the board does not turn round. */
   readonly shared?: boolean;
+  /** A table played on this device can open the next game for either seat. */
+  readonly local?: boolean;
   /** Called when everything up to this revision is on the board. Bots wait for it. */
   readonly onshown?: (revision: number) => void;
 }
