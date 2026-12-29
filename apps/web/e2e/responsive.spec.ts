@@ -18,6 +18,17 @@ const ON_SCREEN: Readonly<Record<string, readonly string[]>> = {
   checkers: ['checkers-board', 'turn'],
   chess: ['chess-board', 'turn'],
   fleet: ['fleet-turn', 'fleet-shuffle', 'fleet-ready'],
+  okey: [
+    'okey-rack',
+    'okey-pile',
+    'okey-indicator',
+    'okey-corner-0',
+    'okey-corner-2',
+    'okey-corner-3',
+    'okey-sort-pairs',
+    'okey-line',
+    'turn',
+  ],
   'color-cards': ['cards-deck', 'cards-top', 'turn', 'cards-line'],
 };
 

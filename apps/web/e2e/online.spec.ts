@@ -15,6 +15,7 @@ import {
   tavlaSpots,
   type Product,
 } from './online';
+import { okeyAdvice, okeyAsks, okeyDo } from './matches';
 
 test.use({
   launchOptions: [
@@ -509,4 +510,84 @@ test('chat respects settings and stays clear of a shared card table on small pho
     await host.close();
     await guest.close();
   }
+});
+
+test('two people and two bots play Okey, through a reload, until one leaves for good', async ({
+  browser,
+}) => {
+  const host = await player(browser);
+  const guest = await player(browser, 390);
+  await guest.page.goto(await openRoom(host.page, product.site, 'okey'));
+  await expect(guest.page.getByTestId('trust-note')).toContainText('Taşları');
+  await enter(guest.page, 'Derya');
+  const seats = host.page.getByTestId('room-seats');
+  await expect(seats).toContainText('Derya');
+  await expect(seats).toContainText('bot');
+  await expect(host.page.getByTestId('room-bots-fill')).toBeVisible();
+  await expectNoViolations(host.page);
+  await begin(host.page, guest.page, 'okey-rack');
+
+  const tables = [host.page, guest.page];
+  /** Everybody sees the same corners. */
+  const corners = (page: Page) =>
+    page
+      .locator('[data-corner]')
+      .evaluateAll((all) =>
+        all
+          .map(
+            (corner) =>
+              corner.getAttribute('data-corner') +
+              ':' +
+              [...corner.querySelectorAll('[data-thrown]')].map((tile) =>
+                tile.getAttribute('data-thrown'),
+              ),
+          )
+          .sort(),
+      );
+  const play = async (presses: number) => {
+    for (let made = 0, tries = 0; made < presses; tries++) {
+      if (tries > 1500) throw new Error(`Only ${made} presses`);
+      for (const page of tables) {
+        const asks = await okeyAsks(page);
+        if (!asks) continue;
+        if (asks === 'deal') await page.getByTestId('okey-next').click();
+        else await okeyDo(page, await okeyAdvice(page));
+        await expect.poll(() => okeyAsks(page)).not.toBe(asks);
+        made++;
+      }
+      await host.page.waitForTimeout(20);
+    }
+  };
+  await play(9);
+  // The host has thrown first and then drawn: it is asked again after both bots have played.
+  await expect
+    .poll(async () => (await Promise.all(tables.map(okeyAsks))).join(''))
+    .not.toBe('');
+  await expect
+    .poll(() => corners(guest.page))
+    .toEqual(await corners(host.page));
+  await expect(guest.page.getByTestId('okey-rival-1')).toContainText(
+    'Masa Bot 1',
+  );
+
+  const rack = () =>
+    guest.page
+      .getByTestId('okey-tile')
+      .evaluateAll((all) => all.map((tile) => tile.getAttribute('data-tile')));
+  const before = await rack();
+  await guest.page.reload();
+  await expect(guest.page.getByTestId('okey-rack')).toBeVisible();
+  expect(await rack()).toEqual(before);
+  await play(4);
+
+  await guest.page.getByTestId('table-menu').click();
+  await guest.page.getByTestId('menu-leave').click();
+  await guest.page.getByTestId('confirm-yes').click();
+  await expect(host.page.getByTestId('result-reason')).toContainText(
+    'dört kişiyle',
+    { timeout: 30_000 },
+  );
+  for (const { problems } of [host, guest]) expect(problems).toEqual([]);
+  await guest.close();
+  await host.close();
 });

@@ -1,4 +1,6 @@
 import type { Page } from '@playwright/test';
+import { chooseAction } from '../../../games/okey/src';
+import type { OkeyAction, OkeyView } from '../../../games/okey/src';
 
 const RESULT = '[data-testid="screen-result"]';
 
@@ -79,6 +81,89 @@ export const playCards = (page: Page): Promise<number> =>
     // Only the corner of a card in the hand is free.
     { x: 30, y: 40 },
   );
+
+/** What an Okey table asks its player for now: nothing, a draw, a throw or the next deal. */
+export const okeyAsks = (page: Page): Promise<string | null> =>
+  page
+    .locator('[data-testid="okey-table"][data-ask]')
+    .evaluateAll((all) => all[0]?.getAttribute('data-ask') ?? null);
+
+/** What a bot would do with what this page shows. */
+export async function okeyAdvice(page: Page): Promise<OkeyAction> {
+  const seen = await page.evaluate(() => {
+    const ids = (selector: string, name: string) =>
+      [...document.querySelectorAll(selector)].map((item) =>
+        Number(item.getAttribute(name)),
+      );
+    const discards: number[][] = [[], [], [], []];
+    for (const corner of document.querySelectorAll('[data-corner]'))
+      for (const tile of corner.querySelectorAll('[data-thrown]'))
+        discards[Number(corner.getAttribute('data-corner'))]!.push(
+          Number(tile.getAttribute('data-thrown')),
+        );
+    return {
+      discards,
+      hand: ids('[data-tile]', 'data-tile').sort((a, b) => a - b),
+      indicator: ids('[data-indicator]', 'data-indicator')[0]!,
+      seat: ids('[data-own]', 'data-corner')[0]!,
+      drawing: !!document.querySelector('[data-ask="draw"]'),
+      stock: document.querySelector('[data-testid="okey-pass"]') ? 0 : 1,
+    };
+  });
+  const { hand, seat, discards, indicator, stock, drawing } = seen;
+  const view: OkeyView = {
+    kind: 'view',
+    seat,
+    hand,
+    table: {
+      players: ['a', 'b', 'c', 'd'],
+      hand: 1,
+      first: 0,
+      phase: drawing ? 'draw' : 'discard',
+      turn: seat,
+      turns: 20,
+      indicator,
+      stock,
+      sizes: [14, 14, 14, 14],
+      discards,
+      taken: [[], [], [], []],
+      scores: [20, 20, 20, 20],
+      shown: 0,
+      result: null,
+      end: null,
+    },
+  };
+  return chooseAction(view)!;
+}
+/** One tap or two, as the advice says. */
+export async function okeyDo(page: Page, action: OkeyAction): Promise<void> {
+  if (action.type === 'draw') return page.getByTestId('okey-pile').click();
+  if (action.type === 'take') return page.locator('.offer').click();
+  if (action.type === 'pass') return page.getByTestId('okey-pass').click();
+  if (action.type !== 'discard' && action.type !== 'finish')
+    throw new Error('Unexpected ' + action.type);
+  await page.locator(`[data-tile="${action.tile}"]`).click();
+  await page
+    .locator(action.type === 'finish' ? '[data-indicator]' : '[data-own]')
+    .click();
+}
+/** Plays as a bot would, until a hand (or the match) is over. Only the test moves the clock. */
+export async function playOkey(page: Page, hands = Infinity): Promise<number> {
+  for (let presses = 0, over = 0; presses < 2000; presses++) {
+    let asks: string | null = null;
+    for (let i = 0; i < 100 && !asks; i++) {
+      if (await page.locator(RESULT).count()) return presses;
+      asks = await okeyAsks(page);
+      if (!asks) await page.clock.runFor(400);
+    }
+    if (!asks) throw new Error(`Nothing to press after ${presses} presses`);
+    if (asks === 'deal') {
+      if (++over === hands) return presses;
+      await page.getByTestId('okey-next').click();
+    } else await okeyDo(page, await okeyAdvice(page));
+  }
+  throw new Error('The match did not end');
+}
 
 /** The same cards and layouts on every run: replaces the random source of the page. */
 export const seedRandom = (page: Page, seed: number): Promise<unknown> =>

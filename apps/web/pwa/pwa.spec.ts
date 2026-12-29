@@ -20,6 +20,7 @@ const games = [
   ['color-cards', 'cards-hand'],
   ['checkers', 'checkers-board'],
   ['backgammon', 'tavla-board'],
+  ['okey', 'okey-rack'],
 ] as const;
 type Game = (typeof games)[number];
 type Site = Awaited<ReturnType<typeof startSite>>;
@@ -85,6 +86,14 @@ async function move(page: Page, game: Game) {
       await page.getByTestId('tavla-roll').click();
       await expect(page.locator('.log li').first()).toBeVisible();
       break;
+    case 'okey': {
+      await page.getByTestId('okey-tile').first().click();
+      await page.getByTestId('okey-corner-0').click();
+      await expect(
+        page.getByTestId('okey-corner-0').locator('[data-thrown]'),
+      ).toHaveCount(1);
+      break;
+    }
     case 'fleet':
       await page.getByTestId('fleet-ready').click();
       await expect(page.getByTestId('target-sea')).toBeVisible();

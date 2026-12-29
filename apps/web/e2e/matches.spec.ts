@@ -4,6 +4,7 @@ import {
   playBoard,
   playCards,
   playFleet,
+  playOkey,
   playRace,
   playTavla,
 } from './matches';
@@ -21,6 +22,7 @@ const GAMES: readonly {
   { id: 'fleet', bots: 1, play: playFleet },
   { id: 'color-cards', bots: 1, play: playCards },
   { id: 'color-cards', bots: 5, play: playCards },
+  { id: 'okey', bots: 3, play: (page) => playOkey(page) },
 ];
 
 test.describe('Complete matches against bots through the interface', () => {
@@ -39,7 +41,8 @@ test.describe('Complete matches against bots through the interface', () => {
       await page.clock.install();
       await page.goto('./');
       await page.getByTestId(`home-game-${id}`).click();
-      for (let seats = 2; seats <= bots; seats++)
+      // In Okey the bots are there from the start.
+      for (let seats = 2; id !== 'okey' && seats <= bots; seats++)
         await page.getByTestId('room-add-bot').click();
       await page.getByTestId('room-start').click();
 
