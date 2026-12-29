@@ -46,6 +46,19 @@ reason names as `{about}`.
 - With several people on one device `TableScreen` covers the table until the next one uncovers it.
   Nothing hidden is in the page while the cover lies there.
 
+## Batak
+
+- The next player sits to the right. The sort in `hand.ts` alternates suit colours where possible
+  and puts aces first. Narrow phones use two overlapping fans. The hit areas are the exposed
+  strips of paper, each at least 44 pixels wide. Arrow keys move between cards.
+- The auction shows the latest bid or pass at each chair. On reload the current contract and
+  passes come from the public table. Superseded calls are not persisted.
+- `data-ask` is `bid`, `trump`, `play` or `deal`. A card outside the game's legal list explains
+  the obligation. Only a listed play can reach the runtime.
+- The fourth card stays with its trick for 1.35 seconds before the packet moves to the winner.
+  Reduced motion keeps the reading pause. The score sheet shows the four totals during play,
+  then the bid, tricks and hand points alongside them between deals.
+
 ## Pişti
 
 - `art/pack.ts` draws the 52 cards; `Table.svelte` lays them out from `space`, in units of a card.
@@ -92,4 +105,4 @@ than eight events at once, jumps straight to `view`. A reconnect therefore needs
 - A match on this device is kept in IndexedDB and goes on after a reload.
 - Without `VITE_ROOM_SERVICE` (an https origin) online play is off, and the built page's content
   security policy allows no address but its own.
-- Bots live in `src/runtime/bots.ts`. Online, only Okey and Pişti have bots.
+- Bots live in `src/runtime/bots.ts`. Online, only Okey, Batak and Pişti have bots.
