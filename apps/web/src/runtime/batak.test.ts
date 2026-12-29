@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import { expect, test } from 'vitest';
+import { canonical } from '@masa/game-engine';
 import {
   batak,
   type BatakView,
@@ -8,7 +9,8 @@ import {
 } from '@masa/game-batak';
 import { Deal, deal, forge } from './dealer.test-helper';
 import type { Intent } from './port';
-import { choose } from './rules';
+import { tableOf } from './port';
+import { choose, readSettings, terms } from './rules';
 
 type Game = Awaited<ReturnType<typeof deal<'batak'>>>;
 
@@ -249,4 +251,158 @@ test('a guest holding one heart disproves a lead of unbroken hearts from a full 
   ]);
   await play(14, false);
   await play(4);
+});
+
+test.each([
+  [2, 'pairs'],
+  [3, 'pairs'],
+  [4, 'pairs'],
+  [2, 'spades'],
+  [4, 'spades'],
+] as const)(
+  'Batak with %i people as %s certifies the same five hands for every guest',
+  async (people, form) => {
+    const game = await deal('batak', people, 1, { form, hands: 5 });
+    while (!game.table.end) await game.step();
+    expect(game.table.hand).toBe(5);
+    for (const guest of game.ports.slice(1))
+      expect(guest.view!.table).toEqual(game.table);
+  },
+  60000,
+);
+
+test('only the known options with allowed values make a table', () => {
+  const start = (settings: unknown) =>
+    ({
+      ...terms('batak'),
+      settings,
+      match: 'm',
+      room: 'r',
+      authority: 0,
+    }) as never;
+  const opens = (settings: unknown) =>
+    tableOf(start(settings), 1, [0, 1], null as never)?.options ?? null;
+  const options = { form: 'pairs', hands: 5 };
+  expect(opens({ first: 0, options })).toEqual(options);
+  for (const settings of [
+    null,
+    [],
+    {},
+    { first: 0 },
+    { options },
+    { first: 4, options },
+    { first: -0, options },
+    { first: 0.5, options },
+    { first: 0, options, trump: 'spades' },
+    { first: 0, options: null },
+    { first: 0, options: {} },
+    { first: 0, options: { form: 'pairs' } },
+    { first: 0, options: { ...options, forced: 4 } },
+    { first: 0, options: { form: 'pairs', hands: '5' } },
+    { first: 0, options: { form: 'eşli koz maça', hands: 5 } },
+    { first: 0, options: ['pairs', 5] },
+  ])
+    expect(opens(settings), JSON.stringify(settings)).toBeNull();
+  // A game without options knows no such key, not even an empty one.
+  expect(terms('okey').settings).toEqual({ first: 0 });
+  expect(readSettings('okey', { first: 0, options: {} })).toBeNull();
+  expect(readSettings('okey', { first: 1 })).toEqual({ first: 1, options: {} });
+});
+
+test('a guest refuses other rules than the signed ones, from the first deal on', async () => {
+  const game = new Deal('batak', 2, 0, { form: 'pairs', hands: 5 });
+  const opening = await next(game);
+  const { options: signed, ...old } = opening.honest.view.table;
+  expect(signed).toEqual({ form: 'pairs', hands: 5 });
+  expect(await opening.check({})).toBe(true);
+  for (const options of [
+    { form: 'pairs', hands: 11 },
+    { form: 'auction', hands: 5 },
+    { form: 'spades', hands: 5 },
+  ] as const)
+    expect(await opening.check({ options })).toBe(false);
+  expect(old).not.toHaveProperty('declared');
+  expect(await opening.check({ declared: [null, null, null, null] })).toBe(
+    false,
+  );
+  await opening.commit();
+  const move = await next(game);
+  expect(await move.check({ options: { form: 'pairs', hands: 11 } })).toBe(
+    false,
+  );
+});
+
+test('a guest checks the open hand: its own exactly, another one against all it knows', async () => {
+  // Two people are partners. With three, guest 1 defends.
+  for (const people of [2, 3]) {
+    const game = new Deal('batak', people, 0, { form: 'pairs', hands: 5 });
+    const named = await reach(game, (e) => e.action.type === 'trump');
+    const { table, hand } = named.honest.view;
+    const { open } = table;
+    expect(open).toHaveLength(13);
+    expect(await named.check({})).toBe(true);
+    const own = hand.find((c) => !open!.includes(c)) ?? 0;
+    const forged = [
+      open!.slice(1),
+      [own, ...open!.slice(1)],
+      [open![1]!, ...open!.slice(1)],
+      [52, ...open!.slice(1)],
+    ];
+    // Whoever holds the open hand also notices a card that nobody else could miss.
+    if (canonical(open) === canonical(hand)) {
+      const other = Array.from({ length: 52 }, (_, c) => c).find(
+        (c) => !hand.includes(c),
+      )!;
+      forged.push([other, ...open!.slice(1)]);
+    }
+    for (const cards of forged)
+      expect(await named.check({ open: cards }), String(people)).toBe(false);
+    const { open: _, ...closed } = table;
+    expect(await named.check({ ...closed, open: undefined } as never)).toBe(
+      false,
+    );
+    expect(await named.check({ from: (table.from! + 1) % 4 })).toBe(false);
+    await named.commit();
+
+    // Nobody but the bidder plays the open hand, and its cards leave it one by one.
+    const dummy = (table.bidder! + 2) % 4;
+    const played = await reach(
+      game,
+      (_e, v) => v.table.played.at(-1)?.seat === dummy,
+    );
+    expect(played.honest.event!.actor).toBe(table.bidder);
+    expect(await played.check({}, { actor: dummy })).toBe(false);
+    expect(await played.check({ open: open! })).toBe(false);
+    expect(
+      await played.check({
+        played: played.honest.view.table.played.map((p, i, all) =>
+          i === all.length - 1 ? { ...p, seat: table.bidder! } : p,
+        ),
+      }),
+    ).toBe(false);
+    await played.commit();
+    const over = await reach(game, (_e, v) => !!v.table.result);
+    const [a, b] = over.honest.view.table.result!.points;
+    expect(await over.check({ result: { points: [a!, b!, b!, a!] } })).toBe(
+      false,
+    );
+  }
+});
+
+test('a guest checks the promises of Koz Maça and who leads', async () => {
+  const game = new Deal('batak', 2, 0, { form: 'spades', hands: 5 });
+  const last = await reach(game, (_, v) => v.table.phase === 'playing');
+  const { declared, turn } = last.honest.view.table;
+  expect(await last.check({ turn: (turn + 1) % 4 })).toBe(false);
+  expect(await last.check({ trump: 'hearts' })).toBe(false);
+  expect(
+    await last.check({ declared: declared!.map((n) => (n! % 13) + 1) }),
+  ).toBe(false);
+  await last.commit();
+  const over = await reach(game, (_, v) => !!v.table.result);
+  expect(
+    await over.check({
+      result: { points: over.honest.view.table.tricks },
+    }),
+  ).toBe(false);
 });

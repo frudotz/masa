@@ -1,10 +1,16 @@
-import type { Json } from '@masa/game-sdk';
+import type { Json, Options } from '@masa/game-sdk';
 import type { Game, Position, Decision } from '@masa/network';
 import type { Start } from '@masa/lobby';
 import type { Body } from '@masa/protocol';
 import type { Storage } from '@masa/storage';
-import { canonical } from '@masa/game-engine';
-import { chairs, isDealt, rotate, terms, supports } from './rules';
+import {
+  chairs,
+  isDealt,
+  readSettings,
+  rotate,
+  terms,
+  supports,
+} from './rules';
 import type { Action, GameId, View, Projection } from './rules';
 
 export type Intent = Body<'ACTION'> | null;
@@ -19,6 +25,8 @@ export type Table = {
   readonly bots: readonly number[];
   readonly me: number;
   readonly first: number;
+  /** The house rules that every seat has signed. */
+  readonly options: Options;
   readonly storage: Storage;
 };
 const roomSeats = 8;
@@ -44,21 +52,14 @@ export function tableOf(
   storage: Storage,
 ): Table | null {
   const { game, authority, settings } = start;
-  const first = (settings as { first?: number } | null)?.first;
-  if (
-    !supports(game, seats.length) ||
-    !seats.includes(authority) ||
-    typeof first !== 'number' ||
-    !Number.isInteger(first) ||
-    first < 0 ||
-    first >= chairs(game, seats.length)
-  )
-    return null;
-  const expected = terms(game, first);
+  if (!supports(game, seats.length) || !seats.includes(authority)) return null;
+  const chosen = readSettings(game, settings);
+  if (!chosen || chosen.first >= chairs(game, seats.length)) return null;
+  const { first, options } = chosen;
+  const expected = terms(game, first, options);
   if (
     start.rules !== expected.rules ||
-    start.information !== expected.information ||
-    canonical(settings) !== canonical(expected.settings)
+    start.information !== expected.information
   )
     return null;
   const { order, bots } = seatsAt(
@@ -70,6 +71,7 @@ export function tableOf(
     me,
     start,
     first,
+    options,
     storage,
     order: isDealt(game) ? order : rotate(order, first),
     bots,

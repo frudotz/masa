@@ -83,6 +83,7 @@ export class Replay extends Port {
       table.start.match,
       table.order,
       table.first,
+      table.options,
     );
   }
   request(action: NonNullable<Intent>) {

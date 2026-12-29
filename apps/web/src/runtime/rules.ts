@@ -1,6 +1,7 @@
 import { Authority, ENGINE_VERSION } from '@masa/game-engine';
 import type { AuthorityEntry, Checkpoint } from '@masa/game-engine';
-import type { GameModule, Json } from '@masa/game-sdk';
+import { defaultsOf, readOptions } from '@masa/game-sdk';
+import type { GameModule, Json, Manifest, Options } from '@masa/game-sdk';
 import { webCryptoP256, fleetCommitment } from '@masa/protocol';
 import {
   backgammon,
@@ -79,7 +80,11 @@ export type Action =
 type State = ReturnType<Rules['create']>;
 type Event = Parameters<Rules['reduce']>[1];
 export type Projection = ReturnType<Rules['projectEvent']>;
-type Config = { players: readonly string[]; first?: number };
+type Config = {
+  players: readonly string[];
+  first?: number;
+  options?: Options;
+};
 export type Save = Checkpoint<State>;
 export type Result = { readonly winners: readonly number[] };
 export type Entry = AuthorityEntry<Event>;
@@ -89,9 +94,34 @@ export const player = (seat: number) =>
   ({ kind: 'player', playerId: name(seat) }) as const;
 export const spectator = { kind: 'spectator' } as const;
 
-export function terms(game: GameId, first = 0) {
-  const { information, version: rules } = modules[game].manifest;
-  return { game, information, rules, settings: { first } };
+const manifestOf = (game: GameId): Manifest => modules[game].manifest;
+/** The choice, or null unless it is whole and known. Without an input the defaults. */
+export function optionsFor(game: GameId, input?: unknown): Options | null {
+  const known = manifestOf(game).options ?? [];
+  return input === undefined ? defaultsOf(known) : readOptions(known, input);
+}
+/** What every seat signs. A game without options has the settings it always had. */
+export function terms(game: GameId, first = 0, options = optionsFor(game)!) {
+  const { information, version: rules, options: known } = manifestOf(game);
+  const settings = known ? { first, options } : { first };
+  return { game, information, rules, settings };
+}
+/** Settings as somebody else sent them: exactly the known keys and values, or null. Never throws. */
+export function readSettings(game: GameId, settings: unknown) {
+  if (typeof settings !== 'object' || settings === null) return null;
+  const { first, options: input } = settings as Record<string, unknown>;
+  const known = manifestOf(game).options;
+  const keys = Reflect.ownKeys(settings).sort();
+  if (
+    keys.join() !== (known ? 'first,options' : 'first') ||
+    typeof first !== 'number' ||
+    !Number.isInteger(first) ||
+    Object.is(first, -0) ||
+    first < 0
+  )
+    return null;
+  const options = known ? readOptions(known, input) : optionsFor(game);
+  return options && { first, options };
 }
 /** Between how many people a game can start. In Okey, Batak and Pişti bots take chairs that stay empty. */
 export function supports(game: string, count: number): game is GameId {
@@ -108,9 +138,17 @@ export const chairs = (game: string, people: number) =>
   game === 'okey' || game === 'batak' || (game === 'pisti' && people > 2)
     ? 4
     : people;
+/** Whether partners sit opposite each other and win together. */
+export const isPaired = (game: string, seats: number, options: Options) =>
+  (game === 'pisti' && seats === 4) ||
+  (game === 'batak' && options['form'] === 'pairs');
 /** Whether these winners won: a single seat, or both partners. A match shared by all is no win. */
-export const isWon = (game: string, seats: number, { winners }: Result) =>
-  winners.length === (game === 'pisti' && seats === 4 ? 2 : 1);
+export const isWon = (
+  game: string,
+  seats: number,
+  { winners }: Result,
+  options: Options = {},
+) => winners.length === (isPaired(game, seats, options) ? 2 : 1);
 /** A dealer shuffles. The order round the table never changes, only who begins. */
 export const isDealt = (game: GameId) =>
   game === 'color-cards' ||
@@ -322,6 +360,7 @@ export class Engine {
     id: string,
     order: readonly number[],
     first: number,
+    options: Options,
     facts: readonly number[] | null = null,
     saved?: Save,
   ) {
@@ -334,7 +373,9 @@ export class Engine {
           players,
           epoch: 1,
           at: 0,
-          config: { players, first },
+          config: manifestOf(game).options
+            ? { players, first, options }
+            : { players, first },
           facts,
         });
     return new Engine(rules, engine, (await engine.checkpoint()).state);
