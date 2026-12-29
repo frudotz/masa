@@ -568,6 +568,19 @@ for (const base of ['/', '/masa/'] as const satisfies readonly Base[]) {
       await warm(page, a);
     });
 
+    test('a request that gets no answer opens the stored page', async ({
+      page,
+    }) => {
+      const a = await site.release(base, 'A');
+      site.publish(a);
+      await home(page, a);
+      await warm(page, a);
+      await controlled(page);
+      site.stalled.add(base + 'play/chess');
+      await page.goto(site.origin + base + 'play/chess', { timeout: 12_000 });
+      await expect(page.getByTestId('room-start')).toBeVisible();
+    });
+
     test('a rejected runtime cache write still delivers a playable game', async ({
       page,
     }) => {

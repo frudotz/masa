@@ -38,6 +38,8 @@ export async function startSite() {
   const releases = new Map<string, Release>();
   const requests: string[] = [];
   const missing = new Set<string>();
+  /** Taken, but never answered. */
+  const stalled = new Set<string>();
   let offline = false;
   const server = createServer((request, response) => {
     const address = request.url ?? '/';
@@ -47,6 +49,7 @@ export async function startSite() {
       return;
     }
     const pathname = new URL(address, 'http://localhost').pathname;
+    if (stalled.has(pathname)) return;
     const base = pathname.startsWith('/masa/') ? '/masa/' : '/';
     const release = published.get(base);
     const relative = pathname.slice(base.length);
@@ -152,6 +155,7 @@ export async function startSite() {
     service,
     requests,
     missing,
+    stalled,
     release,
     publish(built: Release) {
       published.set(built.base, built);
@@ -159,6 +163,7 @@ export async function startSite() {
     reset() {
       requests.length = 0;
       missing.clear();
+      stalled.clear();
       published.clear();
       offline = false;
     },

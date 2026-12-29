@@ -1,4 +1,4 @@
-/* global self, caches, URL, fetch, __CONFIG__ */
+/* global self, caches, URL, fetch, setTimeout, __CONFIG__ */
 /* The build replaces this marker with public static asset paths. */
 const config = __CONFIG__;
 const cachePrefix = `masa-pwa-${encodeURIComponent(config.base)}-`;
@@ -7,6 +7,8 @@ const url = (path) => new URL(config.base + path, self.location.origin).href;
 const shellUrl = url('index.html');
 const assets = new Set(config.all.map(url));
 let warming;
+/** A weak connection can keep a request open for minutes. */
+const PATIENCE_MS = 5000;
 
 self.addEventListener('install', (event) => {
   if (config.kill) {
@@ -43,6 +45,19 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+/** The page from the network. If that fails or says nothing for too long, the stored one. */
+async function openPage(request) {
+  const online = fetch(request, { cache: 'no-cache' });
+  const late = new Promise((resolve) => setTimeout(resolve, PATIENCE_MS));
+  const answer = await Promise.race([online, late]).catch(() => undefined);
+  if (answer) return answer;
+  // Without a stored page there is nothing but to go on waiting.
+  const cached = await caches
+    .match(shellUrl, { cacheName })
+    .catch(() => undefined);
+  return cached ?? online;
+}
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   const address = new URL(request.url);
@@ -55,13 +70,7 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate' && address.pathname.startsWith(config.base)) {
     // Never persist a visited URL. Only the installed, versioned shell is used offline.
-    event.respondWith(
-      fetch(request, { cache: 'no-cache' }).catch(async (error) => {
-        const cached = await caches.match(shellUrl, { cacheName });
-        if (cached) return cached;
-        throw error;
-      }),
-    );
+    event.respondWith(openPage(request));
     return;
   }
   if (!assets.has(address.href)) return;
