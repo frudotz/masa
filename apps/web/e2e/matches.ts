@@ -14,8 +14,9 @@ async function playOn(
   const result = page.locator(RESULT);
   const offer = page.locator(offers);
   for (let turn = 0; turn < 2000; turn++) {
-    // Bots and moves take the time people need to follow them; here the clock runs ahead.
-    for (let i = 0; i < 100 && !(await result.or(offer.first()).count()); i++)
+    // Bots and moves take the time people need to follow them; here the clock runs ahead. Who lies
+    // open in a pairs game watches a whole hand.
+    for (let i = 0; i < 300 && !(await result.or(offer.first()).count()); i++)
       await page.clock.runFor(500);
     if (await result.count()) return turn;
     const count = await offer.count();
@@ -225,5 +226,7 @@ export const seedRandom = (page: Page, seed: number): Promise<unknown> =>
   }, seed);
 
 export const BATAK_OFFERS =
-  '[data-ask] :is([data-testid="batak-pass"],[data-testid="batak-trump"],[data-card][aria-disabled=false],[data-testid="batak-next"])';
+  '[data-ask] :is([data-testid="batak-pass"],[data-testid="batak-trump"],[data-card][aria-disabled=false],[data-testid="batak-next"]), ' +
+  // Without a pass there has to be a bid.
+  '[data-ask="bid"]:not(:has([data-testid="batak-pass"])) [data-testid="batak-bid"]';
 export const playBatak = (page: Page) => playOn(page, BATAK_OFFERS, () => 0);
