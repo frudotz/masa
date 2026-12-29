@@ -73,7 +73,7 @@ async function negotiate(host: Client, other: Client): Promise<void> {
   );
 }
 
-test.each([2, 3, 4])('a room with %i seats', async (size) => {
+test.each([2, 3, 4, 5, 6])('a room with %i seats', async (size) => {
   // The first room of a day also creates tables or removes old codes. Keep that out.
   await lab.create();
   await lab.advance(86_400_000);
@@ -219,7 +219,7 @@ test('what an attacker can cause with one action', async () => {
 });
 
 /** ADR-0003 traffic of a guest move: proposal, votes and certificate over the relay. */
-test.each([2, 3, 4])(
+test.each([2, 3, 4, 5, 6])(
   'a relayed match with %i seats',
   async (size) => {
     const moves = 150;

@@ -76,11 +76,15 @@ export const games: GameId[] = [
   'backgammon',
 ];
 export class Browser {
-  readonly net = network(lab);
+  readonly net;
   readonly clock = new TestClock();
   readonly locks = new Locks();
   readonly factory = new IDBFactory();
-  client = this.open();
+  client: Runtime;
+  constructor(address?: string) {
+    this.net = network(lab, address);
+    this.client = this.open();
+  }
   open() {
     const client = new Runtime({
       ...this.net.options,

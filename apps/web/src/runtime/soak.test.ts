@@ -55,7 +55,7 @@ test.each(games)(
     const luck = chance(seed * 1_000_003 + games.indexOf(game));
     const report = newReport();
     const end = Date.now() + seconds * 1000;
-    const sizes = [2, 3, 4].filter((size) => supports(game, size));
+    const sizes = [2, 3, 4, 6].filter((size) => supports(game, size));
     for (let match = 0; match === 0 || Date.now() < end; match++) {
       const known = forms[game];
       const options = known?.[match % known.length];

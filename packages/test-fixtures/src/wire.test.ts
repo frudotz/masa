@@ -177,7 +177,7 @@ test('relay frames round-trip within 4 KiB and hostile frames never throw', asyn
     }),
     { ...settings, numRuns: 5_000 },
   );
-  for (const count of [1, 2, 3]) {
+  for (const count of [1, 2, 3, 5]) {
     const bytes = encodeRelay({
       epoch: 1,
       from: 0,

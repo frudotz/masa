@@ -2,17 +2,18 @@ export const RELAY_FRAME_LIMIT = 4096;
 export const RELAY_BROADCAST = 255;
 const header = 6;
 const overhead = 30;
-const maxRelaySeats = 4;
+/** The most people of any game (color-cards), and the seats of a room. */
+export const RELAY_SEATS = 6;
 
 function seat(value: number): boolean {
-  return Number.isInteger(value) && value >= 0 && value < maxRelaySeats;
+  return Number.isInteger(value) && value >= 0 && value < RELAY_SEATS;
 }
 
 export function relayPayloadLimit(recipients: number): number {
   if (
     !Number.isInteger(recipients) ||
     recipients < 1 ||
-    recipients >= maxRelaySeats
+    recipients >= RELAY_SEATS
   )
     throw new TypeError('Invalid relay recipient count');
   return Math.floor((RELAY_FRAME_LIMIT - header) / recipients) - overhead;
@@ -33,7 +34,7 @@ function validHeader(frame: RelayFrame): boolean {
     frame.epoch <= 0xffff_ffff &&
     (frame.from === RELAY_BROADCAST || seat(frame.from)) &&
     (frame.to === RELAY_BROADCAST
-      ? frame.records.length >= 1 && frame.records.length < maxRelaySeats
+      ? frame.records.length >= 1 && frame.records.length < RELAY_SEATS
       : seat(frame.to) && frame.from !== frame.to && frame.records.length === 1)
   );
 }
@@ -70,7 +71,7 @@ export function parseRelay(bytes: Uint8Array): RelayFrame | null {
   const records: Uint8Array[] = [];
   let offset = header;
   while (offset < bytes.length) {
-    if (records.length >= maxRelaySeats - 1 || offset + 2 > bytes.length)
+    if (records.length >= RELAY_SEATS - 1 || offset + 2 > bytes.length)
       return null;
     const size = view.getUint16(offset);
     offset += 2;
