@@ -216,7 +216,7 @@ test('two players throw and move in Tavla, through a reload to the end', async (
   }
 });
 
-test('a scored Tavla match finishes after the guest reloads between games', async ({
+test('a scored Tavla match goes on after the guest reloads between games', async ({
   browser,
   browserName,
 }) => {
@@ -235,41 +235,16 @@ test('a scored Tavla match finishes after the guest reloads between games', asyn
     await begin(host.page, guest.page, 'tavla-board');
     await Promise.all(pages.map((page) => page.clock.install()));
 
-    let games = 0;
     let presses = 0;
     const next = host.page.getByTestId('tavla-next');
-    const finished = host.page.getByTestId('screen-result');
-    while (!(await finished.isVisible()) && presses < 2500) {
-      if (await next.isVisible()) {
-        games++;
-        if (games === 1) {
-          await expect(guest.page.getByTestId('turn')).toHaveText(
-            'Oyun bitti',
-            CONNECT,
-          );
-          const before = await guest.page
-            .getByTestId('tavla-score')
-            .innerText();
-          await guest.page.reload();
-          await expect(guest.page.getByTestId('turn')).toHaveText(
-            'Oyun bitti',
-            CONNECT,
-          );
-          await expect(guest.page.getByTestId('tavla-score')).toHaveText(
-            before,
-          );
-        }
-        await next.click(CONNECT);
-        await expect(next).toBeHidden(CONNECT);
-      } else {
-        const ready = pages.map((page) => page.locator(TAVLA_OFFERS));
-        const counts = await Promise.all(ready.map((offers) => offers.count()));
-        const index = counts.findIndex((count) => count > 0);
-        if (index >= 0)
-          await ready[index]!.nth((presses * 7 + 3) % counts[index]!)
-            .click({ timeout: 2_000 })
-            .catch(() => undefined);
-      }
+    const press = async () => {
+      const ready = pages.map((page) => page.locator(TAVLA_OFFERS));
+      const counts = await Promise.all(ready.map((offers) => offers.count()));
+      const index = counts.findIndex((count) => count > 0);
+      if (index >= 0)
+        await ready[index]!.nth((presses * 7 + 3) % counts[index]!)
+          .click({ timeout: 2_000 })
+          .catch(() => undefined);
       presses++;
       await Promise.all(pages.map((page) => page.clock.runFor(1000)));
       // On this host WebKit plays through the relay. Advance the test clocks at
@@ -279,11 +254,31 @@ test('a scored Tavla match finishes after the guest reloads between games', asyn
         await product.lab.advance(61_000);
         await Promise.all(pages.map((page) => page.clock.fastForward(61_000)));
       }
-    }
+    };
 
-    expect(games).toBeGreaterThanOrEqual(1);
-    for (const page of pages)
-      await expect(page.getByTestId('tavla-final-score')).toBeVisible(CONNECT);
+    // One game is worth at most three points, so the match to five goes on. The dice decide how
+    // long a whole match takes; runtime.test.ts and the bots play it to the last point.
+    while (!(await next.isVisible()) && presses < 2500) await press();
+    const over = guest.page.getByTestId('turn');
+    const scores = pages.map((page) => page.getByTestId('tavla-score'));
+    await expect(over).toHaveText('Oyun bitti', CONNECT);
+    // Each reads the own points first.
+    const before = await Promise.all(scores.map((score) => score.innerText()));
+    await guest.page.reload();
+    await expect(over).toHaveText('Oyun bitti', CONNECT);
+    await expect(scores[1]!).toHaveText(before[1]!);
+
+    await next.click(CONNECT);
+    await expect(next).toBeHidden(CONNECT);
+    await expect(over).not.toHaveText('Oyun bitti', CONNECT);
+    const opening = await tavlaSpots(guest.page);
+    const enough = presses + 200;
+    while ((await tavlaSpots(guest.page)).join() === opening.join()) {
+      expect(presses, 'the second game moves').toBeLessThan(enough);
+      await press();
+    }
+    for (const [i, score] of scores.entries())
+      await expect(score).toHaveText(before[i]!);
     expect(host.problems).toEqual([]);
     expect(guest.problems).toEqual([]);
   } finally {
