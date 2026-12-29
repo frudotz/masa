@@ -156,6 +156,16 @@
       {/each}
     </OkeyRack>
   </span>
+{:else if gameId === 'batak'}
+  <span class="fan">
+    {#each ['spades', 'hearts', 'clubs', 'diamonds', 'diamonds'] as suit, i (i)}
+      <span class="card" style:rotate="{(i - 2) * 10}deg">
+        <PackCard
+          face={{ suit: suit as PackFace['suit'], rank: [1, 13, 1, 13, 1][i]! }}
+        />
+      </span>
+    {/each}
+  </span>
 {:else if gameId === 'pisti'}
   <span class="fan">
     {#each heap as { face, x, y, turn }, i (i)}

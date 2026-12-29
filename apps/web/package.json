@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@masa/game-backgammon": "workspace:*",
+    "@masa/game-batak": "workspace:*",
     "@masa/game-checkers": "workspace:*",
     "@masa/game-chess": "workspace:*",
     "@masa/game-color-cards": "workspace:*",

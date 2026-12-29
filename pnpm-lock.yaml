@@ -68,6 +68,9 @@ importers:
       '@masa/game-backgammon':
         specifier: workspace:*
         version: link:../../games/backgammon
+      '@masa/game-batak':
+        specifier: workspace:*
+        version: link:../../games/batak
       '@masa/game-checkers':
         specifier: workspace:*
         version: link:../../games/checkers
@@ -137,6 +140,19 @@ importers:
         version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(yaml@2.9.0)
 
   games/backgammon:
+    dependencies:
+      '@masa/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+    devDependencies:
+      '@masa/game-engine':
+        specifier: workspace:*
+        version: link:../../packages/game-engine
+      '@masa/test-fixtures':
+        specifier: workspace:*
+        version: link:../../packages/test-fixtures
+
+  games/batak:
     dependencies:
       '@masa/game-sdk':
         specifier: workspace:*
