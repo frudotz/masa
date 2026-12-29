@@ -51,7 +51,7 @@ Both tests fail without their fix.
 
 | Severity | Finding | Proposal |
 |---|---|---|
-| Low to medium | If a 1027 answer has no CORS headers, the page says "Oda servisine ulaşılamadı" and names neither quota nor time, against ADR-0007. MEASURED with such an answer; ASSUMED that the real one is like this. Only if site and service have different origins | Same origin for both, or a text that mentions the daily limit |
+| Low to medium | If a 1027 answer has no CORS headers, the page says "Oda servisine ulaşılamadı" and names neither quota nor time, against ADR-0007. MEASURED with such an answer; ASSUMED that the real one is like this. Only if site and service have different origins | The text now mentions the daily limit. Naming the time needs one origin for both |
 | Low | `frame-ancestors` cannot be set in a `<meta>` policy, so another site can frame the page (known, R-04 threat model) | `_headers` where the host supports it. GitHub Pages does not |
 
 ## Quota drill

@@ -25,7 +25,7 @@ Duranlar: yeni oda, odaya giriş ve (kotası dolduysa) aktarmalı maç. Aktarmal
 | "Bugünlük online kota doldu. Saat 03:00 olunca açılır…" | Bizim oda bütçemiz doldu ya da Cloudflare günlük sınırı bildirdi (1027) | Bekle |
 | Masada "Bugünlük online kota doldu", oyuncular "yalnız aktarma" kullanıyor ya da doğrudan bağlanamıyor | Yalnız aktarma bütçesi doldu | Bekle. Oyuncular "yalnız aktarma" ayarını kapatırsa doğrudan bağlanmayı deneyebilir; o zaman ağ adresleri birbirine görünür |
 | "Oda servisi şu an cevap veremiyor. Biraz sonra dene." | Durable Object hata veriyor: ya onun günlük sınırı doldu ya da geçici arıza var | 10 dakika sonra bir kez dene. Sürerse 00:00 UTC'yi bekle |
-| "Oda servisine ulaşılamadı. İnternetini kontrol et…" | Servis ya da internet yok. **Günlük sınır da böyle görünebilir**, aşağıya bak | Aşağıdaki üç adım |
+| "Oda servisine ulaşılamadı. İnternetin çalışıyorsa bugünkü sınır dolmuş olabilir…" | Servis ya da internet yok. **Günlük sınır da böyle görünebilir**, aşağıya bak | Aşağıdaki üç adım |
 
 ### "Ulaşılamadı" yazıyorsa
 

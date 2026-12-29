@@ -321,7 +321,7 @@ export const en: Record<keyof typeof tr, string> = {
   errUnavailable:
     'The room service cannot answer right now. Try again shortly.',
   errUnreachable:
-    'The room service cannot be reached. Check your connection; bots still work.',
+    'The room service cannot be reached. If your connection works, today’s limit may be used up: try again tomorrow. Bots still work.',
   errStorage: 'The browser does not allow storage. An online room needs it.',
   connConnectingLabel: 'Connecting…',
   connReplacedTitle: 'This table is open in another tab',

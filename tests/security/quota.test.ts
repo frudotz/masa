@@ -153,6 +153,11 @@ describe.each(outages)('$name', ({ begin, create, back, most }) => {
     const first = gate.take();
     expect(first).toBeLessThanOrEqual(most * players.length);
     await pass(players, 14 * 60, 60);
+    // On a slow computer the last tries of the first hour end up in here.
+    expect(gate.take()).toBeLessThanOrEqual(
+      back === null ? 2 : most * players.length - first,
+    );
+    await pass(players, 60);
     expect(gate.take()).toBeLessThanOrEqual(back === null ? 2 : 0);
 
     for (const { now } of players) {

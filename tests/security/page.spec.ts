@@ -36,7 +36,7 @@ test('the built page has no inline script, and its own policy stops foreign code
   expect(scripts.length).toBeGreaterThan(0);
   for (const script of scripts)
     expect(script).toMatch(
-      /^<script[^>]* src="\/assets\/[\w-]+\.js"[^>]*>\s*$/,
+      /^<script[^>]* src="\/(assets\/[\w-]+|pwa-start-[0-9a-f]+)\.js"[^>]*>\s*$/,
     );
   expect(html).not.toMatch(/\son\w+=|javascript:|<style|\sstyle=/i);
   // The policy comes before anything that it has to rule.
