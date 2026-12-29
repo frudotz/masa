@@ -200,13 +200,13 @@ test('Okey on one device covers the tiles at every change, and a person deals', 
   expect(covers).toBeGreaterThan(2 * hands);
 }, 30000);
 
-test('101 on one device covers the rack after every turn', async () => {
+test('101 on one device covers the rack after every turn and every deal', async () => {
   const client = new Runtime({ storage: new Storage(new IDBFactory()) });
   clients.add(client);
   const people = ['A', 'B', 'C', 'D'].map((name) => ({ name }));
   await client.startLocal('okey-101', people);
   let last = -1;
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 90; i++) {
     const covered = client.getSnapshot();
     if (covered.handoff) {
       expect(covered.view).toMatchObject({ seat: null, hand: [] });
@@ -215,10 +215,17 @@ test('101 on one device covers the rack after every turn', async () => {
       client.reveal();
     }
     const { view, seat, turn } = client.getSnapshot();
-    expect(covered.handoff).toBe(turn !== last);
-    last = turn!;
-    expect(seat).toBe(turn);
-    expect(await client.act(choose(view!, seat!)!)).toBe('accepted');
+    const action = choose(view!, seat!)!;
+    if (action.type === 'deal') {
+      // Everybody looks at the points together. The new racks are covered again, whoever begins.
+      expect(covered.handoff).toBe(false);
+      last = -1;
+    } else {
+      expect(covered.handoff).toBe(turn !== last);
+      expect(seat).toBe(turn);
+      last = turn!;
+    }
+    expect(await client.act(action)).toBe('accepted');
   }
 }, 30000);
 
