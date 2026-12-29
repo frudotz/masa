@@ -101,6 +101,9 @@ export type Knocked = Entered & { readonly until: number };
 const refused: Refused = { ok: false, reason: 'refused' };
 const tooOften: TooOften = { ok: false, reason: 'rate' };
 const UNKNOWN_MS = 60_000;
+// Each empty period can schedule cleanup, then move it to the room deadline if
+// somebody returns. Reserve both in the existing write, before hibernation.
+const CLEANUP_ROWS = 2;
 /** The others also happen to correct clients, for example when a seat just went offline. */
 const FAULTS: ReadonlySet<ErrorCode> = new Set(['format', 'refused']);
 const p256 = { name: 'ECDSA', namedCurve: 'P-256' };
@@ -216,7 +219,6 @@ export class Room extends DurableObject<Env> {
   private async wakeBy(time: number): Promise<void> {
     const current = await this.ctx.storage.getAlarm();
     if (!this.state || (current !== null && current <= time)) return;
-    this.state.allowance.rows++;
     await this.ctx.storage.setAlarm(time);
   }
 
@@ -423,7 +425,7 @@ export class Room extends DurableObject<Env> {
         day: dayOf(now),
         blocks: 1,
         requests: 1,
-        rows: 5,
+        rows: 5 + CLEANUP_ROWS,
         total: 1,
       },
     };
@@ -1520,6 +1522,7 @@ export class Room extends DurableObject<Env> {
   private rest(): void {
     this.update((draft) => {
       draft.emptySince = this.now();
+      draft.allowance.rows += CLEANUP_ROWS;
       draft.traffic = structuredClone(this.traffic);
     });
   }
