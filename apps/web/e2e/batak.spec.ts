@@ -42,21 +42,23 @@ test.describe('Batak', () => {
     ] as const) {
       await page.setViewportSize({ width, height });
       await page.clock.runFor(100);
-      const reachable = await cards(page).evaluateAll((all) =>
-        all.map((el) => {
-          const { x, y, width } = el.getBoundingClientRect();
-          return (
-            [0, 43].every((dx) =>
-              [1, 44].every((dy) =>
-                el.contains(
-                  document.elementFromPoint(Math.ceil(x) + dx, y + dy),
+      const reachable = () =>
+        cards(page).evaluateAll((all) =>
+          all.map((el) => {
+            const { x, y, width } = el.getBoundingClientRect();
+            return (
+              [0, 43].every((dx) =>
+                [1, 44].every((dy) =>
+                  el.contains(
+                    document.elementFromPoint(Math.ceil(x) + dx, y + dy),
+                  ),
                 ),
-              ),
-            ) && width >= 44
-          );
-        }),
-      );
-      expect(reachable, String(width)).toEqual(Array(13).fill(true));
+              ) && width >= 44
+            );
+          }),
+        );
+      // The fan takes its new size a moment after the window does.
+      await expect.poll(reachable, String(width)).toEqual(Array(13).fill(true));
       expect(
         await page.evaluate(() => document.documentElement.scrollHeight),
       ).toBe(height);
