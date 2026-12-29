@@ -20,9 +20,9 @@ Phase 1, wave 2; started 2026-12-28 under the binding zero-cost constraint (mast
 | P-06c interface on real rooms | merged; create, join by link or code, knock, whole match, rematch, change of game, reload. The review found five defects, all fixed. Local service only; real phones and networks are not tested |
 | P-06b card match without a lost guest | merged after an independent review; no way to break trust or hidden hands found. Two seats lost at once still end the match after 120 s |
 | P-08 installable and offline | merged; recovery from a broken release, kill switch and offline play of all five games tested on built versions in three engines. Real devices and production headers are BLOCKED |
-| P-07 security and quota drill | in review, pull request 25 |
-| P-11 room chat | in progress on `feat/P-11-chat` |
-| G-06 Tavla rules and bot | in progress on `feat/G-06-tavla` |
+| P-07 security and quota drill | merged; found on the way: WebKit pages opened during the first activation never stored the games offline (fixed) |
+| P-11 room chat | merged; real phones not tested |
+| G-06 Tavla | rules and bot merged; table in review, pull request 28 |
 | R-07 WebSocket Relay and budget guard | merged; 12/12 tests re-run by the orchestrator, constants corrected in ADR-0007 |
 | R-08 manual connection | merged; ADR-0008 amended after a re-run found that a stock Firefox guest gives up in 5 to 11 s. Default browser settings failed between two contexts on this Mac, so real phones are the release gate |
 | G1 real network test | link approved by the owner; needs the owner's devices |
