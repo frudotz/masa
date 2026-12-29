@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { MessageKey } from '@masa/i18n';
+  import { hasTiles } from '../catalog/games';
   import { cardColours, cardShapes, colourOrder } from '../art/cards';
   import { discArt } from '../art/checkers';
   import { checkerArt } from '../art/tavla';
@@ -34,7 +35,7 @@
     {:else if gameId === 'backgammon'}
       <!-- eslint-disable-next-line svelte/no-at-html-tags -- our own constant drawing -->
       {@html checkerArt(i % 2 ? 1 : 0)}
-    {:else if gameId === 'okey'}
+    {:else if hasTiles(gameId)}
       {const colour = $derived(colours[i % 4]!)}
       <path
         transform="scale(3.4)"

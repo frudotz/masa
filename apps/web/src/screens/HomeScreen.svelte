@@ -29,13 +29,14 @@
       }
     >
   > = {
-    'race-board': { x: 44, y: 18, w: 354, r: -3, up: [30, 18, 350] },
-    backgammon: { x: 454, y: 14, w: 456, r: 1, up: [420, 18, 356] },
-    fleet: { x: 42, y: 452, w: 280, r: 2, up: [24, 704, 344] },
+    'race-board': { x: 44, y: 18, w: 346, r: -3, up: [30, 18, 350] },
+    backgammon: { x: 414, y: 22, w: 390, r: 1, up: [420, 18, 356] },
+    fleet: { x: 40, y: 452, w: 268, r: 2, up: [24, 704, 344] },
     chess: { x: 966, y: 16, w: 252, r: -2, up: [96, 434, 204] },
-    'color-cards': { x: 766, y: 440, w: 176, r: 0, up: [396, 606, 176] },
-    okey: { x: 346, y: 466, w: 230, r: -2, up: [470, 802, 240] },
-    pisti: { x: 594, y: 446, w: 168, r: 3, up: [604, 606, 170] },
+    'color-cards': { x: 810, y: 96, w: 150, r: 0, up: [396, 606, 176] },
+    okey: { x: 344, y: 468, w: 212, r: -2, up: [404, 802, 184] },
+    'okey-101': { x: 588, y: 466, w: 194, r: 1, up: [606, 806, 172] },
+    pisti: { x: 806, y: 446, w: 158, r: 3, up: [604, 606, 170] },
     checkers: { x: 972, y: 350, w: 254, r: 3, up: [496, 352, 200] },
   };
 
@@ -337,7 +338,7 @@
       display: flex;
       align-items: center;
       width: 100%;
-      height: calc((100dvh - 194px) / 8);
+      height: calc((100dvh - 194px) / 9);
       min-height: 122px;
     }
     .thing {
@@ -364,6 +365,10 @@
     .okey .thing {
       width: 196px;
       margin-left: -52px;
+    }
+    .okey-101 .thing {
+      width: 176px;
+      margin-left: -36px;
     }
     .pisti .thing {
       width: 176px;

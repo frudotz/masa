@@ -3,7 +3,14 @@
   import type { CardFace } from '../art/cards';
   import CheckersBoard from '../art/CheckersBoard.svelte';
   import ChessBoard from '../art/ChessBoard.svelte';
-  import { rackSide, shelf, type TileFace } from '../art/okey';
+  import {
+    laidArt,
+    pileArt,
+    rackSide,
+    shelf,
+    type TileColour,
+    type TileFace,
+  } from '../art/okey';
   import OkeyRack from '../art/OkeyRack.svelte';
   import OkeyTile from '../art/OkeyTile.svelte';
   import { openNotebook } from '../art/notebook';
@@ -98,6 +105,34 @@
       face: sorted[fresh ? dealt[i]! : i]![2],
     })),
   );
+  /* Sets as they lie on the cloth: place, turn and tiles. Before the deal there is only the pile. */
+  const run = (colour: TileColour, from: number, to: number): TileFace[] =>
+    Array.from({ length: to - from + 1 }, (_, i) => ({
+      colour,
+      number: from + i,
+    }));
+  const group = (number: number, ...colours: TileColour[]): TileFace[] =>
+    colours.map((colour) => ({ colour, number }));
+  const sets: readonly (readonly [number, number, number, TileFace[]])[] = [
+    [18, 14, -1.5, run('blue', 3, 7)],
+    [546, 4, 2, group(9, 'red', 'black')],
+    [74, 160, 1.2, group(11, 'yellow', 'blue', 'black')],
+    [404, 146, -1, run('red', 5, 8)],
+    [6, 304, 1, run('black', 1, 4)],
+    [440, 294, -2, group(13, 'red', 'yellow', 'blue')],
+  ];
+  const stacks = pileArt(80, 8, 16);
+  const setArt = sets
+    .map(
+      ([x, y, turn, faces], set) =>
+        `<g transform="translate(${x} ${y}) rotate(${turn})">${faces
+          .map(
+            (face, i) =>
+              `<g transform="translate(${i * 100} 0)">${laidArt(face, set === 4 && i === 2)}</g>`,
+          )
+          .join('')}</g>`,
+    )
+    .join('');
   const fan: readonly CardFace[] = [
     { colour: 'red', rank: 7 },
     { colour: 'green', rank: 'draw-two' },
@@ -156,6 +191,23 @@
       {/each}
     </OkeyRack>
   </span>
+{:else if gameId === 'okey-101'}
+  {#if fresh}
+    <span class="stacks">
+      <svg viewBox="0 0 {stacks.width} {stacks.height}" aria-hidden="true">
+        <!-- eslint-disable-next-line svelte/no-at-html-tags -- our own constant drawing -->
+        {@html stacks.art}
+      </svg>
+      <span class="open">
+        <OkeyTile face={{ colour: 'yellow', number: 9 }} />
+      </span>
+    </span>
+  {:else}
+    <svg class="sets" viewBox="0 0 812 446" aria-hidden="true">
+      <!-- eslint-disable-next-line svelte/no-at-html-tags -- our own constant drawing -->
+      {@html setArt}
+    </svg>
+  {/if}
 {:else if gameId === 'pisti'}
   <span class="fan">
     {#each heap as { face, x, y, turn }, i (i)}
@@ -186,6 +238,25 @@
   .tile {
     position: absolute;
     width: var(--t);
+  }
+  .sets {
+    display: block;
+    width: 100%;
+    overflow: visible;
+  }
+  .stacks {
+    display: flex;
+    align-items: center;
+    gap: 7%;
+    padding: 12% 4%;
+  }
+  .stacks svg {
+    display: block;
+    flex: 1;
+    overflow: visible;
+  }
+  .open {
+    width: 17%;
   }
   .fan {
     position: relative;

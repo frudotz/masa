@@ -1,6 +1,7 @@
 /* What a snapshot of the runtime means for a player. Pure, so that every state can be tested. */
 import type { MessageKey } from '@masa/i18n';
 import type { RoomErrorCode, StartError } from '@masa/network';
+import { hasTiles } from '../../catalog/games';
 import type { Answer, Snapshot } from '../../runtime';
 
 export type NoticeAction =
@@ -99,11 +100,11 @@ function awayNotice(
       body: 'connOwnLossDetail',
       actions: ['retry', 'leave'],
     });
+  const tiles = !!snapshot.game && hasTiles(snapshot.game);
   const cards = snapshot.game === 'color-cards' || snapshot.game === 'pisti';
   if (cards && gone?.role === 'host') body = 'connDealerAway';
-  else if (snapshot.game === 'okey' && gone?.role === 'host')
-    body = 'connTileDealerAway';
-  else if (snapshot.game === 'okey' && deadline !== null) {
+  else if (tiles && gone?.role === 'host') body = 'connTileDealerAway';
+  else if (tiles && deadline !== null) {
     // Nobody can play on with three, so there is nothing to agree on.
     body = 'connFourAway';
     params['time'] = time(deadline);
@@ -344,7 +345,7 @@ export function brokenOff(
   if (view && 'shots' in view && view.end && !snapshot.verdict) return null;
   if (match.ended === 'clash') return { reason: 'endByClash' };
   const hostLeft = !snapshot.room!.seats.some((seat) => seat.role === 'host');
-  if (snapshot.game === 'okey')
+  if (snapshot.game && hasTiles(snapshot.game))
     return { reason: hostLeft ? 'endTileDealerLost' : 'endFourLeft' };
   if (match.ended === 'no-result') return { reason: 'endByTimeout' };
   return {

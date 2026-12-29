@@ -7,6 +7,7 @@
     chairsFor,
     GAME_CATALOG,
     getGameById,
+    hasTiles,
     peopleNeeded,
   } from '../catalog/games';
   import ConnectionNote from '../components/ConnectionNote.svelte';
@@ -159,7 +160,7 @@
   const trust = $derived(
     current?.hiddenInformation === 'trusted-dealer'
       ? t(
-          current.gameId === 'okey'
+          hasTiles(current.gameId)
             ? 'noticeTileHostBody'
             : 'noticeCardHostBody',
         )
