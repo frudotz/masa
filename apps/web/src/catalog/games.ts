@@ -3,6 +3,7 @@ import type { GameUi } from '../games/types';
 import {
   batakQuestions,
   okey101Questions,
+  fleetQuestions,
   okeyQuestions,
   pistiQuestions,
   raceQuestions,
@@ -78,6 +79,7 @@ export const GAME_CATALOG: readonly GameManifest[] = [
     minPlayers: 2,
     maxPlayers: 2,
     hiddenInformation: 'per-player-commit',
+    questions: fleetQuestions,
     loadUi: async () => (await import('../games/fleet/ui')).ui,
   },
   {

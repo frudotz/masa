@@ -1,6 +1,7 @@
 import type { GameOption, Options, OptionValue } from '@masa/game-sdk';
 import type { MessageKey } from '@masa/i18n';
 import type { batakOptions } from '@masa/game-batak/options';
+import type { fleetOptions } from '@masa/game-fleet/options';
 import type { okeyOptions } from '@masa/game-okey/options';
 import type { okey101Options } from '@masa/game-okey-101/options';
 import type { pistiOptions } from '@masa/game-pisti/options';
@@ -12,6 +13,8 @@ type Batak = typeof batakOptions;
 
 export interface RuleAnswer {
   readonly label: MessageKey;
+  /** The rule by itself, where the answer says nothing without its question. */
+  readonly rule?: MessageKey;
   /** What it means at the table, for somebody who does not know the word. */
   readonly hint?: MessageKey;
 }
@@ -48,21 +51,35 @@ export const batakQuestions: readonly RuleQuestion[] = [
   ),
 ];
 
+export const fleetQuestions: readonly RuleQuestion[] = [
+  ask<(typeof fleetOptions)[0]>(
+    { id: 'hit', values: ['pass', 'again'], default: 'pass' },
+    'fleetHitAsk',
+    {
+      pass: { label: 'ruleNo', rule: 'fleetHitPassRule' },
+      again: { label: 'ruleYes', rule: 'fleetHitAgainRule' },
+    },
+  ),
+];
 export const raceQuestions: readonly RuleQuestion[] = [
   ask<(typeof raceOptions)[0]>(
     { id: 'tries', values: [3, 1], default: 3 },
     'raceTriesAsk',
     {
-      3: { label: 'raceTries3' },
-      1: { label: 'raceTries1', hint: 'raceTries1Hint' },
+      3: { label: 'raceTries3', rule: 'raceTries3Rule' },
+      1: {
+        label: 'raceTries1',
+        rule: 'raceTries1Rule',
+        hint: 'raceTries1Hint',
+      },
     },
   ),
   ask<(typeof raceOptions)[1]>(
     { id: 'hit', values: ['pass', 'again'], default: 'pass' },
     'raceHitAsk',
     {
-      pass: { label: 'raceHitPass' },
-      again: { label: 'raceHitAgain' },
+      pass: { label: 'ruleNo', rule: 'raceHitPassRule' },
+      again: { label: 'ruleYes', rule: 'raceHitAgainRule' },
     },
   ),
 ];
@@ -92,8 +109,12 @@ export const pistiQuestions: readonly RuleQuestion[] = [
     { id: 'target', values: [101, 151], default: 101 },
     'pistiTargetAsk',
     {
-      101: { label: 'pistiTarget101' },
-      151: { label: 'pistiTarget151', hint: 'pistiTarget151Hint' },
+      101: { label: 'pistiTarget101', rule: 'pistiTarget101Rule' },
+      151: {
+        label: 'pistiTarget151',
+        rule: 'pistiTarget151Rule',
+        hint: 'pistiTarget151Hint',
+      },
     },
   ),
 ];
@@ -115,7 +136,10 @@ export const rulesInWords = (
   t: Translate,
 ): string =>
   questions
-    .flatMap((question) => answerOf(question, rules)?.label ?? [])
+    .flatMap((question) => {
+      const answer = answerOf(question, rules);
+      return answer ? (answer.rule ?? answer.label) : [];
+    })
     .map(t)
     .join(', ');
 export const rulesHints = (

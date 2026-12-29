@@ -23,7 +23,8 @@ A difference without such sources is not offered. It stays a question in the rul
    and `readSettings` refuses anything but exactly the declared options and values. If winners or guest checks
    depend on an option, extend `isWon` and the port of the game. There is no new message and no server storage.
 6. **Words.** Add a question to `apps/web/src/catalog/questions.ts` and to the game in `games.ts`: a short question,
-   an everyday word per value, and a hint of one sentence where the word is not enough. Texts are in
+   an everyday word per value, and a hint of one sentence where the word is not enough. An
+   answer such as "Yes" says nothing without its question, so give it a `rule` for the line guests read. Texts are in
    `packages/i18n`, Turkish and English. Room, setup, rules page and dialog need nothing more.
    The table shows the form that is played.
    The question repeats id, values and default and imports only their type: the compiler compares them, and the

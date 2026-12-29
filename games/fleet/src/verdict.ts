@@ -6,6 +6,7 @@ import {
   type Claim,
   type Layout,
 } from './grid';
+import type { FleetOptions } from './options';
 
 export type Shot = {
   readonly cell: number;
@@ -50,10 +51,12 @@ export type Verdict = {
 
 /** Everything about a match that both players and spectators may know. */
 export type Match = {
+  /** The house rules. Missing in a match from before there was a choice. */
+  readonly options?: FleetOptions;
   /** Seat 0 shoots first. */
   readonly players: readonly string[];
   readonly commitments: readonly (string | null)[];
-  /** Shots fired by each seat, oldest first. Seats take turns whatever the answer. */
+  /** Shots fired by each seat, oldest first. `turnsOver` says whose turn it is. */
   readonly shots: readonly (readonly Shot[])[];
   /** Why play stopped. `seat` is the one that resigned, otherwise null. */
   readonly end: {

@@ -20,7 +20,7 @@ Private rooms of friends, no ranking or money. At most one seat runs a modified 
 | Game | Authority | Hidden from | Not prevented |
 |---|---|---|---|
 | race-board, checkers, chess | host, every entry replayed and signed by all seats | nobody | stalling, chess clock claims |
-| fleet | each player holds their own layout | the opponent | a false answer is found only at the end |
+| fleet | each player holds their own layout | the opponent | a false answer is found only at the end; where a hit brings another shot it also moves the turn until then |
 | color-cards | host deals (`TrustedDealer`) | other guests, **not the host** | host peeking or stacking the deck |
 | okey | host deals and plays the bots | other guests, **not the host** | host peeking, stacking the tiles, or playing a bot with all hands in sight |
 | pisti | host deals and plays the bot | other guests, **not the host** | the same as in okey |

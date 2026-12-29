@@ -84,10 +84,12 @@
     } else if (action.type === 'answer') {
       const cell = cellName(matchOf(before).shots[1 - owner]!.at(-1)!.cell);
       const mine = 1 - owner === seat;
+      const { phase, seats } = duty(matchOf(after));
+      const more = phase === 'fire' && seats[0] !== owner;
       const key = {
         miss: mine ? 'fleetMiss' : 'fleetTheirMiss',
-        hit: mine ? 'fleetHit' : 'fleetTheirHit',
-        sunk: mine ? 'fleetSunk' : 'fleetTheirSunk',
+        hit: mine ? (more ? 'fleetHitMore' : 'fleetHit') : 'fleetTheirHit',
+        sunk: mine ? (more ? 'fleetSunkMore' : 'fleetSunk') : 'fleetTheirSunk',
       } as const;
       playSound(action.claim);
       note = t(key[action.claim], { cell, player: names[1 - owner]! });

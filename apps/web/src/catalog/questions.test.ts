@@ -1,4 +1,5 @@
 import { batak } from '@masa/game-batak';
+import { fleet } from '@masa/game-fleet';
 import { okey } from '@masa/game-okey';
 import { okey101 } from '@masa/game-okey-101';
 import { pisti } from '@masa/game-pisti';
@@ -9,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { GAME_CATALOG } from './games';
 import { defaultRules, rulesHints, rulesInWords } from './questions';
 
-const modules = [batak, okey, okey101, pisti, raceBoard];
+const modules = [batak, fleet, okey, okey101, pisti, raceBoard];
 
 describe('the questions before a game', () => {
   const asked = GAME_CATALOG.filter(({ questions }) => questions);
@@ -34,14 +35,17 @@ describe('the questions before a game', () => {
         expect(Object.keys(answers).sort()).toEqual(
           option.values.map(String).sort(),
         );
-        for (const { label, hint } of Object.values(answers))
+        for (const { label, rule, hint } of Object.values(answers)) {
+          if (/^rule(Yes|No)$/.test(label)) expect(rule).toBeTruthy();
           for (const words of [messages.tr, messages.en])
             for (const key of [
               ask,
               label,
+              ...(rule ? [rule] : []),
               ...(hint ? [hint] : []),
             ] as MessageKey[])
               expect(words[key], key).toBeTruthy();
+        }
       }
   });
 
@@ -52,6 +56,14 @@ describe('the questions before a game', () => {
       'Eşli, 5 el',
     );
     expect(rulesHints(questions, rules)).toEqual(['batakFormPairsHint']);
+    const race = asked.find(({ gameId }) => gameId === 'race-board')!;
+    expect(
+      rulesInWords(
+        race.questions,
+        { tries: 3, hit: 'again' },
+        (key) => messages.tr[key],
+      ),
+    ).toBe('çıkarken üç zar hakkı, yiyen bir daha atar');
     expect(rulesInWords(undefined, {}, (key) => key)).toBe('');
   });
 });
