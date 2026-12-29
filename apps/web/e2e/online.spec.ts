@@ -33,7 +33,9 @@ test.beforeAll(async () => {
 test.afterAll(() => product?.stop());
 
 async function expectNoViolations(page: Page): Promise<void> {
-  const { violations } = await new AxeBuilder({ page }).analyze();
+  const { violations } = await new AxeBuilder({ page })
+    .setLegacyMode()
+    .analyze();
   expect(violations, JSON.stringify(violations, null, 1)).toEqual([]);
 }
 

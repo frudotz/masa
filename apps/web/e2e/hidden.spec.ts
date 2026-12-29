@@ -18,7 +18,9 @@ async function sitDown(page: Page, id: string, bots: number): Promise<void> {
 
 /** States that the scan of whole pages in a11y.spec.ts does not reach. */
 async function expectAccessible(page: Page): Promise<void> {
-  const { violations } = await new AxeBuilder({ page }).analyze();
+  const { violations } = await new AxeBuilder({ page })
+    .setLegacyMode()
+    .analyze();
   expect(violations, JSON.stringify(violations, null, 1)).toEqual([]);
 }
 

@@ -139,6 +139,8 @@ export async function startLab(
     readonly vars?: Record<string, string>;
     readonly mutations?: readonly Mutation[];
     readonly persist?: string;
+    /** Requests per minute from one address, if not those of the real service. */
+    readonly rate?: number;
   } = {},
 ) {
   const logged: string[] = [];
@@ -160,7 +162,13 @@ export async function startLab(
       compatibilityDate: wrangler.compatibility_date,
       bindings: { ...wrangler.vars, ...options.vars },
       ratelimits: Object.fromEntries(
-        wrangler.ratelimits.map(({ name, ...rest }) => [name, rest]),
+        wrangler.ratelimits.map(({ name, simple, ...rest }) => [
+          name,
+          {
+            ...rest,
+            simple: { ...simple, limit: options.rate ?? simple.limit },
+          },
+        ]),
       ),
       durableObjects: {
         ROOMS: { className: 'Room', useSQLite: true },
