@@ -1,40 +1,47 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { rackHeight, rackSide, rackWidth, shelf } from './okey';
+  import { rackSide, rackTall, rackWidth, shelf } from './okey';
   import { paintPlank } from './wood';
 
   interface Props {
     /** Length of a shelf in quarters of a tile. */
     units: number;
+    shelves?: number;
     /** Pixels of the wood drawing. */
     detail?: number;
     /** Stand the tiles here with `place`. */
     children?: Snippet;
   }
 
-  /* The wooden rack with its two shelves, seen by the one who plays from it. Everything is measured
+  /* The wooden rack with its shelves, seen by the one who plays from it. Everything is measured
      in `--t`, the width of a tile, which whoever draws the rack sets. */
-  let { units, detail = 900, children = undefined }: Props = $props();
+  let {
+    units,
+    shelves = 2,
+    detail = 900,
+    children = undefined,
+  }: Props = $props();
 
   const width = $derived(rackWidth(units));
+  const height = $derived(rackTall(shelves));
   function wood(canvas: HTMLCanvasElement) {
-    $effect(() => paintPlank(canvas, width * 60, rackHeight * 60, detail));
+    $effect(() => paintPlank(canvas, width * 60, height * 60, detail));
   }
 </script>
 
 <div
   class={['rack', { cut: units < 40 }]}
   style:--wide={width}
-  style:--high={rackHeight}
+  style:--high={height}
   style:--side={rackSide(units)}
 >
   <canvas {@attach wood} aria-hidden="true"></canvas>
   <svg
-    viewBox="0 0 {width * 100} {rackHeight * 100}"
+    viewBox="0 0 {width * 100} {height * 100}"
     preserveAspectRatio="none"
     aria-hidden="true"
   >
-    {#each [0, 1] as row (row)}
+    {#each { length: shelves }, row (row)}
       {const top = $derived(row * shelf.pitch * 100)}
       {const foot = $derived(top + (shelf.pitch - shelf.lip) * 100)}
       <!-- The back of the shelf lies in shade, its lip catches the light. -->

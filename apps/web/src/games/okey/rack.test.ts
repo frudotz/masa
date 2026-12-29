@@ -12,6 +12,8 @@ import {
   put,
   quarters,
   recall,
+  sortOut,
+  together,
   step,
   wide,
   type Rack,
@@ -25,13 +27,17 @@ function dice(seed: number) {
     return (state >>> 8) % sides;
   };
 }
-function check(rack: Rack, tiles: readonly number[], units: number) {
+function check(rack: Rack, tiles: readonly number[], units: number, rows = 2) {
   const say = JSON.stringify(rack);
   expect(
     rack.map(([tile]) => tile).sort((a, b) => a - b),
     say,
   ).toEqual([...tiles].sort((a, b) => a - b));
-  for (const row of [0, 1]) {
+  expect(
+    rack.every((item) => item[1] < rows),
+    say,
+  ).toBe(true);
+  for (const row of [0, 1, 2]) {
     const items = rack.filter((item) => item[1] === row);
     items.sort((a, b) => a[2] - b[2]);
     items.forEach((item, i) => {
@@ -67,6 +73,92 @@ test('any drop, step, draw and throw leaves every tile standing on the rack', ()
       check(rack, hand, units);
     }
   }
+});
+
+test('22 tiles of 101 stand on three shelves of a phone through every move', () => {
+  for (const [units, rows] of [
+    [narrow, 3],
+    [56, 2],
+  ] as const) {
+    const roll = dice(units + 1);
+    let hand = Array.from({ length: 21 }, (_, i) => i);
+    let rack = flow([hand.slice(0, 7), hand.slice(7)], units, rows);
+    for (let i = 0; i < 4000; i++) {
+      const tile = hand[roll(hand.length)]!;
+      const what = roll(12);
+      if (what < 5)
+        rack = put(rack, tile, roll(rows), roll(units + 6) - 3, units);
+      else if (what < 8) rack = step(rack, tile, roll(2) ? 1 : -1, units);
+      else if (what === 8) rack = fit(fit(rack, narrow, 3), units, rows);
+      else if (hand.length < 22) {
+        const fresh = 30 + (i % 70);
+        if (!hand.includes(fresh)) hand = [...hand, fresh];
+        rack = follow(rack, hand, units, rows);
+      } else {
+        hand = hand.filter((id) => id !== tile);
+        rack = follow(rack, hand, units, rows);
+      }
+      check(rack, hand, units, rows);
+    }
+  }
+});
+
+test('the groups of a sorted rack stay apart on three shelves', () => {
+  const tiles = Array.from({ length: 22 }, (_, i) => i);
+  for (const sizes of [
+    [4, 4, 4, 4, 6],
+    [5, 3, 5, 3, 6],
+    [2, 2, 2, 2, 2, 2, 2, 2, 2, 4],
+    [8, 7, 7],
+    [3, 5, 4, 4, 6],
+  ]) {
+    let at = 0;
+    const groups = sizes.map((size) => tiles.slice(at, (at += size)));
+    const rack = flow(groups, narrow, 3);
+    check(rack, tiles, narrow, 3);
+    expect(
+      groupsOf(rack).sort((a, b) => a[0]! - b[0]!),
+      sizes.join(),
+    ).toEqual(groups);
+  }
+  // A run of ten is longer than a shelf and goes on below.
+  check(
+    flow([tiles.slice(0, 10), tiles.slice(10)], narrow, 3),
+    tiles,
+    narrow,
+    3,
+  );
+});
+
+test('sorting keeps every set together, however little room the loose tiles leave', () => {
+  const tiles = Array.from({ length: 22 }, (_, i) => i);
+  for (const [units, rows] of [
+    [narrow, 3],
+    [56, 2],
+  ] as const)
+    for (const sizes of [
+      [],
+      [3, 3, 3, 3, 3, 3],
+      [5, 4, 4, 3],
+      [3, 3, 3, 3],
+      [2, 2, 2, 2, 2, 2, 2, 2, 2],
+      [5, 5, 5, 4],
+      [4, 3, 3, 3, 4, 4],
+    ]) {
+      let at = 0;
+      const sets = sizes.map((size) => tiles.slice(at, (at += size)));
+      const loose = tiles.slice(at).map((tile) => [tile]);
+      const rack = sortOut(sets, loose, units, rows);
+      check(rack, tiles, units, rows);
+      for (const set of sets)
+        // On one shelf or run on to the next; a loose tile may touch them.
+        expect(
+          together(rack, units, rows).some((group) =>
+            group.join().includes(set.join()),
+          ),
+          `${units}: ${sizes.join()}`,
+        ).toBe(true);
+    }
 });
 
 test('a drop near a tile joins it, further away it stands alone, between two it pushes in', () => {

@@ -223,7 +223,10 @@ test('a guest refuses a wrong capture, a wrong pişti and a wrong centre', async
     );
   expect(await claim(centre)).toBe(true);
   expect(await claim(centre.slice(1))).toBe(false);
-  expect(await claim([view.hand[0]!, ...centre.slice(1)])).toBe(false);
+  // After the last of four cards the hand can be empty.
+  const [own] = view.hand;
+  if (own !== undefined)
+    expect(await claim([own, ...centre.slice(1)])).toBe(false);
   expect(await claim([view.table.faceUp[0]!, ...centre.slice(1)])).toBe(false);
   expect(await claim([centre[0]!, centre[0]!, centre[1]!])).toBe(false);
   expect(await claim([])).toBe(false);

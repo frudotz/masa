@@ -159,25 +159,27 @@ test('somebody away: who, until when, and what the others can do', () => {
   expect(connectionNotice(dealer, time)?.body).toBe('connDealerAway');
 });
 
-test('Okey waits for its fourth player and does not ask to go on without', () => {
-  const removal = { possible: true, asked: false, chosen: false, from: 0 };
-  const away = (room: Parts) =>
-    connectionNotice(at(room, { game: 'okey' }), time);
-  expect(
-    away({ waitingForSeat: 1, match: { removal, deadline: 9 } }),
-  ).toMatchObject({
-    body: 'connFourAway',
-    params: { player: 'Can', time: 'at 9' },
-    actions: ['retry', 'leave'],
-  });
-  // With two people the host may end it at once.
-  expect(
-    away({ waitingForSeat: 1, match: { removal: null, deadline: 9 } }),
-  ).toMatchObject({ actions: ['retry', 'end', 'leave'] });
-  expect(
-    away({ waitingForSeat: 0, seats: asGuest, match: { deadline: 9 } })?.body,
-  ).toBe('connTileDealerAway');
-});
+test.each(['okey', 'okey-101'])(
+  '%s waits for its fourth player and does not ask to go on without',
+  (game) => {
+    const removal = { possible: true, asked: false, chosen: false, from: 0 };
+    const away = (room: Parts) => connectionNotice(at(room, { game }), time);
+    expect(
+      away({ waitingForSeat: 1, match: { removal, deadline: 9 } }),
+    ).toMatchObject({
+      body: 'connFourAway',
+      params: { player: 'Can', time: 'at 9' },
+      actions: ['retry', 'leave'],
+    });
+    // With two people the host may end it at once.
+    expect(
+      away({ waitingForSeat: 1, match: { removal: null, deadline: 9 } }),
+    ).toMatchObject({ actions: ['retry', 'end', 'leave'] });
+    expect(
+      away({ waitingForSeat: 0, seats: asGuest, match: { deadline: 9 } })?.body,
+    ).toBe('connTileDealerAway');
+  },
+);
 
 test('Pişti waits for whoever is away and does not ask to go on without', () => {
   const removal = { possible: true, asked: false, chosen: false, from: 0 };

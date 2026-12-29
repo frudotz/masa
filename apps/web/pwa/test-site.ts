@@ -91,6 +91,12 @@ export async function startSite() {
         configFile: join(web, 'vite.config.ts'),
         logLevel: 'silent',
         build: { outDir: directory, emptyOutDir: true },
+        // The bots' worker is a bundle of its own and does not see the plugin below.
+        worker: {
+          plugins: () => [
+            { name: 'pwa-worker-fixture', augmentChunkHash: () => variant },
+          ],
+        },
         plugins: [
           {
             name: 'pwa-release-fixture',

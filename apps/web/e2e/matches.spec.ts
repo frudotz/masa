@@ -5,9 +5,11 @@ import {
   playCards,
   playFleet,
   playOkey,
+  playOkey101,
   playPisti,
   playRace,
   playTavla,
+  seedRandom,
 } from './matches';
 
 const GAMES: readonly {
@@ -24,6 +26,7 @@ const GAMES: readonly {
   { id: 'color-cards', bots: 1, play: playCards },
   { id: 'color-cards', bots: 5, play: playCards },
   { id: 'okey', bots: 3, play: (page) => playOkey(page) },
+  { id: 'okey-101', bots: 3, play: (page) => playOkey101(page) },
   { id: 'pisti', bots: 1, play: (page) => playPisti(page) },
   { id: 'pisti', bots: 3, play: (page) => playPisti(page) },
 ];
@@ -40,6 +43,8 @@ test.describe('Complete matches against bots through the interface', () => {
       const problems: string[] = [];
       page.on('pageerror', (error) => problems.push(error.message));
 
+      // The same deals every time: the tally stays away after a shared win.
+      await seedRandom(page, 7);
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.clock.install();
       await page.goto('./');
@@ -48,7 +53,7 @@ test.describe('Complete matches against bots through the interface', () => {
       if (id === 'pisti') {
         if (bots > 1) await page.getByTestId('room-table-size').click();
       } else
-        for (let seats = 2; id !== 'okey' && seats <= bots; seats++)
+        for (let seats = 2; !id.startsWith('okey') && seats <= bots; seats++)
           await page.getByTestId('room-add-bot').click();
       await page.getByTestId('room-start').click();
 

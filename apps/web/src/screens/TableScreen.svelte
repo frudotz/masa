@@ -4,7 +4,7 @@
   import { get } from 'svelte/store';
   import type { MessageKey } from '@masa/i18n';
   import { Button, Dialog, Notice, ToggleField } from '@masa/ui/components';
-  import { GAME_CATALOG, getGameById } from '../catalog/games';
+  import { GAME_CATALOG, getGameById, hasTiles } from '../catalog/games';
   import ConnectionNote from '../components/ConnectionNote.svelte';
   import RulesDialog from '../components/RulesDialog.svelte';
   import type { MatchFrame } from '../games/feed';
@@ -288,12 +288,12 @@
       >
         <h2 role="status">{t('handoffTitle', { player: cover })}</h2>
         <p>
-          {t(gameId === 'okey' ? 'handoffBody' : 'handoffCardsBody', {
+          {t(hasTiles(gameId) ? 'handoffBody' : 'handoffCardsBody', {
             player: cover,
           })}
         </p>
         <Button variant="main" big testId="handoff-open" onclick={reveal}>
-          {t(gameId === 'okey' ? 'handoffOpen' : 'handoffCardsOpen')}
+          {t(hasTiles(gameId) ? 'handoffOpen' : 'handoffCardsOpen')}
         </Button>
       </section>
     {/if}

@@ -113,7 +113,11 @@ test.describe('Pişti', () => {
       if ((await pistiAsks(page)) === 'play')
         await page.locator(`[data-card="${await pistiAdvice(page)}"]`).click();
       else await page.clock.runFor(300);
-      if (called && (await own.locator('[data-pisti]').count())) break;
+      if (
+        called &&
+        (await page.locator('[data-heap="0"] [data-pisti]').count())
+      )
+        break;
     }
     expect(called).toBe(true);
     await expect(own).toHaveAccessibleName(/^Biz: \d+ kart, pişti: /);
@@ -174,6 +178,10 @@ test.describe('Pişti', () => {
     await expect(centre).toHaveAccessibleName(/^Yerden çıkanlar: /);
     await until(page, 'play');
     await expect(centre).toHaveCount(0);
+    // The figures drawn on the cards must not become part of the button.
+    await expect(own).toHaveRole('button');
+    expect(await own.textContent()).toBe('');
+    await expectNoViolations(page);
     await own.click();
     await expect(centre).toBeVisible();
     await own.click();

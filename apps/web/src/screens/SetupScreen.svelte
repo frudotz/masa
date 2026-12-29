@@ -1,7 +1,12 @@
 <script lang="ts">
   import type { MessageKey } from '@masa/i18n';
   import { Button, Notice, TextField } from '@masa/ui/components';
-  import { chairsFor, GAME_CATALOG, getGameById } from '../catalog/games';
+  import {
+    chairsFor,
+    GAME_CATALOG,
+    getGameById,
+    hasTiles,
+  } from '../catalog/games';
   import GameChooser from '../components/GameChooser.svelte';
   import NetworkChoice from '../components/NetworkChoice.svelte';
   import RoomLayout from '../components/RoomLayout.svelte';
@@ -76,7 +81,7 @@
   const count = $derived(seats.length);
   const trust = $derived(
     game.hiddenInformation === 'trusted-dealer'
-      ? t(gameId === 'okey' ? 'noticeTileHostBody' : 'noticeCardHostBody')
+      ? t(hasTiles(gameId) ? 'noticeTileHostBody' : 'noticeCardHostBody')
       : game.hiddenInformation === 'per-player-commit'
         ? t('noticeFleetBody')
         : null,

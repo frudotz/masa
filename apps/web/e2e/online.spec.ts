@@ -16,6 +16,9 @@ import {
   type Product,
 } from './online';
 import {
+  okey101Advice,
+  okey101Asks,
+  okey101Do,
   BATAK_OFFERS,
   okeyAdvice,
   okeyAsks,
@@ -46,6 +49,16 @@ async function expectNoViolations(page: Page): Promise<void> {
     .analyze();
   expect(violations, JSON.stringify(violations, null, 1)).toEqual([]);
 }
+
+/** Anybody may start the next hand, so the button can go away before it is pressed: then false. */
+const nextHand = (page: Page, button: string): Promise<boolean> =>
+  page
+    .getByTestId(button)
+    .click({ timeout: 5_000 })
+    .then(
+      () => true,
+      () => false,
+    );
 
 test('link, a whole match, rematch and another game', async ({ browser }) => {
   const host = await player(browser);
@@ -283,7 +296,9 @@ test('no room is made before it is asked for, and bots work without the service'
 
 test('an overfilled lobby shows every player and lets the host free a seat', async ({
   browser,
+  browserName,
 }) => {
+  const LINKED = /Doğrudan|Aktarma/;
   const host = await player(browser);
   const guest = await player(browser);
   const extra = await player(browser);
@@ -292,6 +307,23 @@ test('an overfilled lobby shows every player and lets the host free a seat', asy
     await guest.page.goto(link);
     await enter(guest.page, 'Derya');
     await expect(host.page.getByTestId('room-seats')).toContainText('Derya');
+    await expect(host.page.getByTestId('connection-state')).toContainText(
+      LINKED,
+      CONNECT,
+    );
+    // The buttons must stay where they are while somebody is being linked.
+    await host.page.evaluate(() => {
+      const places = new Set<number>();
+      Object.assign(window, { places });
+      const look = () => {
+        const button = document.querySelector(
+          '[data-testid="room-remove-player"]',
+        );
+        if (button) places.add(Math.round(button.getBoundingClientRect().top));
+        requestAnimationFrame(look);
+      };
+      look();
+    });
     await extra.page.goto(link);
     await enter(extra.page, 'Nazlı');
 
@@ -300,6 +332,15 @@ test('an overfilled lobby shows every player and lets the host free a seat', asy
     );
     await expect(host.page.getByTestId('room-start')).toBeDisabled();
     await expect(host.page.getByTestId('room-over-capacity')).toBeVisible();
+    await expect(host.page.getByTestId('connection-state')).toContainText(
+      LINKED,
+      CONNECT,
+    );
+    // WebKit here always needs the relay, which is said in a note of several lines.
+    const places = await host.page.evaluate(() => [
+      ...(window as unknown as { places: Set<number> }).places,
+    ]);
+    if (browserName !== 'webkit') expect(places).toHaveLength(1);
     await host.page
       .getByTestId('room-remove-player')
       .filter({ hasText: 'Nazlı' })
@@ -557,8 +598,9 @@ test('two people and two bots play Okey, through a reload, until one leaves for 
       for (const page of tables) {
         const asks = await okeyAsks(page);
         if (!asks) continue;
-        if (asks === 'deal') await page.getByTestId('okey-next').click();
-        else await okeyDo(page, await okeyAdvice(page));
+        if (asks === 'deal') {
+          if (!(await nextHand(page, 'okey-next'))) continue;
+        } else await okeyDo(page, await okeyAdvice(page));
         await expect.poll(() => okeyAsks(page)).not.toBe(asks);
         made++;
       }
@@ -599,6 +641,128 @@ test('two people and two bots play Okey, through a reload, until one leaves for 
   await host.close();
 });
 
+test('two people and two bots play 101 with sets on the cloth, through a reload, until one leaves', async ({
+  browser,
+}) => {
+  const host = await player(browser);
+  const guest = await player(browser, 390);
+  await guest.page.goto(await openRoom(host.page, product.site, 'okey-101'));
+  await enter(guest.page, 'Derya');
+  await begin(host.page, guest.page, 'okey-101-rack');
+
+  const tables = [host.page, guest.page];
+  /** Everything on the cloth, the same for everybody. */
+  const cloth = (page: Page) =>
+    page.evaluate(() => ({
+      corners: [...document.querySelectorAll('[data-corner]')]
+        .map(
+          (corner) =>
+            corner.getAttribute('data-corner') +
+            ':' +
+            [...corner.querySelectorAll('[data-thrown]')].map((tile) =>
+              tile.getAttribute('data-thrown'),
+            ),
+        )
+        .sort(),
+      rows: [...document.querySelectorAll('[data-row]')]
+        .map((row) =>
+          ['row', 'owner', 'tiles', 'faces']
+            .map((name) => row.getAttribute(`data-${name}`))
+            .join(':'),
+        )
+        .sort(),
+      stock: document.querySelector('[data-stock]')?.getAttribute('data-stock'),
+    }));
+  const rack = (page: Page) =>
+    page
+      .getByTestId('okey-101-tile')
+      .evaluateAll((all) => all.map((tile) => tile.getAttribute('data-tile')));
+  const seen = async (page: Page) =>
+    JSON.stringify([
+      await okey101Asks(page),
+      (await rack(page)).sort(),
+      (await cloth(page)).rows,
+    ]);
+  /** Goes on until `done`, with the moves of a bot. */
+  const play = async (done: (made: number) => Promise<boolean>) => {
+    for (let made = 0, tries = 0; !(await done(made)); tries++) {
+      if (tries > 1500) throw new Error(`Only ${made} moves`);
+      for (const page of tables) {
+        const asks = await okey101Asks(page);
+        if (!asks) continue;
+        const before = await seen(page);
+        if (asks === 'deal') {
+          if (!(await nextHand(page, 'okey-101-next'))) continue;
+        } else await okey101Do(page, await okey101Advice(page));
+        await expect.poll(() => seen(page)).not.toBe(before);
+        made++;
+      }
+      await host.page.waitForTimeout(20);
+    }
+  };
+  // Until somebody has opened, whoever it is. A hand can be over right then: on with the next one.
+  const asked = async () =>
+    (await Promise.all(tables.map(okey101Asks))).join('');
+  do {
+    await play(
+      async (made) =>
+        made > 5 && (await host.page.locator('[data-row]').count()) > 2,
+    );
+    await expect.poll(asked).not.toBe('');
+  } while ((await asked()).includes('deal'));
+  // One table may still be showing the last move of a bot, so both are read anew each time.
+  await expect
+    .poll(async () => {
+      const [one, two] = await Promise.all(tables.map(cloth));
+      return JSON.stringify(one) === JSON.stringify(two);
+    })
+    .toBe(true);
+
+  // The button of the chat covers nothing.
+  for (const page of tables) {
+    const chat = (await page.getByTestId('chat-toggle').boundingBox())!;
+    const covered = await page.evaluate(
+      ({ x, y, width, height }) =>
+        [
+          ...document.querySelectorAll(
+            '[data-corner], [data-row], [data-pile], [data-testid^="okey-101-rival"], .tools, .calls, .slip',
+          ),
+        ]
+          .map((item) => ({ item, box: item.getBoundingClientRect() }))
+          .filter(
+            ({ box }) =>
+              box.width > 0 &&
+              box.left < x + width &&
+              box.right > x &&
+              box.top < y + height &&
+              box.bottom > y,
+          )
+          .map(({ item }) => item.outerHTML.slice(0, 120)),
+      chat,
+    );
+    expect(covered).toEqual([]);
+  }
+
+  const before = await rack(guest.page);
+  const lying = await cloth(guest.page);
+  await guest.page.reload();
+  await expect(guest.page.getByTestId('okey-101-rack')).toBeVisible();
+  expect(await rack(guest.page)).toEqual(before);
+  await expect.poll(() => cloth(guest.page)).toEqual(lying);
+  await play(async (made) => made >= 4);
+
+  await guest.page.getByTestId('table-menu').click();
+  await guest.page.getByTestId('menu-leave').click();
+  await guest.page.getByTestId('confirm-yes').click();
+  await expect(host.page.getByTestId('result-reason')).toContainText(
+    'dört kişiyle',
+    { timeout: 30_000 },
+  );
+  for (const { problems } of [host, guest]) expect(problems).toEqual([]);
+  await guest.close();
+  await host.close();
+});
+
 /** Both see the same pile and the same heaps. */
 const middle = (page: Page) =>
   page.evaluate(() =>
@@ -620,8 +784,9 @@ async function playPistiOnline(
     for (const page of tables) {
       const asks = await pistiAsks(page);
       if (!asks) continue;
-      if (asks === 'deal') await page.getByTestId('pisti-next').click();
-      else
+      if (asks === 'deal') {
+        if (!(await nextHand(page, 'pisti-next'))) continue;
+      } else
         await page.locator(`[data-card="${await pistiAdvice(page)}"]`).click();
       await expect.poll(() => pistiAsks(page)).not.toBe(asks);
       made++;
