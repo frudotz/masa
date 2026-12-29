@@ -174,20 +174,19 @@ describe('classic Tavla', () => {
       rejects: move([1, 'off', 1]),
     },
     {
-      name: 'bear-off uses higher single die if either alone can win',
+      name: 'either die can win when it bears off the last checker',
       left: [1],
       right: [22],
       dice: [1, 6],
-      accepts: move([1, 'off', 6]),
-      rejects: move([1, 'off', 1]),
+      accepts: move([1, 'off', 1]),
     },
     {
-      name: 'use both dice even when one alone could bear off last checker',
+      name: 'one die is enough when it bears off the last checker',
       left: [3],
       right: [22],
       dice: [1, 6],
-      accepts: move([3, 2, 1], [2, 'off', 6]),
-      rejects: move([3, 'off', 6]),
+      accepts: move([3, 'off', 6]),
+      rejects: move([3, 2, 1]),
     },
   ];
 

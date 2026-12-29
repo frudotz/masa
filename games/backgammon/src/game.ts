@@ -117,12 +117,15 @@ function check(match: Match, input: unknown, seat: number): Outcome<Checked> {
   if (!match.rolled) return illegal;
   const position = playSteps(match, seat, match.rolled, path);
   if (!position) return illegal;
-  const required = legalTurns(match, seat, match.rolled)[0]?.action.steps;
-  if (
-    path.length !== required?.length ||
-    (path.length === 1 && path[0]!.die !== required[0]!.die)
-  )
-    return illegal;
+  // Nothing is left to play after the last checker, so a winning turn needs no other die.
+  if (position.off[seat] !== checkerCount) {
+    const required = legalTurns(match, seat, match.rolled)[0]?.action.steps;
+    if (
+      path.length !== required?.length ||
+      (path.length === 1 && path[0]!.die !== required[0]!.die)
+    )
+      return illegal;
+  }
   return {
     ok: true,
     value: { seat, action: { type: 'move', steps: path }, position },

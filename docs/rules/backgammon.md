@@ -43,6 +43,8 @@ one or two points.
   can take a checker off the highest occupied point when the die's point and all higher ones
   are empty. Moving within the home board is also allowed, subject to compulsory dice use.
   A hit interrupts bearing off until the hit checker returns home.
+- **ASSUMED (table practice)** The game is over with the last checker, so a turn that bears it off
+  is legal with whatever dice did it. `legalActions` still lists one path with the most dice.
 - **SOURCED (WBF)** The first player to bear off all 15 checkers wins. If the opponent has borne
   off any, the winner gets one point. Otherwise it is a mars for two points. The location of the
   opponent's remaining checkers does not change the score.
