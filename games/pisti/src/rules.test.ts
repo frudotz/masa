@@ -588,3 +588,23 @@ it('bot does not lead a jack or give away a likely pişti', () => {
   const view = game.project(risky, player(0));
   expect(chooseAction(view)).toEqual(chooseAction(view));
 });
+
+it.each([101, 151])(
+  'shares the win when both sides reach exactly %i',
+  (target) => {
+    const start = position({
+      hands: [[], [51]],
+      pile: [50],
+      captured: [ids.slice(0, 26), ids.slice(26, 50)],
+      lastCaptor: 1,
+      faceUp: ids.slice(0, 51),
+      turn: 1,
+      // Two suits each, with both special cards on the second side.
+      scores: [target - 4, target - 9],
+      target,
+    });
+    const end = act(start, play(51), 1);
+    expect(end.table.scores).toEqual([target, target]);
+    expect(end.table.end?.winners).toEqual([0, 1]);
+  },
+);

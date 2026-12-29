@@ -213,3 +213,9 @@ it('the bots promise, leave the partner the contract and play the open hand', ()
   const move = chooseAction(view(s))!;
   expect(move.type === 'play' && s.table.open!.includes(move.card)).toBe(true);
 });
+
+it('spends the lowest compulsory trump when the partner leads an ace', () => {
+  // The bidder controls the opposite hand. It has only diamonds and must trump.
+  const state = act(act(contract(), play(0)), play(13));
+  expect(chooseAction(view(state))).toEqual(play(27));
+});
