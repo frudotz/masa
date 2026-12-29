@@ -21,6 +21,7 @@ const games = [
   ['checkers', 'checkers-board'],
   ['backgammon', 'tavla-board'],
   ['okey', 'okey-rack'],
+  ['okey-101', 'okey-101-rack'],
   ['pisti', 'pisti-hand'],
 ] as const;
 type Game = (typeof games)[number];
@@ -87,11 +88,12 @@ async function move(page: Page, game: Game) {
       await page.getByTestId('tavla-roll').click();
       await expect(page.locator('.log li').first()).toBeVisible();
       break;
-    case 'okey': {
-      await page.getByTestId('okey-tile').first().click();
-      await page.getByTestId('okey-corner-0').click();
+    case 'okey':
+    case 'okey-101': {
+      await page.getByTestId(`${game[0]}-tile`).first().click();
+      await page.getByTestId(`${game[0]}-corner-0`).click();
       await expect(
-        page.getByTestId('okey-corner-0').locator('[data-thrown]'),
+        page.getByTestId(`${game[0]}-corner-0`).locator('[data-thrown]'),
       ).toHaveCount(1);
       break;
     }

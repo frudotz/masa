@@ -16,6 +16,9 @@ import {
   type Product,
 } from './online';
 import {
+  okey101Advice,
+  okey101Asks,
+  okey101Do,
   okeyAdvice,
   okeyAsks,
   okeyDo,
@@ -585,6 +588,119 @@ test('two people and two bots play Okey, through a reload, until one leaves for 
   await expect(guest.page.getByTestId('okey-rack')).toBeVisible();
   expect(await rack()).toEqual(before);
   await play(4);
+
+  await guest.page.getByTestId('table-menu').click();
+  await guest.page.getByTestId('menu-leave').click();
+  await guest.page.getByTestId('confirm-yes').click();
+  await expect(host.page.getByTestId('result-reason')).toContainText(
+    'dört kişiyle',
+    { timeout: 30_000 },
+  );
+  for (const { problems } of [host, guest]) expect(problems).toEqual([]);
+  await guest.close();
+  await host.close();
+});
+
+test('two people and two bots play 101 with sets on the cloth, through a reload, until one leaves', async ({
+  browser,
+}) => {
+  const host = await player(browser);
+  const guest = await player(browser, 390);
+  await guest.page.goto(await openRoom(host.page, product.site, 'okey-101'));
+  await enter(guest.page, 'Derya');
+  await begin(host.page, guest.page, 'okey-101-rack');
+
+  const tables = [host.page, guest.page];
+  /** Everything on the cloth, the same for everybody. */
+  const cloth = (page: Page) =>
+    page.evaluate(() => ({
+      corners: [...document.querySelectorAll('[data-corner]')]
+        .map(
+          (corner) =>
+            corner.getAttribute('data-corner') +
+            ':' +
+            [...corner.querySelectorAll('[data-thrown]')].map((tile) =>
+              tile.getAttribute('data-thrown'),
+            ),
+        )
+        .sort(),
+      rows: [...document.querySelectorAll('[data-row]')]
+        .map((row) =>
+          ['row', 'owner', 'tiles', 'faces']
+            .map((name) => row.getAttribute(`data-${name}`))
+            .join(':'),
+        )
+        .sort(),
+      stock: document.querySelector('[data-stock]')?.getAttribute('data-stock'),
+    }));
+  const rack = (page: Page) =>
+    page
+      .getByTestId('okey-101-tile')
+      .evaluateAll((all) => all.map((tile) => tile.getAttribute('data-tile')));
+  const seen = async (page: Page) =>
+    JSON.stringify([
+      await okey101Asks(page),
+      (await rack(page)).sort(),
+      (await cloth(page)).rows,
+    ]);
+  /** Goes on until `done`, with the moves of a bot. */
+  const play = async (done: (made: number) => Promise<boolean>) => {
+    for (let made = 0, tries = 0; !(await done(made)); tries++) {
+      if (tries > 1500) throw new Error(`Only ${made} moves`);
+      for (const page of tables) {
+        const asks = await okey101Asks(page);
+        if (!asks) continue;
+        const before = await seen(page);
+        if (asks === 'deal') await page.getByTestId('okey-101-next').click();
+        else await okey101Do(page, await okey101Advice(page));
+        await expect.poll(() => seen(page)).not.toBe(before);
+        made++;
+      }
+      await host.page.waitForTimeout(20);
+    }
+  };
+  // Until somebody has opened, whoever it is.
+  await play(
+    async (made) =>
+      made > 5 && (await host.page.locator('[data-row]').count()) > 2,
+  );
+  await expect
+    .poll(async () => (await Promise.all(tables.map(okey101Asks))).join(''))
+    .not.toBe('');
+  await expect.poll(() => cloth(guest.page)).toEqual(await cloth(host.page));
+
+  // The button of the chat covers nothing.
+  for (const page of tables) {
+    const chat = (await page.getByTestId('chat-toggle').boundingBox())!;
+    const covered = await page.evaluate(
+      ({ x, y, width, height }) =>
+        [
+          ...document.querySelectorAll(
+            '[data-corner], [data-row], [data-pile], [data-testid^="okey-101-rival"], .tools, .calls, .slip',
+          ),
+        ]
+          .map((item) => ({ item, box: item.getBoundingClientRect() }))
+          .filter(
+            ({ box }) =>
+              box.width > 0 &&
+              box.left < x + width &&
+              box.right > x &&
+              box.top < y + height &&
+              box.bottom > y,
+          )
+          .map(({ item }) => item.outerHTML.slice(0, 120)),
+      chat,
+    );
+    expect(covered).toEqual([]);
+  }
+
+  const before = await rack(guest.page);
+  const lying = await cloth(guest.page);
+  await guest.page.reload();
+  await expect(guest.page.getByTestId('okey-101-rack')).toBeVisible();
+  expect(await rack(guest.page)).toEqual(before);
+  await expect.poll(() => cloth(guest.page)).toEqual(lying);
+  await play(async (made) => made >= 4);
 
   await guest.page.getByTestId('table-menu').click();
   await guest.page.getByTestId('menu-leave').click();

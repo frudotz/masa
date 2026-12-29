@@ -11,6 +11,7 @@ const GAMES = [
   'color-cards',
   'checkers',
   'okey',
+  'okey-101',
   'pisti',
 ];
 /** The texts come with docs/short-rules; without the folder the pages say so. */
