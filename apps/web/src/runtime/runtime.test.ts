@@ -811,7 +811,7 @@ test('a local match keeps its rules, and one saved without any goes on with the 
   expect(await again.restoreLocal()).toBe(true);
   expect(again.getSnapshot().rules).toEqual(pairs);
   await again.changeGame('color-cards');
-  expect(again.getSnapshot().rules).toEqual({});
+  expect(again.getSnapshot().rules).toEqual({ stack: 'no' });
 
   // As it lay on the disk before there were options: neither the record nor the table has any.
   await client.startLocal('batak', people);
@@ -1411,7 +1411,7 @@ test('a guest refuses a swapped move, directly and by SYNC after a reload', asyn
 });
 
 test('a member who leaves after the first turn moved on does not block the table', async () => {
-  const players = await table('color-cards', 3);
+  const players = await table('color-cards', 3, { stack: 'yes' });
   const [host, guest, other] = players as [Browser, Browser, Browser];
   for (const again of [true, false]) {
     await move(players, { type: 'resign' });
@@ -1419,19 +1419,17 @@ test('a member who leaves after the first turn moved on does not block the table
     expect(await host.client.rematch()).toBeNull();
     if (again) await begin(players, 'color-cards');
   }
-  await guest.until(
-    (s) => JSON.stringify(s.room?.settings) === '{"first":2}',
-    'third game',
-  );
+  const agreed = (first: number) => (s: Snapshot) => {
+    const settings = rules.readSettings('color-cards', s.room?.settings);
+    return settings?.first === first && settings.options['stack'] === 'yes';
+  };
+  await guest.until(agreed(2), 'third game');
   await other.client.leave();
   await host.until((s) => s.room?.seats.length === 2, 'two seats');
   guest.client.setReady();
   await host.until((s) => s.room!.seats.every((seat) => seat.ready), 'ready');
   expect(host.client.startMatch()).toBe('not-ready');
-  await guest.until(
-    (s) => JSON.stringify(s.room?.settings) === '{"first":0}',
-    'new terms',
-  );
+  await guest.until(agreed(0), 'new terms');
   await begin([host, guest], 'color-cards');
   expect(host.now.turn).toBe(0);
 });
