@@ -14,9 +14,12 @@ if ('serviceWorker' in navigator) {
           registration.installing ??
           registration.waiting;
         if (!worker) return;
+        // The browser keeps the message until the worker is active. Do not wait for 'activated':
+        // WebKit never says it to a page that was opened during the activation.
         const warmWhenActive = () => {
-          if (worker.state === 'activated') worker.postMessage('warm');
-          if (worker.state === 'activated' || worker.state === 'redundant') {
+          const active = ['activating', 'activated'].includes(worker.state);
+          if (active) worker.postMessage('warm');
+          if (active || worker.state === 'redundant') {
             worker.removeEventListener('statechange', warmWhenActive);
           }
         };

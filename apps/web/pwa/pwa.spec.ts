@@ -429,6 +429,12 @@ for (const base of ['/', '/masa/'] as const satisfies readonly Base[]) {
           });
         }
       });
+      await expect(page.locator('html')).toHaveAttribute(
+        'data-preferences-saved',
+        'true',
+      );
+      if (await page.getByTestId('invite-name').count())
+        await page.getByTestId('invite-name').fill('Ada');
       await page.getByTestId('room-invite').click();
       const response = await create;
       expect(response.ok()).toBe(true);
@@ -494,14 +500,21 @@ for (const base of ['/', '/masa/'] as const satisfies readonly Base[]) {
       await controlled(page);
     });
 
-    test('a rejected runtime cache write still delivers a playable game', async ({
+    test('a page opened while the worker activates still stores every game', async ({
       page,
     }) => {
       const a = await site.release(base, 'A');
-      const quota = await site.release(base, 'quota');
       site.publish(a);
       await home(page, a);
       await page.goto('about:blank');
+      await home(page, a);
+      await warm(page, a);
+    });
+
+    test('a rejected runtime cache write still delivers a playable game', async ({
+      page,
+    }) => {
+      const quota = await site.release(base, 'quota');
       site.publish(quota);
       // Disable warming so the game must use fetch's network path and failing put.
       await page.addInitScript(() =>
@@ -514,6 +527,14 @@ for (const base of ['/', '/masa/'] as const satisfies readonly Base[]) {
         .poll(() => cachedPaths(page, quota))
         .toContain(base + 'index.html');
       await controlled(page);
+      // This worker, not an older one, answers the page and fails to store.
+      expect(
+        await page.evaluate(
+          async () =>
+            navigator.serviceWorker.controller ===
+            (await navigator.serviceWorker.getRegistration())?.active,
+        ),
+      ).toBe(true);
       await begin(page, games[2]);
       await move(page, games[2]);
       expect(await cachedPaths(page, quota)).not.toEqual(

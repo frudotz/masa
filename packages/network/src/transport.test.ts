@@ -547,3 +547,41 @@ test('a frame that cannot be opened does not stop the next one', async () => {
   await star.idle();
   expect(got).toEqual(['0:next']);
 });
+
+test('chat fills spare bytes after game items without adding a relay frame', async () => {
+  const star = await Star.of(4, { direct: false });
+  const hub = star.seats[0]!.transport;
+  for (const seat of [1, 2, 3]) {
+    expect(hub.chat(seat, item('chat'))).toBe(true);
+    expect(hub.chat(seat, item('second'))).toBe(true);
+  }
+  star.send(0, [1, 2, 3], 'move');
+  await star.idle();
+  expect(star.frames).toHaveLength(1);
+  for (const guest of star.seats.slice(1))
+    expect(guest.got).toEqual(['0:move', '0:chat', '0:second']);
+});
+
+test('ten idle batches at most, then only spare bytes on a game frame', async () => {
+  const star = await Star.of(2, { direct: false });
+  const { room, transport } = star.seats[1]!;
+  const sent: number[] = [];
+  Object.assign(room, {
+    sendIdle: (bytes: Uint8Array) => {
+      sent.push(bytes[4]!);
+      return true;
+    },
+  });
+  for (let i = 0; i < 11; i++) {
+    transport.chat(0, item('a'));
+    transport.chat(0, item('b'));
+    star.clock.advance(450);
+    await star.idle();
+    await transport['idleBatch'];
+  }
+  expect(sent).toEqual(Array(10).fill(254));
+  expect(star.frames).toHaveLength(0);
+  star.send(1, [0], 'game');
+  await star.idle();
+  expect(star.seats[0]!.got).toEqual(['1:game', '1:a', '1:b']);
+});

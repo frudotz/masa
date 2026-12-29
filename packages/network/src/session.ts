@@ -28,6 +28,8 @@ import type {
 } from '@masa/lobby';
 import { encodeWire, parseWire, webCryptoP256 } from '@masa/protocol';
 import type { Body } from '@masa/protocol';
+import { CHAT, Chat } from './chat';
+import type { ChatLine } from './chat';
 import type { Rtc } from './link';
 import { Match, readNote, STALL } from './match';
 import type { Game, MatchProblem } from './match';
@@ -35,6 +37,8 @@ import type { Item } from './packet';
 import { matchStore } from './store';
 import { Transport } from './transport';
 import type { Obstacle, Path } from './transport';
+
+export type { ChatLine } from './chat';
 
 /** Free, without an account, so nothing can be billed (ADR-0006). */
 export const STUN: readonly RTCIceServer[] = [
@@ -57,6 +61,7 @@ const NAME_LENGTH = 24;
 
 export type SessionOptions = {
   readonly service: string;
+  readonly onChat?: (line: ChatLine | null) => void;
   /** Rules of a match, or null if this browser does not know the game or its settings. */
   readonly game: (
     start: Start,
@@ -469,7 +474,29 @@ export class Session {
     this.publish();
   }
 
+  private chat = new Chat();
+
+  say(text: string): boolean {
+    return !!this.view && this.line(this.view.you, text);
+  }
+
+  private line(from: number, input: Item | string): boolean {
+    const { view, transport } = this;
+    if (!view || !transport) return false;
+    const line = this.chat.accept(
+      view,
+      from,
+      input,
+      this.clock.now(),
+      (seat, item) => transport.chat(seat, item),
+    );
+    if (line) this.options.onChat?.(line);
+    return !!line;
+  }
+
   private reset(): void {
+    this.chat = new Chat();
+    this.options.onChat?.(null);
     this.dropMatch();
     this.transport?.close();
     this.client?.close();
@@ -537,6 +564,7 @@ export class Session {
           if (!['quota', 'used-up', 'unreachable'].includes(reason)) {
             this.dropMatch();
             transport.close();
+            this.options.onChat?.(null);
           }
         }
         return this.follow();
@@ -718,7 +746,20 @@ export class Session {
     );
   }
 
-  private items(from: number, items: readonly Item[]): void {
+  private items(from: number, batch: readonly Item[]): void {
+    // Dispatch game items first, even if a sender put chat first on the wire.
+    const items = batch.filter((item) => item[0] !== CHAT);
+    if (items.length) this.gameItems(from, items);
+    if (items.length === batch.length) return;
+    let left = 8;
+    for (const item of batch) {
+      if (item[0] !== CHAT) continue;
+      this.line(from, item);
+      if (--left === 0) break;
+    }
+  }
+
+  private gameItems(from: number, items: readonly Item[]): void {
     if (this.match) {
       if (items.some((item) => readNote(item)?.['hello'])) this.greet(from);
       void this.match.items(from, items);

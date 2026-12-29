@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RoomChat from '../components/RoomChat.svelte';
   import { untrack } from 'svelte';
   import { get } from 'svelte/store';
   import type { MessageKey } from '@masa/i18n';
@@ -216,6 +217,7 @@
 
 <svelte:head><title>{t(game.nameKey)} · masa</title></svelte:head>
 
+{#if mine}<RoomChat playing />{/if}
 <div class="screen" data-testid="screen-table">
   <h1 class="sr-only">{t(game.nameKey)}</h1>
   {#if notice?.id !== 'out'}

@@ -9,6 +9,7 @@ import type {
 import { isUsedUp } from '@masa/lobby';
 import {
   encodeRelay,
+  idleRelay,
   parseRelay,
   RELAY_BROADCAST,
   relayPayloadLimit,
@@ -57,6 +58,7 @@ export interface RoomPort {
   readonly relayKeys: CryptoKeyPair | null;
   /** How long the next message would have to wait, in milliseconds. */
   readonly delay: number;
+  sendIdle?(bytes: Item): boolean;
   send(message: Command | Uint8Array<ArrayBuffer>): boolean;
 }
 export type TransportOptions = {
@@ -93,6 +95,7 @@ type Peer = {
   /** Of a long item that is still coming in over this path. */
   parts: Parts;
   /** Waits for the relay. */
+  chat: Item[];
   queue: Item[];
   queued: number;
   /** The queue was too long and is gone, so the seat needs the state again. */
@@ -292,6 +295,97 @@ export class Transport {
     this.update();
   }
 
+  private cancelChat: (() => void) | null = null;
+  private idleLeft = 10;
+  private idleBatch: Promise<void> = Promise.resolve();
+  private gameSerial = 0;
+
+  /** Best effort. A chat line never joins a game's queue or triggers a sync. */
+  chat(seat: number, item: Item): boolean {
+    const peer = this.peers.get(seat);
+    if (this.over || !peer || item.length + 2 > relayPayloadLimit(3))
+      return false;
+    if (peer.path === 'direct') {
+      if (!peer.link?.hasRoom || peer.later) return false;
+      this.sendDirect(peer, [item]);
+      return true;
+    }
+    if (peer.path !== 'relay' || peer.chat.length >= 8) return false;
+    peer.chat.push(item);
+    this.cancelChat ??= this.options.clock.after(450, () => {
+      this.cancelChat = null;
+      this.idleBatch = this.idleBatch
+        .then(() => this.flushChat())
+        .catch(() => undefined);
+    });
+    return true;
+  }
+
+  /** Append only whole items to a packet whose recipients and size limit are already fixed. */
+  private fill(seat: number, packet: Item, limit: number): Item {
+    const queue = this.peers.get(seat)?.chat;
+    if (!queue?.length) return packet;
+    let size = packet.length;
+    const tail: Item[] = [];
+    while (queue.length && size + 2 + queue[0]!.length <= limit) {
+      size += 2 + queue[0]!.length;
+      tail.push(queue.shift()!);
+    }
+    if (!tail.length) return packet;
+    const result = new Uint8Array(size);
+    result.set(packet);
+    result.set(pack(tail, limit)[0]!, packet.length);
+    return result;
+  }
+
+  private async flushChat(): Promise<void> {
+    const { room } = this.options;
+    const peers = [...this.peers.values()].filter(
+      (p) => p.path === 'relay' && p.chat.length,
+    );
+    if (
+      !peers.length ||
+      this.over ||
+      !this.idleLeft ||
+      this.isRelaying ||
+      room.delay ||
+      !room.sendIdle ||
+      !room.roster ||
+      !room.view
+    )
+      return;
+    const serial = this.gameSerial;
+    const epoch = this.epoch();
+    const recipients =
+      peers.length === 1
+        ? [peers[0]!.seat]
+        : room.roster.body.members
+            .map((m) => m.seat)
+            .filter((s) => s !== room.view!.you && this.relayKey(s));
+    if (!recipients.length) return;
+    const to = peers.length === 1 ? peers[0]!.seat : RELAY_BROADCAST;
+    const limit = relayPayloadLimit(recipients.length);
+    const records: Item[] = [];
+    const roster = room.roster;
+    for (const seat of recipients) {
+      const cipher = await this.cipher(seat);
+      if (!cipher || room.roster !== roster || this.over) return;
+      const packet = this.fill(seat, new Uint8Array(), limit);
+      records.push(await cipher.seal(packet, to === RELAY_BROADCAST));
+    }
+    // A game send may have overtaken encryption. Discard this batch, never
+    // send a stale counter or hold up the game to restore ordering.
+    if (
+      this.over ||
+      this.isRelaying ||
+      serial !== this.gameSerial ||
+      room.roster !== roster
+    )
+      return;
+    if (room.sendIdle(idleRelay({ epoch, from: RELAY_BROADCAST, to, records })))
+      this.idleLeft--;
+  }
+
   /** Items for several seats at once, so that the relay needs only one message for all of them. */
   send(batch: ReadonlyMap<number, readonly Item[]>): void {
     for (const [seat, items] of batch) {
@@ -411,6 +505,7 @@ export class Transport {
 
   close(): void {
     this.over = true;
+    this.cancelChat?.();
     this.cancelRepeat();
     this.cancelRelaying();
     for (const peer of [...this.peers.values()]) this.drop(peer);
@@ -430,6 +525,7 @@ export class Transport {
         dialled: 0,
         redials: 0,
         parts: new Parts(),
+        chat: [],
         queue: [],
         queued: 0,
         overrun: false,
@@ -552,6 +648,7 @@ export class Transport {
         : peer.link!.id;
     if (ident === peer.ident) return;
     peer.ident = ident;
+    peer.chat = [];
     peer.parts = new Parts();
     this.empty(peer);
     peer.later = null;
@@ -648,13 +745,15 @@ export class Transport {
     to: number,
     packets: readonly (readonly [number, Item])[],
   ): Promise<void> {
+    this.gameSerial++;
     const epoch = this.epoch();
     const ciphers = packets.map(([seat]) => this.cipher(seat));
     const records: Uint8Array[] = [];
-    for (const [index, [, packet]] of packets.entries()) {
+    for (const [index, [seat, packet]] of packets.entries()) {
       const cipher = await ciphers[index];
       if (!cipher) return;
-      records.push(await cipher.seal(packet, to === RELAY_BROADCAST));
+      const filled = this.fill(seat, packet, relayPayloadLimit(packets.length));
+      records.push(await cipher.seal(filled, to === RELAY_BROADCAST));
     }
     const frame = { epoch, from: RELAY_BROADCAST, to, records };
     this.options.room.send(encodeRelay(frame));

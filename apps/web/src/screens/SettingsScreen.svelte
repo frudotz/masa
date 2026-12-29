@@ -52,6 +52,13 @@
   </div>
   <div class="switches">
     <ToggleField
+      id="settings-chat"
+      label={t('chatTitle')}
+      checked={$preferences.chatEnabled}
+      testId="settings-chat"
+      onchange={(on) => preferences.setChatEnabled(on)}
+    />
+    <ToggleField
       id="settings-sound"
       label={t('tableSound')}
       hint={t('settingsSoundHint')}

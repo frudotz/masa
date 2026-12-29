@@ -5,6 +5,8 @@ export default defineConfig({
   testMatch: 'pwa.spec.ts',
   workers: 1,
   reporter: 'list',
+  // Installing a new worker is background work, which a busy computer puts off.
+  expect: { timeout: 15_000 },
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },
     { name: 'firefox', use: { browserName: 'firefox' } },

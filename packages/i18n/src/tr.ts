@@ -1,4 +1,14 @@
 export const tr = {
+  chatTitle: 'Oda sohbeti',
+  chatUnread: 'Yeni mesaj',
+  chatText: 'Mesajın',
+  chatSend: 'Gönder',
+  chatMute: 'Sustur',
+  chatUnmute: 'Sesi aç',
+  chatEmpty: 'İlk mesajı sen yaz.',
+  chatFailed: 'Gönderilemedi. Biraz bekleyip tekrar dene.',
+  chatRelay: 'Aktarıcıda mesajlar gecikebilir veya ulaşmayabilir.',
+  chatClose: 'Sohbeti kapat',
   appName: 'masa',
   skipToContent: 'İçeriğe geç',
 
@@ -331,7 +341,7 @@ export const tr = {
   errFormat: 'Kod ya da link hatalı görünüyor.',
   errUnavailable: 'Oda servisi şu an cevap veremiyor. Biraz sonra dene.',
   errUnreachable:
-    'Oda servisine ulaşılamadı. İnternetini kontrol et; botlarla yine oynayabilirsin.',
+    'Oda servisine ulaşılamadı. İnternetin çalışıyorsa bugünkü sınır dolmuş olabilir, yarın yeniden dene. Bu arada botlarla yine oynayabilirsin.',
   errStorage: 'Tarayıcı kaydetmeye izin vermiyor. Online oda için bu gerekli.',
   connConnectingLabel: 'Bağlanılıyor…',
   connReplacedTitle: 'Bu masa başka sekmede açık',

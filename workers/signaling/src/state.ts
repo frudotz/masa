@@ -24,7 +24,7 @@ export type Seat = {
   session: number;
   signingKey: string | null;
   resumes: Window;
-  /** HTTP requests of its whole life. */
+  /** HTTP requests of its whole life, without those it made as the owner. */
   entries: number;
 };
 export type Knock = {
@@ -154,6 +154,11 @@ export function matchResume(
       return { seat, step: 'repeat' };
   }
   return null;
+}
+
+/** Requests of the owner are the room's, not a part of a guest's share. */
+export function countEntry({ owner }: RoomState, seat: Seat): void {
+  if (seat.seat !== owner) seat.entries++;
 }
 
 /** False when a seat resumes too often. Counts this attempt otherwise. */
