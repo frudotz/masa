@@ -504,6 +504,38 @@ test.each(['rate', 'quiet'] as const)(
   },
 );
 
+test('a START that nobody agrees to in time is told, and can be tried again', async () => {
+  const notices: string[] = [];
+  const onNotice = (notice: string) => notices.push(notice);
+  const [host, guest] = (await gather(lab, 2, { onNotice })) as [
+    Player,
+    Player,
+  ];
+  // The guest does not answer.
+  const vote = guest.session['vote'].bind(guest.session);
+  guest.session['vote'] = async () => undefined;
+  expect(host.session.startMatch()).toBeNull();
+  await pause(50);
+  expect(notices).toEqual([]);
+  host.clock.skip(15_000);
+  expect(notices).toEqual(['start-timeout']);
+
+  guest.session['vote'] = vote;
+  expect(host.session.startMatch()).toBeNull();
+  await guest.until('a match', status('playing'));
+  host.clock.skip(15_000);
+  expect(notices).toEqual(['start-timeout']);
+});
+
+test('a change that the room refuses as too many is told', async () => {
+  const notices: string[] = [];
+  const onNotice = (notice: string) => notices.push(notice);
+  const [host] = (await gather(lab, 2, { onNotice })) as [Player];
+  const failure = { type: 'error', code: 'rate' } as const;
+  host.session['hear']({ type: 'failure', failure });
+  expect(notices).toEqual(['rate']);
+});
+
 test('a player who leaves frees the seat, and the other one hears it at once', async () => {
   const [host, guest] = (await playing(lab, 2)) as [Player, Player];
   await play([host, guest], 1);

@@ -229,6 +229,7 @@ export class Replay extends Port {
           : []),
       ];
       this.revision = at.revision;
+      if (this.table.game === 'chess') this.past.push(this.events[0]!);
       if ('shots' in this.view && !this.view.commitments[this.seat])
         this.placed = !!(await this.table.storage.update('fleet:' + at.start));
     } else {

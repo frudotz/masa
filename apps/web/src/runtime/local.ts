@@ -36,6 +36,8 @@ type RecordOfPlay = {
   order: readonly number[];
   tally: readonly number[];
   save: Save;
+  /** Chess only: every event so far, for the move list. Missing in an older save. */
+  past?: readonly Projection[];
 };
 export const localKey = 'local';
 export function addWin(
@@ -249,8 +251,13 @@ export class Local {
       save,
     );
     await candidate.apply(entry);
+    // A list that did not start with the match would number its moves wrongly.
+    const past = this.record.past ?? (revision === 0 ? [] : null);
     const next = {
       ...this.record,
+      // Chess hides nothing, so the event is the same for everybody.
+      ...(game === 'chess' &&
+        past && { past: [...past, entry.event as Projection] }),
       save: await candidate.save(),
       tally: addWin(game, tally, candidate.result(), this.options),
     };

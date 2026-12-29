@@ -24,7 +24,7 @@
   import { pause, Playback } from '../playback.svelte';
   import type { TableProps } from '../types';
   import { lost, takes } from './material';
-  import { follow, writeMove } from './notation';
+  import { follow, writeGame, writeMove } from './notation';
 
   let {
     view,
@@ -33,6 +33,7 @@
     act,
     busy,
     events,
+    past = [],
     shared = false,
     onshown,
   }: TableProps<ChessView, ChessAction, ChessEvent> = $props();
@@ -61,8 +62,9 @@
   let last = $state.raw<number[]>([]);
   let promoting = $state.raw<Move | null>(null);
   let sending = $state(false);
-  /** Moves this table has seen, with the ply they were played at. */
-  let written = $state.raw<{ white: boolean; text: string }[]>([]);
+  /** The moves so far: those made before this table was put up, then those it has shown. */
+  const soFar = () => writeGame(past, t('chessLetters'));
+  let written = $state.raw(soFar());
 
   async function animate({
     event: { action },
@@ -119,7 +121,7 @@
     reset: (now) => {
       pieces = piecesOf(now.board);
       picked = null;
-      written = [];
+      written = soFar();
       last = [];
     },
     onshown,

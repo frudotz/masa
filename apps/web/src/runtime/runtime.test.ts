@@ -1313,3 +1313,45 @@ test('two fleets placed at the same time both arrive as chosen', async () => {
     expect(view.own?.layout).toEqual(chosen[i]);
   }
 });
+
+const squares = (events: readonly unknown[]) =>
+  (events as { action: { from: number; to: number } }[]).map(({ action }) => [
+    action.from,
+    action.to,
+  ]);
+
+test('a chess match on this device keeps every move through a reload', async () => {
+  const storage = new Storage(new IDBFactory());
+  const options = { storage };
+  const before = new Runtime(options);
+  await before.startLocal('chess', [{ name: 'A' }, { name: 'B' }]);
+  for (const [from, to] of [
+    [12, 28],
+    [52, 36],
+    [6, 21],
+  ] as const)
+    expect(await before.act({ type: 'move', from, to })).toBe('accepted');
+  const past = before.getSnapshot().past;
+  expect(squares(past)).toEqual([
+    [12, 28],
+    [52, 36],
+    [6, 21],
+  ]);
+  before.close();
+  const after = new Runtime(options);
+  clients.add(after);
+  expect(await after.restoreLocal()).toBe(true);
+  expect(after.getSnapshot().past).toEqual(past);
+});
+
+test('a chess match in a room has every move again after a reload', async () => {
+  const players = await table('chess');
+  const guest = players[1]!;
+  for (let i = 0; i < 4; i++) await move(players);
+  const past = guest.now.past;
+  expect(past).toHaveLength(4);
+  await guest.reload();
+  for (const p of players)
+    await p.until((s) => stable(s) && s.revision === 4, 'resume');
+  expect(guest.now.past).toEqual(past);
+});

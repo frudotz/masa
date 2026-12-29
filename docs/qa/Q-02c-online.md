@@ -79,8 +79,8 @@ Each fixed one had a failing test first, except number 7 and the button part of 
 | 8 | Low | A player still joining was shown as "bağlantısı koptu" | fixed: "bağlanıyor" |
 | 9 | Low | A visitor during a running match read "Kurucuya bağlanınca hazır olabilirsin" | fixed |
 | 10 | Low | The client's message count starts at zero after a reload, the room's does not. More than 150 messages of one seat in a minute close its socket, and the page waits a minute. Seen only at test speed | open |
-| 11 | Low | A START that is not agreed in 15 s is given up without a message. From reading the code, not reproduced | open |
-| 12 | Low | If the room refuses a lock or a new link because of too many changes (20 and 5 in 10 minutes), the page says nothing. From reading the code, not reproduced | open |
+| 11 | Low | A START that is not agreed in 15 s is given up without a message. From reading the code; reproduced in `session-faults.test.ts` | fixed in `fix/Q-03-small`: the host reads that not everyone agreed, and can start again |
+| 12 | Low | If the room refuses a lock or a new link because of too many changes (20 and 5 in 10 minutes), the page says nothing. From reading the code; reproduced for the lock in `online-door.spec.ts` | fixed in `fix/Q-03-small`: "Çok sık denendi" for any change the room refuses this way |
 
 Number 3 can add up to two more knocks for each visitor, each one refused resume and one join. The existing limit of three tickets per knock caps it. No protocol or trust rule changed.
 

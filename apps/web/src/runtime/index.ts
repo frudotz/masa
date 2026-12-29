@@ -61,6 +61,8 @@ export type Snapshot = {
   readonly turn: number | null;
   readonly due: readonly number[];
   readonly events: readonly Projection[];
+  /** Every event of the match, for the games that list their moves. Else empty. */
+  readonly past: readonly Projection[];
   readonly legal: readonly Action[];
   readonly busy: boolean;
   readonly handoff: boolean;
@@ -105,6 +107,7 @@ const idle: Snapshot = {
   turn: null,
   due: [],
   events: [],
+  past: [],
   legal: [],
   busy: false,
   handoff: false,
@@ -616,6 +619,7 @@ export class Runtime {
         match?.revision ??
         0,
       events: watchingCards ? [] : (local?.events ?? port?.events ?? []),
+      past: local?.record.past ?? port?.past ?? [],
       handoff: !!local?.handoff,
       verdict: view && 'shots' in view ? (view.verdict ?? this.timedOut) : null,
       legal:

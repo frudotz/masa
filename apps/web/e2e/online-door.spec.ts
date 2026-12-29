@@ -170,6 +170,29 @@ test('a wrong code, a locked room and an old link leave a way on', async ({
   await goHome(host, guest);
 });
 
+test('a change that the room refuses as one too many is told', async ({
+  browser,
+}) => {
+  const host = await player(browser);
+  await openRoom(host.page, product.site);
+  const lock = host.page.getByTestId('room-lock');
+  const told = host.page.getByText('Çok sık denendi');
+  const pressed = () => lock.getAttribute('aria-pressed');
+  // The room takes twenty changes in ten minutes, and some are not the player's.
+  for (let turn = 1; turn <= 21 && !(await told.count()); turn++) {
+    const before = await pressed();
+    await lock.click();
+    await expect(async () =>
+      expect((await told.count()) > 0 || (await pressed()) !== before).toBe(
+        true,
+      ),
+    ).toPass();
+    if (turn < 10) await expect(told).toHaveCount(0);
+  }
+  await expect(told).toBeVisible();
+  await goHome(host);
+});
+
 test('a late visitor waits for the next match', async ({ browser }) => {
   const host = await player(browser);
   const guest = await player(browser, 390);

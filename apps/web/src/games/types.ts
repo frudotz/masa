@@ -24,6 +24,8 @@ export interface TableProps<View, Intent, Event> {
   readonly busy: boolean;
   /** The last events, oldest first. The table animates those it has not shown yet. */
   readonly events: readonly TableEvent<Event>[];
+  /** Every event since the match began, up to `view`, if the runtime keeps them. */
+  readonly past?: readonly Event[] | undefined;
   /** Several people share this device: `seat` follows the turn, the board does not turn round. */
   readonly shared?: boolean;
   /** A table played on this device can open the next game for either seat. */

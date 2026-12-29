@@ -18,11 +18,13 @@ No engine rule defect was found.
 ## Open, all low
 
 Fixed by the orchestrator while merging: the fleet document, the resign text and the test helper.
-The two chess items stay open and do not block the release.
+The first chess item stays open and does not block the release.
 
 - Chess: the table claims a draw only on the current position. The engine also accepts a claim that
   declares the intended move (`docs/rules/chess.md`), but the interface cannot send it.
-- Chess: the move list is empty after a reload or "continue"; the board is restored.
+- Chess: the move list was empty after a reload or "continue". Fixed in `fix/Q-03-small`: online from the
+  replayed match, on one device from the stored record. A match on one device that was saved before the
+  fix still lists no moves made before it was restored, and numbers from 1.
 - `docs/rules/fleet.md:283` promises R to turn, Escape to cancel and a field for a cell name. None
   exists. Ships can still be turned by keyboard (Enter on the chosen ship).
 - Shared text, `packages/i18n/src/tr.ts:150`: the resign dialog says the match counts as lost, also

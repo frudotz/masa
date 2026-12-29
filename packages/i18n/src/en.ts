@@ -449,6 +449,7 @@ export const en: Record<keyof typeof tr, string> = {
   startNotOwner: 'Only the host starts the game.',
   startNotReady: 'Everybody has to be connected and ready.',
   startRunning: 'A match is running.',
+  startTimeout: 'The match did not start: not everyone agreed. Try again.',
   endByLeft: 'A player left.',
   endByTimeout: 'A player did not return in time.',
   endByClash: 'Contradicting moves were seen; the match does not count.',

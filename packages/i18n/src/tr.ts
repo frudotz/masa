@@ -456,6 +456,7 @@ export const tr = {
   startNotOwner: 'Oyunu yalnız kurucu başlatır.',
   startNotReady: 'Herkes bağlı ve hazır olmalı.',
   startRunning: 'Maç sürüyor.',
+  startTimeout: 'Maç başlamadı: herkesin onayı gelmedi. Yeniden dene.',
   endByLeft: 'Bir oyuncu ayrıldı.',
   endByTimeout: 'Oyuncu zamanında dönmedi.',
   endByClash: 'Çelişen hamleler görüldü, maç sayılmadı.',
