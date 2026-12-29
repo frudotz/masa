@@ -8,9 +8,11 @@ const SECRET = /^[A-Za-z0-9_-]{22}$/;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const HASH = /^[0-9a-f]{64}$/;
 const PUBLIC_KEY = /^04[0-9a-f]{128}$/;
-/** Control, unassigned and invisible or direction-changing characters. */
+/** Control, unassigned and invisible or direction-changing characters. Emoji need U+200D and U+FE0F. */
 const UNSAFE_NAME =
-  /[\p{Cc}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff]/u;
+  /[\u034f\p{Cc}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\u00ad\u061c\u115f\u1160\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0\ufff9-\ufffb]/u;
+/** A name of joiners, selectors or marks alone would look empty. */
+const VISIBLE_NAME = /[\p{L}\p{N}\p{P}\p{S}]/u;
 const NAME_LENGTH = 24;
 
 type Check<T> = (value: unknown) => value is T;
@@ -25,7 +27,11 @@ const flag: Check<boolean> = (value): value is boolean =>
 const integer =
   (maximum: number): Check<number> =>
   (value): value is number =>
-    Number.isInteger(value) && Number(value) >= 0 && Number(value) <= maximum;
+    // -0 is equal to 0, but a signed body refuses it.
+    Number.isInteger(value) &&
+    !Object.is(value, -0) &&
+    Number(value) >= 0 &&
+    Number(value) <= maximum;
 const literal =
   <const T>(expected: T): Check<T> =>
   (value): value is T =>
@@ -55,7 +61,8 @@ const name: Check<string> = (value): value is string =>
   value === value.normalize('NFC').trim() &&
   value.length > 0 &&
   value.length <= NAME_LENGTH &&
-  !UNSAFE_NAME.test(value);
+  !UNSAFE_NAME.test(value) &&
+  VISIBLE_NAME.test(value);
 
 const guest = { name, resume: text(HASH) };
 export const isCreate = record(guest);

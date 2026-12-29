@@ -473,6 +473,39 @@ describe('seats', () => {
       expect(await seats[1]!.refusal(bad)).toBe('format');
     }));
 
+  test('minus zero is no seat, so it cannot hold back a GRANT', () =>
+    inLab(async (lab) => {
+      const { seats } = await lab.match(3);
+      const others = await lose(lab, seats, seats[0]!);
+      others[0]!.send({ type: 'remove', seat: 0 });
+      expect(await others[1]!.refusal('{"type":"remove","seat":-0}')).toBe(
+        'format',
+      );
+      others[1]!.send({ type: 'remove', seat: 0 });
+      await seen(others, ({ view }) => view.match.removal?.seat === 0);
+    }));
+
+  test('a name has something to see and nothing hidden', () =>
+    inLab(async (lab) => {
+      const status = async (name: string) => (await lab.create(name)).status;
+      for (const name of [
+        '\u3164',
+        '\u2800',
+        '\u115f',
+        '\u200d',
+        '\ufe0f',
+        '\u0301',
+        'Ali\u00ad',
+        'Ali\u061c',
+        'Ali\u034f',
+        'Ali\u180e',
+        '\ufff9Ali',
+      ])
+        expect(await status(name), JSON.stringify(name)).toBe(400);
+      for (const name of ['Ayşe', 'İğ', '👩‍👩‍👧', '❤️', '7', '-_-', 'محمد', 'नमस्ते'])
+        expect(await status(name), name).toBe(200);
+    }));
+
   test('a seat that did not register gets no relay lease', () =>
     inLab(async (lab) => {
       const { room, seats } = await lab.table(2);
