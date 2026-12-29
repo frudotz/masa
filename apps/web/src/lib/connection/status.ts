@@ -101,7 +101,10 @@ function awayNotice(
       actions: ['retry', 'leave'],
     });
   const tiles = !!snapshot.game && hasTiles(snapshot.game);
-  const cards = snapshot.game === 'color-cards' || snapshot.game === 'pisti';
+  const cards =
+    snapshot.game === 'color-cards' ||
+    snapshot.game === 'pisti' ||
+    snapshot.game === 'batak';
   if (cards && gone?.role === 'host') body = 'connDealerAway';
   else if (tiles && gone?.role === 'host') body = 'connTileDealerAway';
   else if (tiles && deadline !== null) {
@@ -109,7 +112,10 @@ function awayNotice(
     body = 'connFourAway';
     params['time'] = time(deadline);
     if (me?.role === 'host' && !removal) actions.push('end');
-  } else if (snapshot.game === 'pisti' && deadline !== null) {
+  } else if (
+    (snapshot.game === 'pisti' || snapshot.game === 'batak') &&
+    deadline !== null
+  ) {
     // A hand cannot be played on without somebody, with two people as with four chairs.
     body = 'connDeadline';
     params['time'] = time(deadline);
@@ -350,7 +356,10 @@ export function brokenOff(
   if (match.ended === 'no-result') return { reason: 'endByTimeout' };
   return {
     reason:
-      (snapshot.game === 'color-cards' || snapshot.game === 'pisti') && hostLeft
+      (snapshot.game === 'color-cards' ||
+        snapshot.game === 'pisti' ||
+        snapshot.game === 'batak') &&
+      hostLeft
         ? 'endDealerLost'
         : 'endByLeft',
   };

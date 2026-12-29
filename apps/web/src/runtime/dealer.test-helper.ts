@@ -10,6 +10,7 @@ import type { Dealer } from './dealer';
 import { tableOf } from './port';
 import type { Intent, Proposal } from './port';
 import { Yuzbir } from './okey-101';
+import { Batak } from './batak';
 import { Pisti } from './pisti';
 import { choose, sha, terms } from './rules';
 import type { Action } from './rules';
@@ -17,6 +18,7 @@ import { Tiles } from './tiles';
 
 export const start = 'masa-json-i1-sha256-v1:' + '0'.repeat(64);
 const kinds = {
+  batak: { Port: Batak, domain: 'batak-view' },
   okey: { Port: Tiles, domain: 'okey-view' },
   'okey-101': { Port: Yuzbir, domain: 'okey-101-view' },
   pisti: { Port: Pisti, domain: 'pisti-view' },

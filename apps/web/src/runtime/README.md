@@ -19,7 +19,7 @@ table.close();
 ```
 
 - Use `backgammon`, `chess`, `checkers` and `fleet` for two seats, `race-board` for two to four,
-  `color-cards` for two to six locally, `okey` and `okey-101` for exactly four locally (people and bots in any order)
+  `color-cards` for two to six locally, `okey`, `okey-101` or `batak` for exactly four locally (people and bots in any order)
   and for two to four people online, `pisti` for two or exactly four locally and for two to four people
   online. The room service allows at most four.
 - Omit `bot` for a human. Any local combination works. Bots wait `thinkMs` (default
@@ -54,7 +54,7 @@ table.close();
 
 Create separate instances in separate browser profiles. Supply the room service
 origin without a trailing slash. The transport tries direct links before capped relay.
-Online bots exist only in Okey, 101 and Pişti, see below.
+Online bots exist only in Okey, 101, Batak and Pişti, see below.
 
 ```ts
 const host = new Runtime({ service });
@@ -100,13 +100,20 @@ The client cannot declare that rival's timeout. No new server timer is introduce
 
 ## Review notes
 
-- All nine games use Authority. Chess and checkers replay a signed ACTION on every
+- All games use Authority. Chess and checkers replay a signed ACTION on every
   device. Fleet also uses this single path. Each device persists its own layout and
   fresh salt before signing. It independently calls `opens` on reveals. The common
   digest covers the spectator projection. The device-specific engine hashes stay local.
-- Okey, 101, Pişti and the cards share `dealer.ts`: sealed moves, one projection per seat, and a check by every
-  guest. `cards.ts`, `tiles.ts`, `okey-101.ts` and `pisti.ts` say what a guest can check in each game: the public table has to
+- Okey, 101, Batak, Pişti and the cards share `dealer.ts`: sealed moves, one projection per seat, and a check by every
+  guest. `cards.ts`, `tiles.ts`, `okey-101.ts`, `batak.ts` and `pisti.ts` say what a guest can check in each game: the public table has to
   follow from the move, own tiles from the event, and no tile may lie in two places.
+- Batak uses the same START, seat order and bot policy as Okey, with the digest domain `batak-view`.
+  Guests replay every move with `batak.decide`. Each other card is tested alongside each prior play
+  with `legalCards`. If it would have forced following, raising, trumping or a different lead, that
+  player cannot still hold it. Every subset of the other hands must have enough possible cards to
+  fill its seats. This proves consistency with a possible deal. The host still knows all hands,
+  could stack the deal or choose a bot move using private information. No wire change. For review
+  under ADR-0002 §§1, 5b and 5c.
 - Pişti: two people play alone; three or four have four chairs. All plays are face up, so a guest works
   out the pile, both heaps, the pişti cards and the points again from their order. The turned centre
   card, the stock and the cards behind the heaps are the dealer's word until the hand is counted.
@@ -118,14 +125,14 @@ The client cannot declare that rival's timeout. No new server timer is introduce
   As every person checks their own points and all sign one table, false points are possible for bots
   and for the dealer alone. For security review.
 - 101 bots decide in `bot.worker.ts` (`think.ts`), on the page only if there is no worker.
-- Okey, 101 and Pişti bots online: empty chairs get the highest seat numbers (0 to 7) that nobody in the room has,
+- Okey, 101, Batak and Pişti bots online: empty chairs get the highest seat numbers (0 to 7) that nobody in the room has,
   computed by every device from the certified START roster, so no setting and no message says it. The
   dealer's device enters their moves without an ACTION. A guest accepts such an entry only for a bot
   that is on turn, and never a deal or a resignation. A bot is given its own projection only, but the
   dealer's device could play it with all hands in sight: this is the trust that ADR-0002 already asks
   for. For security review.
-- Between two hands of Okey, 101 or Pişti every seat is due and anybody may deal; on one device the first person does.
-- `continueWithoutSeat()` does nothing in Okey, 101 and Pişti. A missing person ends the match without a result: at
+- Between two hands of Okey, 101, Batak or Pişti every seat is due and anybody may deal; on one device the first person does.
+- `continueWithoutSeat()` does nothing in Okey, 101, Batak and Pişti. A missing person ends the match without a result: at
   once if one person remains, otherwise at the room's 120 s limit.
 - Only the card dealer creates the full engine. A CSPRNG drives Fisher–Yates on every
   deal and refill. The signed action carries a fresh seal. The opening travels only
@@ -198,6 +205,9 @@ people 1,387 frames (1,250 to 1,446), three 2,622 (2,497 to 2,882), four 3,837 (
 MEASURED the same way, five whole relayed Pişti matches per size, medians (range): two people 1,890
 frames (1,548 to 2,232), three and a bot 2,587 (2,330 to 2,844), four 3,818 (3,060 to 5,713), so 7, 9
 and 13 leases, at most 20. ASSUMED a match without any pişti takes about 20 hands, or 27 leases for four.
+MEASURED with the same environment and `-t 'workerd batak'`, five 11-hand matches per size.
+Two people and two bots used 1,888 frames (1,887–1,893), three and one 3,503 (3,499–3,509),
+four 5,093 (5,083–5,112). Median usage was 7, 12 and 17 leases, at most 18 of 40 for one match.
 The service does not publish a remaining lease count. The client conservatively
 suggests a new room after a relayed match. BLOCKED for real mobile networks and
 physical storage loss. These tests use loopback and simulated restarts.

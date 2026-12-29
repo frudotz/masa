@@ -59,6 +59,12 @@
   --focus: #fff4c9;
   --focus-halo: #0b231b;
 }
+:root[data-surface='batak'] {
+  --ground: #124b45;
+  --text: #fff8e6;
+  --focus: #ffdc75;
+  --focus-halo: #102a27;
+}
 :root[data-surface='pisti'] {
   --ground: #1f4460; /* peştemal of a summer house */
   --text: #f6f0e2;

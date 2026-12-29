@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+  BATAK_OFFERS,
   CARD_OFFERS,
   FLEET_OFFERS,
   okey101Asks,
@@ -568,6 +569,63 @@ test('fleet: the ships of the other one stay unknown until the end, also in a re
     await rematch(players);
   }
   for (const { problems, close } of players) {
+    expect(problems).toEqual([]);
+    await close();
+  }
+});
+
+test('Batak keeps unplayed cards and private openings out of the other guest through result and rematch', async ({
+  browser,
+}) => {
+  const players = await sitDown(browser, 'batak', ['Derya', 'Nazlı']);
+  const [host, rival, observer] = players as [Seen, Seen, Seen];
+  let previous = '';
+  const cards = (page: Page) =>
+    page
+      .locator('[data-card]')
+      .evaluateAll((all) =>
+        all.map((c) => Number(c.getAttribute('data-card'))),
+      );
+  for (const match of [1, 2]) {
+    await start(players, 'batak-hand');
+    for (const phase of ['auction', 'play', 'end']) {
+      if (phase === 'play') await press(players, BATAK_OFFERS, 10);
+      const hand = await cards(rival.page);
+      expect(hand.length).toBeGreaterThan(7);
+      if (phase === 'end') {
+        await resign(observer);
+        for (const { page } of players)
+          await expect(page.getByTestId('screen-result')).toBeVisible();
+      }
+      const [dealer, owner, other] = await Promise.all([
+        everything(host),
+        everything(rival),
+        everything(observer),
+      ]);
+      for (const text of [dealer, owner])
+        expect(most(fresh(text, ''), hand)).toBe(hand.length);
+      const seen = fresh(other, previous);
+      expect(
+        most(
+          seen,
+          hand.filter((c) => c > 13),
+        ),
+      ).toBe(0);
+      expect(most(seen, hand)).toBeLessThan(5);
+      expect(
+        (await cards(observer.page)).filter((c) => hand.includes(c)),
+      ).toEqual([]);
+      const theirs = other.replace(OWN_MOVE, '');
+      for (const value of [
+        ...values(owner, 'digest'),
+        ...values(dealer, 'salt'),
+      ])
+        expect(theirs.includes(value)).toBe(false);
+      if (phase === 'end') previous = other;
+    }
+    if (match === 1) await rematch(players);
+  }
+  for (const { close, problems } of players) {
     expect(problems).toEqual([]);
     await close();
   }

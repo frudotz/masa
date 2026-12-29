@@ -7,6 +7,15 @@ import {
   legalActions as throws,
   chooseAction as roam,
 } from '@masa/game-backgammon';
+import {
+  batak,
+  chooseAction as take,
+  legalActions as batakMoves,
+  needsShuffle as needsDeck,
+  cardCount as deckSize,
+  type BatakAction,
+  type BatakView,
+} from '@masa/game-batak';
 import { checkers, legalActions as jumps } from '@masa/game-checkers';
 import { chess, legalActions as moves } from '@masa/game-chess';
 import {
@@ -62,6 +71,7 @@ import {
 
 const modules = {
   backgammon,
+  batak,
   checkers,
   chess,
   fleet,
@@ -99,7 +109,7 @@ export function supports(game: string, count: number): game is GameId {
   const most =
     game === 'color-cards'
       ? 6
-      : ['okey', 'okey-101', 'pisti', 'race-board'].includes(game)
+      : ['okey', 'okey-101', 'batak', 'pisti', 'race-board'].includes(game)
         ? 4
         : 2;
   return Object.hasOwn(modules, game) && count >= 2 && count <= most;
@@ -109,18 +119,25 @@ export const isTileGame = (game: string) =>
   game === 'okey' || game === 'okey-101';
 /** How many seats the rules get for so many people. Pişti is for two, or for two pairs. */
 export const chairs = (game: string, people: number) =>
-  isTileGame(game) || (game === 'pisti' && people > 2) ? 4 : people;
+  isTileGame(game) || game === 'batak' || (game === 'pisti' && people > 2)
+    ? 4
+    : people;
 /** Whether these winners won: a single seat, or both partners. A match shared by all is no win. */
 export const isWon = (game: string, seats: number, { winners }: Result) =>
   winners.length === (game === 'pisti' && seats === 4 ? 2 : 1);
 /** A dealer shuffles. The order round the table never changes, only who begins. */
 export const isDealt = (game: GameId) =>
-  game === 'color-cards' || isTileGame(game) || game === 'pisti';
+  game === 'color-cards' ||
+  isTileGame(game) ||
+  game === 'batak' ||
+  game === 'pisti';
 /** The dealt games all keep what everybody sees in `table`. */
 export const isTiles = (view: View): view is OkeyView =>
   'table' in view && 'indicator' in view.table && !('rows' in view.table);
 export const isYuzbir = (view: View): view is Okey101View =>
   'table' in view && 'rows' in view.table;
+const isBatak = (view: View): view is BatakView =>
+  'table' in view && 'tricks' in view.table;
 export const isPisti = (view: View): view is PistiView =>
   'table' in view && 'faceUp' in view.table;
 /** A hand is over, and the next one waits for somebody to deal. */
@@ -155,7 +172,9 @@ export function shuffle(game: GameId) {
     ? tileCount
     : game === 'pisti'
       ? cardCount
-      : 108;
+      : game === 'batak'
+        ? deckSize
+        : 108;
   const order = Array.from({ length }, (_, id) => id);
   for (let i = order.length - 1; i > 0; i--) {
     const j = random(i + 1);
@@ -192,6 +211,7 @@ export function turns(view: View): readonly number[] {
 export function legal(view: View, seat: number): Action[] {
   if (seat < 0 || turns(view).length === 0) return [];
   const resign = { type: 'resign' } as const;
+  if (isBatak(view)) return [...batakMoves(view), resign];
   if (isTiles(view)) return [...calls(view), resign];
   if (isPisti(view)) return [...turnsOf(view), resign];
   // Finding every way to lay a rack takes too long for each snapshot: `variant` judges those.
@@ -289,6 +309,7 @@ export function variant(view: View, seat: number, action: Action): boolean {
 
 /** Bots consume exactly the same projection as a player. */
 export function choose(view: View, seat: number): Action | null {
+  if (isBatak(view)) return take(view);
   if (isTiles(view)) return sit(view);
   if (isPisti(view)) return throwOne(view);
   if (isYuzbir(view)) return sitDown(view);
@@ -439,6 +460,8 @@ export class Engine {
 
 /** A fresh order if this move needs one. Only for a move that the rules have accepted. */
 export function dealFacts(state: State, action: Action) {
+  if ('table' in state && 'tricks' in state.table)
+    return needsDeck(action as BatakAction) ? shuffle('batak') : null;
   if (isTileState(state))
     return needsDeal(action as OkeyAction) ? shuffle('okey') : null;
   if (isYuzbirState(state))

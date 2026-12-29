@@ -124,7 +124,10 @@
 
 <svelte:head><title>{title} · masa</title></svelte:head>
 
-<div class="end" data-testid="screen-result">
+<div
+  class={['end', { batak: match?.gameId === 'batak' && !online }]}
+  data-testid="screen-result"
+>
   {#if match}
     <div class="board" role="img" aria-label={t('endBoardLabel')}>
       {#if ui}
@@ -298,6 +301,81 @@
     }
     .next :global(.quiet) {
       width: 100%;
+    }
+  }
+
+  @media (orientation: landscape) and (max-height: 650px) {
+    .batak {
+      grid-template:
+        'board title' auto 'board reason' auto 'tally scores' auto 'tally next' auto / minmax(
+          0,
+          32vw
+        )
+        minmax(0, 54vw);
+      gap: 8px 4vw;
+      padding: 10px;
+      place-content: center;
+    }
+    .batak .paper {
+      display: contents;
+    }
+    .batak .board {
+      grid-area: board;
+      width: min(19dvh, 15vw);
+      justify-self: center;
+    }
+    .batak h1 {
+      grid-area: title;
+      font-size: clamp(25px, 7.5dvh, 42px);
+    }
+    .batak .reason {
+      grid-area: reason;
+      margin: 0;
+      font-size: 16px;
+    }
+    .batak .standings {
+      grid-area: scores;
+      margin: 3px 0;
+      width: min(100%, 110dvh);
+    }
+    .batak .tally {
+      grid-area: tally;
+      margin: 0;
+      justify-self: center;
+      width: min(100%, 62dvh);
+    }
+    .batak .next {
+      grid-area: next;
+      gap: 4px;
+      margin: 4px 0 0;
+    }
+    .batak .next :global(button) {
+      padding: 0 8px;
+      font-size: 17px;
+      min-height: 44px;
+    }
+  }
+  @media (orientation: portrait) and (max-height: 780px) {
+    .batak {
+      gap: 6px;
+      padding: 8px 12px;
+    }
+    .batak h1 {
+      font-size: 28px;
+    }
+    .batak .board {
+      width: 19dvh;
+      min-width: 0;
+    }
+    .batak .tally {
+      width: 29dvh;
+    }
+    .batak .next {
+      gap: 4px;
+    }
+    .batak .next :global(button) {
+      font-size: 17px;
+      min-height: 44px;
     }
   }
 </style>

@@ -12,6 +12,7 @@ const GAMES = [
   'checkers',
   'okey',
   'okey-101',
+  'batak',
   'pisti',
 ];
 /** The texts come with docs/short-rules; without the folder the pages say so. */

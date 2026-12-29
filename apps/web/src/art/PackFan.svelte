@@ -17,7 +17,10 @@
     <use
       href="#{id}-back"
       transform="translate(0 120) rotate({(i - (count - 1) / 2) *
-        13}) translate(0 -160) scale(.38)"
+        Math.min(
+          13,
+          39 / Math.max(1, count - 1),
+        )}) translate(0 -160) scale(.38)"
     />
   {/each}
 </svg>

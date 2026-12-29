@@ -19,6 +19,7 @@ import {
   okey101Advice,
   okey101Asks,
   okey101Do,
+  BATAK_OFFERS,
   okeyAdvice,
   okeyAsks,
   okeyDo,
@@ -836,6 +837,97 @@ test('three people play Pişti with a bot, and the match waits when one leaves',
     await expect(page.getByTestId('note-continue')).toHaveCount(0);
   }
   for (const { problems, close } of [host, ...guests]) {
+    expect(problems).toEqual([]);
+    await close();
+  }
+});
+
+test('Batak seats two people opposite, preserves cards and trump through a reload', async ({
+  browser,
+}) => {
+  const host = await player(browser);
+  const guest = await player(browser, 390);
+  await guest.page.goto(await openRoom(host.page, product.site, 'batak'));
+  await expect(guest.page.getByTestId('trust-note')).toContainText('Kartları');
+  await enter(guest.page, 'Derya');
+  await begin(host.page, guest.page, 'batak-hand');
+  const pages = [host.page, guest.page];
+  await expect(host.page.getByTestId('batak-rival-2')).toContainText('Derya');
+  for (const i of [1, 3])
+    await expect(guest.page.getByTestId('batak-rival-' + i)).toContainText(
+      'Masa Bot',
+    );
+  for (const [width, height] of [
+    [320, 640],
+    [844, 390],
+    [390, 844],
+  ] as const) {
+    await guest.page.setViewportSize({ width, height });
+    const toggle = guest.page.getByTestId('chat-toggle');
+    await expect(toggle).toBeVisible();
+    await expect
+      .poll(() =>
+        toggle.evaluate((button) => {
+          const a = button.getBoundingClientRect();
+          const others = document.querySelectorAll(
+            '[data-seat], [data-testid="batak-sheet"], [data-testid="table-menu"], [data-testid="batak-hand"], .round',
+          );
+          return Array.from(others).every((other) => {
+            const b = other.getBoundingClientRect();
+            return (
+              a.right <= b.left ||
+              a.left >= b.right ||
+              a.bottom <= b.top ||
+              a.top >= b.bottom
+            );
+          });
+        }),
+      )
+      .toBe(true);
+  }
+  const cards = () =>
+    guest.page
+      .locator('[data-card]')
+      .evaluateAll((all) => all.map((c) => c.getAttribute('data-card')));
+  async function playUntil(remaining: number) {
+    for (let step = 0; step < 25; step++) {
+      await expect
+        .poll(
+          async () =>
+            (
+              await Promise.all(
+                pages.map((p) => p.locator(BATAK_OFFERS).count()),
+              )
+            ).some(Boolean),
+          { timeout: 15000 },
+        )
+        .toBe(true);
+      if ((await cards()).length <= remaining) return;
+      for (const page of pages) {
+        const move = page.locator(BATAK_OFFERS).first();
+        if (await move.count()) {
+          await move.click();
+          await expect(move).toHaveCount(0);
+          break;
+        }
+      }
+    }
+    throw new Error('No guest play');
+  }
+  await playUntil(11);
+  const before = await cards();
+  const contract = guest.page.getByTestId('batak-contract');
+  const shown = await contract.textContent();
+  await guest.page.reload();
+  await expect(contract).toHaveText(shown!, CONNECT);
+  expect(await cards()).toEqual(before);
+  await expectNoViolations(guest.page);
+  await playUntil(9);
+  await guest.page.getByTestId('table-menu').click();
+  await guest.page.getByTestId('menu-resign').click();
+  await guest.page.getByTestId('confirm-yes').click();
+  for (const { page, problems, close } of [host, guest]) {
+    await expect(page.getByTestId('result-reason')).toContainText('Derya');
     expect(problems).toEqual([]);
     await close();
   }

@@ -85,13 +85,16 @@ const games: GameId[] = [
   'race-board',
   'backgammon',
 ];
-test.each([...games, 'okey', 'okey-101', 'pisti'] as const)(
+test.each([...games, 'okey', 'okey-101', 'pisti', 'batak'] as const)(
   'local %s finishes with only projected bot inputs',
   async (game) => {
     const storage = new Storage(new IDBFactory());
     const client = new Runtime({ storage, thinkMs: 0 });
     clients.add(client);
-    await client.startLocal(game, bots(rules.isTileGame(game) ? 4 : 2));
+    await client.startLocal(
+      game,
+      bots(rules.isTileGame(game) || game === 'batak' ? 4 : 2),
+    );
     const end = await until(client, (s) => !!s.result, 'bots finish');
     expect(end.revision).toBeGreaterThan(1);
     expect(end.room).toBeNull();
@@ -510,7 +513,7 @@ async function moveTiles(players: Browser[], action?: Action) {
   return choice.type;
 }
 test.each(
-  (['okey', 'okey-101', 'pisti'] as const).flatMap((game) =>
+  (['okey', 'okey-101', 'pisti', 'batak'] as const).flatMap((game) =>
     [2, 3, 4].map((n) => [game, n] as const),
   ),
 )(
@@ -521,7 +524,7 @@ test.each(
     const stats = meter(players);
     const people = new Array<boolean>(rules.chairs(game, n)).fill(false);
     expect(host.now.bots).toEqual(
-      n === 2 && rules.isTileGame(game)
+      n === 2 && (rules.isTileGame(game) || game === 'batak')
         ? [false, true, false, true]
         : people.map((_, seat) => seat >= n),
     );
@@ -637,7 +640,7 @@ test('Pişti with three people and a bot survives reloads and starts again', asy
   expect((host.now.view as PistiView).table.first).toBe(1);
 }, 60000);
 
-test.each(['okey', 'okey-101', 'pisti'] as const)(
+test.each(['okey', 'okey-101', 'pisti', 'batak'] as const)(
   '%s does not go on with three, and ends without a result',
   async (game) => {
     const players = await table(game, 3);
