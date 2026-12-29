@@ -27,6 +27,7 @@
   import { ROOM_SERVICE } from '../lib/connection/store';
   import { clockTime } from '../lib/dom';
   import { tLocale } from '../lib/i18n';
+  import { hasName } from '../lib/preferences/name';
   import { preferences } from '../lib/preferences/preferences';
   import { router } from '../lib/router/router';
 
@@ -116,7 +117,7 @@
   async function invite(): Promise<void> {
     if (creating || !$preferences.hydrated) return;
     if (!$preferences.named) {
-      if (!name.trim()) return;
+      if (!hasName(name)) return;
       preferences.setNickname(name.trim());
     }
     creating = true;
@@ -178,7 +179,7 @@
         big
         disabled={creating ||
           !$preferences.hydrated ||
-          (!$preferences.named && !name.trim())}
+          (!$preferences.named && !hasName(name))}
         testId="room-invite"
         onclick={invite}
       >

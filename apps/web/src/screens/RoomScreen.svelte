@@ -22,6 +22,7 @@
   import RuleNote from '../components/RuleNote.svelte';
   import RulesLink from '../components/RulesLink.svelte';
   import {
+    askRoom,
     createRoom,
     inRoom,
     joinRoom,
@@ -43,6 +44,7 @@
   } from '../lib/connection/store';
   import { clockTime, copyToClipboard } from '../lib/dom';
   import { tLocale } from '../lib/i18n';
+  import { hasName } from '../lib/preferences/name';
   import { preferences } from '../lib/preferences/preferences';
   import { router } from '../lib/router/router';
   import type { GameId } from '../runtime';
@@ -234,7 +236,7 @@
   async function knock(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     if (joining) return;
-    const playerName = name.trim() || $preferences.nickname;
+    const playerName = hasName(name) ? name.trim() : $preferences.nickname;
     if (playerName !== $preferences.nickname)
       preferences.setNickname(playerName);
     if (secret?.room !== roomCode) {
@@ -281,6 +283,12 @@
       // Closing the share sheet is not an error.
     }
   }
+
+  /* These buttons turn into their opposite, or the next one moves into their place. The second half
+     of a double click must not press that. */
+  const once = (event: MouseEvent, work: () => unknown): void => {
+    if (event.detail < 2) work();
+  };
 
   const start = () =>
     inRoom((runtime) => {
@@ -413,6 +421,24 @@
         <Button onclick={leaveRoom}>{t('actionCancel')}</Button>
       {/snippet}
     </Notice>
+  {:else if door === 'unanswered'}
+    <Notice title={t('doorUnansweredTitle')} testId="door-unanswered">
+      <p>{t('doorUnansweredBody')}</p>
+      {#snippet actions()}
+        <Button
+          variant="main"
+          testId="door-knock-again"
+          onclick={() => {
+            const { code } = room!;
+            void leaveRoom();
+            if (code) router.navigate(`/room/${code}`);
+          }}
+        >
+          {t('doorKnockAgain')}
+        </Button>
+        <Button onclick={leaveRoom}>{t('actionHome')}</Button>
+      {/snippet}
+    </Notice>
   {:else if door === 'refused'}
     <Notice title={t('doorRefusedTitle')} testId="door-refused">
       <p>{t('doorRefusedBody')}</p>
@@ -456,7 +482,8 @@
           <div class="row">
             <Button
               testId="room-new-link"
-              onclick={() => inRoom((runtime) => runtime.rotateInvite())}
+              onclick={(event) =>
+                once(event, () => askRoom((r) => r.rotateInvite()))}
             >
               {t('roomNewLink')}
             </Button>
@@ -477,14 +504,16 @@
         {#snippet actions()}
           <Button
             testId="knock-let-in"
-            onclick={() => inRoom((r) => r.admit(visitor.id, true))}
+            onclick={(event) =>
+              once(event, () => askRoom((r) => r.admit(visitor.id, true)))}
           >
             {t('roomLetIn')}
           </Button>
           <Button
             variant="quiet"
             testId="knock-turn-away"
-            onclick={() => inRoom((r) => r.admit(visitor.id, false))}
+            onclick={(event) =>
+              once(event, () => askRoom((r) => r.admit(visitor.id, false)))}
           >
             {t('roomTurnAway')}
           </Button>
@@ -584,12 +613,15 @@
           big
           disabled={!table!.game || !rules}
           testId="room-ready"
-          onclick={() => inRoom((r) => r.setReady(!local?.ready))}
+          onclick={(event) =>
+            once(event, () => inRoom((r) => r.setReady(!local?.ready)))}
         >
           {local?.ready ? t('roomUnready') : t('roomReady')}
         </Button>
         {#if local?.ready}
           <p role="status">{t('roomWaitHost')}</p>
+        {:else if room!.visiting}
+          <p role="status">{t('roomWaitNext')}</p>
         {:else if !table!.game}
           <p role="status">{t('roomGuestNoTable')}</p>
         {/if}
@@ -600,7 +632,8 @@
             variant="quiet"
             testId="room-lock"
             ariaPressed={room!.locked}
-            onclick={() => inRoom((r) => r.lock(!room!.locked))}
+            onclick={(event) =>
+              once(event, () => askRoom((r) => r.lock(!room!.locked)))}
           >
             {room!.locked ? t('roomUnlock') : t('roomLock')}
           </Button>
@@ -608,7 +641,8 @@
             <Button
               variant="quiet"
               testId="room-remove-player"
-              onclick={() => inRoom((r) => r.removeSeat(seat.seat))}
+              onclick={(event) =>
+                once(event, () => askRoom((r) => r.removeSeat(seat.seat)))}
             >
               {t('roomRemovePlayer', { player: seat.name })}
             </Button>

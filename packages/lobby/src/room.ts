@@ -8,6 +8,7 @@ import type {
   Command,
   Failure,
   Invite,
+  Knock,
   RoomView,
   ServerMessage,
   Signal,
@@ -31,6 +32,8 @@ export type StopReason =
   /** The same seat was opened in another tab. */
   | 'replaced'
   | 'removed'
+  /** Nobody answered this visitor's knock in time. The code may still be good. */
+  | 'unanswered'
   | 'expired'
   | 'quota'
   /** This room or seat may not use more, a new room may. */
@@ -67,6 +70,8 @@ const PACE = { limit: 120, ms: 60_000 };
 const BACKOFF = { first: 500, last: 120_000, tries: 10, rate: 60_000 };
 /** A connection that lasted this long resets the backoff. A guest has about 48 in one room. */
 const STEADY_MS = 5 * 60_000;
+/** The room keeps a knock for a minute. This visitor does not know its clock, so a little longer. */
+const KNOCK_MS = 61_000;
 /** The room normally answers a goodbye at once. */
 const LEAVE_MS = 2_000;
 /** These work without any quota. */
@@ -157,6 +162,10 @@ export class RoomClient {
   /** A try is due, but this is no time for it. */
   private parked = false;
   private cancelSteady = () => {};
+  /** Ends this visitor's own knock, or takes one that is too old off the owner's list. */
+  private cancelKnock = () => {};
+  /** How this visitor knocked. After a lost connection the same knock goes on. */
+  private knock: (() => Promise<Entered>) | null = null;
   /** Clock of the room minus the own clock. */
   private offset = 0;
   /** The seat was stored before this client asked for one. */
@@ -232,6 +241,7 @@ export class RoomClient {
         'keep',
         invite.code,
       );
+      client.knock = () => enter(token);
       void client.connect(ticket);
       return client;
     }
@@ -330,6 +340,15 @@ export class RoomClient {
   get signingKey(): string {
     return this.record.signingKey;
   }
+  /** The code this visitor came with, to knock once more. */
+  get code(): string | null {
+    return this.record.code ?? null;
+  }
+  /** Visitors who can still be let in. */
+  get knocks(): readonly Knock[] {
+    const now = this.deps.clock.now() + this.offset;
+    return (this.view?.knocks ?? []).filter(({ until }) => now < until);
+  }
   get open(): boolean {
     return this.registered;
   }
@@ -347,8 +366,10 @@ export class RoomClient {
         this.socket?.send(JSON.stringify(message));
         return true;
       }
+    // A browser takes a message for a closing socket without a word and throws it away.
     if (
       !this.registered ||
+      this.socket?.readyState !== 1 ||
       (this.deps.clock.now() < this.quiet[lane].until &&
         !(isFree && FREE.has(message.type)))
     )
@@ -397,7 +418,7 @@ export class RoomClient {
       status.state === 'connecting' ||
       status.state === 'quiet' ||
       (status.state === 'stopped' &&
-        ['left', 'removed', 'expired'].includes(status.reason)) ||
+        ['left', 'removed', 'unanswered', 'expired'].includes(status.reason)) ||
       (status.state === 'stopped' &&
         status.resetAt !== null &&
         this.deps.clock.now() < status.resetAt)
@@ -470,6 +491,7 @@ export class RoomClient {
     this.parked = false;
     this.hangUp();
     this.cancelRetry();
+    this.cancelKnock();
     this.quiet.room.cancel();
     this.quiet.relay.cancel();
   }
@@ -479,7 +501,7 @@ export class RoomClient {
     this.parked = false;
     this.setStatus({ state: 'connecting' });
     try {
-      const ticket = first ?? (await this.resume());
+      const ticket = first ?? (await this.comeBack());
       const [relayKeys, relayKey] = await newRelayKeys();
       if (turn !== this.turn) return;
       const url = this.deps.service.replace(/^http/, 'ws') + '/v1/socket';
@@ -511,6 +533,17 @@ export class RoomClient {
   /** In order. One message that cannot be handled must not stop all that come after it. */
   private next(work: () => Promise<void> | void): void {
     this.incoming = this.incoming.then(work).catch(() => undefined);
+  }
+
+  /** The owner may have said yes meanwhile, so a seat goes before another knock. */
+  private async comeBack(): Promise<string> {
+    try {
+      return await this.resume();
+    } catch (error) {
+      const isRefused = error instanceof RoomError && error.code === 'refused';
+      if (!isRefused || !this.knock || this.knockUntil === null) throw error;
+      return (await this.knock()).ticket;
+    }
   }
 
   /** ADR-0004: the replacement is stored before it is announced, so a lost answer is harmless. */
@@ -554,7 +587,9 @@ export class RoomClient {
   private failed(error: unknown): void {
     if (!(error instanceof RoomError)) return this.wait(0);
     if (error.code === 'refused') {
-      this.stop('expired');
+      // The room has never confirmed this seat: it was a knock, and its time is over.
+      const { code, roomKey } = this.record;
+      this.stop(code && roomKey === null ? 'unanswered' : 'expired');
       void this.forget();
     } else if (error.code === 'quota' || error.code === 'used-up')
       this.stop(error.code, (error.resetAt ?? 0) - this.offset);
@@ -648,7 +683,14 @@ export class RoomClient {
         this.invite = { secret: message.secret, code: message.code };
         return this.listener({ type: 'view' });
       case 'knock':
-        this.knockUntil = message.until;
+        if (this.knockUntil !== message.until) {
+          this.knockUntil = message.until;
+          this.cancelKnock();
+          this.cancelKnock = this.deps.clock.after(KNOCK_MS, () => {
+            this.stop('unanswered');
+            void this.forget();
+          });
+        }
         return this.listener({ type: 'view' });
       case 'description':
       case 'candidates': {
@@ -717,6 +759,7 @@ export class RoomClient {
     this.view = view;
     this.offset = view.now - this.deps.clock.now();
     this.knockUntil = null;
+    this.watchKnocks();
     if (!this.registered && this.socket) {
       this.registered = true;
       this.quiet.room.until = 0;
@@ -729,6 +772,18 @@ export class RoomClient {
       this.setStatus({ state: 'open' });
     }
     this.listener({ type: 'view' });
+  }
+
+  /** The room does not say when a knock runs out, and nobody can be let in after that. */
+  private watchKnocks(): void {
+    this.cancelKnock();
+    const [first] = this.knocks.map(({ until }) => until).sort((a, b) => a - b);
+    if (first === undefined) return;
+    const left = first - this.offset - this.deps.clock.now();
+    this.cancelKnock = this.deps.clock.after(left, () => {
+      this.listener({ type: 'view' });
+      this.watchKnocks();
+    });
   }
 
   /** If it cannot be stored, the seat still works, and the next resume stores it. */

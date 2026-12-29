@@ -1,3 +1,4 @@
+import { hasName } from './name';
 import type { Locale } from '@masa/i18n';
 import { get, writable } from 'svelte/store';
 import {
@@ -110,7 +111,7 @@ function updateAndPersist(patch: Partial<UserPreferences>): void {
         patch.allowRelayFallback ?? current.allowRelayFallback,
       relayOnly: patch.relayOnly ?? current.relayOnly,
       named:
-        patch.nickname === undefined ? current.named : !!patch.nickname.trim(),
+        patch.nickname === undefined ? current.named : hasName(patch.nickname),
       chatEnabled: patch.chatEnabled ?? current.chatEnabled,
       nickname:
         patch.nickname !== undefined

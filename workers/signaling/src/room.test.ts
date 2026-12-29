@@ -156,7 +156,7 @@ describe('admission', () => {
     const seats = replies.flatMap(({ status, body }) =>
       status === 200 ? [body.seat] : [],
     );
-    expect(seats.sort()).toEqual([1, 2, 3]);
+    expect(seats.sort()).toEqual([1, 2, 3, 4, 5]);
   });
 
   test('a repeated join returns the same seat', async () => {
@@ -577,7 +577,7 @@ describe('hostile input', () => {
       '['.repeat(9_000),
       { type: 'leave', extra: 1 },
       { type: 'missing', seat: -1 },
-      { type: 'missing', seat: 4 },
+      { type: 'missing', seat: 6 },
       { type: 'description', to: 0, kind: 'offer', sdp: 'x' },
       {
         type: 'description',

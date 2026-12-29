@@ -237,7 +237,7 @@ describe('absence', () => {
     await seats[0]!.until((view) => view.seats.length === 2);
     const join = async () =>
       (await lab.post('/v1/join', { room, secret, ...guest().body })).body.seat;
-    expect(await join()).toBe(3);
+    for (const seat of [3, 4, 5]) expect(await join()).toBe(seat);
     expect(await join()).toBeUndefined();
     seats[0]!.send({ type: 'next' });
     await seats[0]!.until((view) => view.match.start === null);

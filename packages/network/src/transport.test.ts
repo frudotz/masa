@@ -352,14 +352,17 @@ describe('the relay', () => {
     ]);
   });
 
-  test('sends large messages to each guest alone', async () => {
+  test('sends a large message in parts for all, or alone if that takes fewer', async () => {
     const star = await Star.of(4, { direct: false });
     const value = 'x'.repeat(relayPayloadLimit(3));
     star.send(0, [1, 2, 3], value);
     await star.idle();
-    expect(star.frames.map(({ to }) => to)).toEqual([1, 2, 3]);
+    expect(star.frames.map(({ to }) => to)).toEqual([255, 255]);
     expect(star.frames.every(({ bytes }) => bytes <= 4_096)).toBe(true);
     expect(star.seats[2]!.got).toEqual(['0:' + value]);
+    star.send(0, [1, 2], 'x'.repeat(relayPayloadLimit(1) - 20));
+    await star.idle();
+    expect(star.frames.slice(2).map(({ to }) => to)).toEqual([1, 2]);
   });
 
   test('sends what can wait after everything else, and not too much of it', async () => {

@@ -303,8 +303,10 @@ export class Transport {
   /** Best effort. A chat line never joins a game's queue or triggers a sync. */
   chat(seat: number, item: Item): boolean {
     const peer = this.peers.get(seat);
-    if (this.over || !peer || item.length + 2 > relayPayloadLimit(3))
-      return false;
+    const { length: seats = 2 } = this.options.room.view?.seats ?? [];
+    // A line that does not fit beside those for everybody else would wait for ever.
+    const limit = relayPayloadLimit(Math.max(1, seats - 1));
+    if (this.over || !peer || item.length + 2 > limit) return false;
     if (peer.path === 'direct') {
       if (!peer.link?.hasRoom || peer.later) return false;
       this.sendDirect(peer, [item]);
@@ -710,15 +712,18 @@ export class Transport {
       .map(({ seat }) => seat)
       .filter((seat) => seat !== view.you && this.relayKey(seat));
     const limit = relayPayloadLimit(Math.max(1, everyone.length));
-    const small =
-      relayed.size > 1 &&
-      [...relayed.values()].flat().every((item) => item.length + 2 <= limit);
-    const queues = new Map(
-      [...relayed].map(([seat, items]) => [
-        seat,
-        pack(items, small ? limit : relayPayloadLimit(1)),
-      ]),
-    );
+    const packed = (most: number) =>
+      new Map([...relayed].map(([seat, items]) => [seat, pack(items, most)]));
+    // Whichever way takes fewer messages. In a full room a long item for everybody goes out as a few
+    // parts for all, and not as one message for each.
+    const shared = packed(limit);
+    const single = packed(relayPayloadLimit(1));
+    const counts = (all: ReadonlyMap<number, readonly Item[]>) =>
+      [...all.values()].map(({ length }) => length);
+    const queues =
+      Math.max(...counts(shared)) < counts(single).reduce((a, b) => a + b, 0)
+        ? shared
+        : single;
     while (queues.size > 0) {
       const round = new Map<number, Item>();
       for (const [seat, queue] of queues) {
