@@ -18,6 +18,9 @@ export {
   needsShuffle,
   defaultTarget,
   handLimit,
+  sideOf,
+  pistiBonus,
+  faceUpPiles,
 } from './game';
 export type {
   PistiConfig,

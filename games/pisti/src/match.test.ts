@@ -7,6 +7,7 @@ import { performance } from 'node:perf_hooks';
 import { expect, it } from 'vitest';
 import {
   act,
+  checkFaceUp,
   id,
   ids,
   inventory,
@@ -125,6 +126,7 @@ it('conserves every card and every view under arbitrary legal play', () => {
           const moves = legalActions(game.project(state, player(seat)));
           const action = moves[pick % moves.length]!;
           state = act(state, action, seat, order);
+          checkFaceUp(state);
         }
       },
     ),

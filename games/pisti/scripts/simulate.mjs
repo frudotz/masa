@@ -34,7 +34,7 @@ function shuffle(random) {
 
 function report(n, solo) {
   const players = Array.from({ length: n }, (_, i) => String(i));
-  const wins = players.map(() => 0);
+  const wins = [0, 0];
   const handsPerMatch = [];
   const botSeatOf = (match) => match % n;
   let botWins = 0;
@@ -47,16 +47,13 @@ function report(n, solo) {
     while (!state.table.end) {
       if (++guard > 200_000) throw new Error('unbounded match');
       steps++;
-      const seat =
-        solo && state.table.phase === 'playing'
-          ? state.table.turn
-          : state.table.turn;
+      const seat = state.table.turn;
       const view = pisti.project(state, {
         kind: 'player',
         playerId: players[seat],
       });
       let action;
-      if (solo && seat !== botSeat && state.table.phase === 'playing') {
+      if (solo && seat % 2 !== botSeat % 2 && state.table.phase === 'playing') {
         const moves = legalActions(view);
         action = moves[random(moves.length)];
       } else {
@@ -75,18 +72,20 @@ function report(n, solo) {
       state = pisti.reduce(state, event.value, 0);
     }
     handsPerMatch.push(state.table.hand);
-    for (const seat of state.table.end.winners) {
-      wins[seat] += 1 / state.table.end.winners.length;
-      if (seat === botSeat) botWins += 1 / state.table.end.winners.length;
+    // Partners win together; level sides share the match.
+    const sides = [...new Set(state.table.end.winners.map((seat) => seat % 2))];
+    for (const side of sides) {
+      wins[side] += 1 / sides.length;
+      if (side === botSeat % 2) botWins += 1 / sides.length;
     }
   }
   handsPerMatch.sort((a, b) => a - b);
   const pct = (x) => ((100 * x) / matches).toFixed(1);
   console.log(
-    `${n} players, ${solo ? 'one bot against random play' : 'all bots'}`,
+    `${n} players, ${solo ? 'bots against random play' : 'all bots'}`,
     `hands per match p10/median/p90/max`,
     [0.1, 0.5, 0.9, 1].map((q) => handsPerMatch[Math.floor(q * (matches - 1))]),
-    `match wins by seat %`,
+    `match wins by side %`,
     wins.map((w) => pct(w)),
     solo ? `bot match win % ${pct(botWins)}` : '',
     `steps ${steps}`,

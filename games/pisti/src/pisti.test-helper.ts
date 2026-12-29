@@ -1,6 +1,12 @@
 import { deepStrictEqual, strictEqual } from 'node:assert';
 import type { Viewer } from '@masa/game-sdk';
-import { faceOf, needsShuffle, pisti as game } from './index';
+import {
+  faceOf,
+  faceUpPiles,
+  needsShuffle,
+  pisti as game,
+  sideOf,
+} from './index';
 import type { PistiState, Suit } from './index';
 
 export const names = ['A', 'B', 'C', 'D'];
@@ -50,7 +56,7 @@ export function position({
   faceUp = [],
   turn = 0,
   first = 0,
-  pistiPoints,
+  pistiCards = [[], []],
   lastCaptor = null,
   scores,
   hand = 1,
@@ -60,12 +66,13 @@ export function position({
   hands: number[][];
   pile?: number[];
   stock?: number[];
+  /** By side. */
   captured?: number[][];
   centreHidden?: number[];
   faceUp?: number[];
   turn?: number;
   first?: number;
-  pistiPoints?: number[];
+  pistiCards?: number[][];
   lastCaptor?: number | null;
   scores?: number[];
   hand?: number;
@@ -82,9 +89,7 @@ export function position({
   ]);
   const rest = ids.filter((card) => !used.has(card));
   const stock = [...stockPrefix, ...rest];
-  const capturedPiles = Array.from({ length: count }, (_, seat) =>
-    captured?.[seat] ? [...captured[seat]!] : [],
-  );
+  const capturedPiles = [0, 1].map((side) => [...(captured?.[side] ?? [])]);
   const base = game.create(
     { players, ...(target !== undefined ? { target } : {}) },
     ids,
@@ -105,13 +110,13 @@ export function position({
       first,
       phase,
       turn,
-      scores: scores ?? players.map(() => 0),
+      scores: scores ?? [0, 0],
       sizes: hands.map((handCards) => handCards.length),
       stock: stock.length,
       pileTop: pile.at(-1) ?? null,
       pileSize: pile.length,
       capturedCounts: capturedPiles.map((pileCards) => pileCards.length),
-      pistiPoints: pistiPoints ?? players.map(() => 0),
+      pistiCards,
       lastCaptor,
       faceUp: [...faceUp],
       result: null,
@@ -148,7 +153,8 @@ export function act(
       game.reduceView(view, projected, 0),
       game.project(next, viewer),
     );
-    const own: boolean = view.seat === event.value.actor;
+    const own: boolean =
+      view.seat !== null && sideOf(view.seat) === sideOf(event.value.actor);
     deepStrictEqual(projected.captured, own ? event.value.captured : []);
     deepStrictEqual(projected.revealed, own ? event.value.revealed : []);
     if (projected.hand !== null && view.seat !== null)
@@ -157,4 +163,15 @@ export function act(
       deepStrictEqual(projected.hand, []);
   }
   return next;
+}
+
+/** What everybody can work out from the open cards has to be what lies there. */
+export function checkFaceUp(state: PistiState) {
+  const { table, pile, captured } = state;
+  const open = faceUpPiles(table);
+  const seen = (cards: readonly number[]) =>
+    cards.filter((card) => table.faceUp.includes(card));
+  deepStrictEqual(open.pile, seen(state.left.length ? state.left : pile));
+  deepStrictEqual(open.captured, captured.map(seen));
+  strictEqual(open.centre, state.firstCaptor);
 }

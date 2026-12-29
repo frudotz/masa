@@ -13,7 +13,7 @@ export const defaultTarget = 151;
 export const handLimit = 100;
 
 export type PistiConfig = {
-  /** In turn order. Exactly two or four players, each for themselves. */
+  /** In turn order. Two players, or four of whom seats 0 and 2 play against 1 and 3. */
   readonly players: readonly string[];
   /** The seat that plays first in the first hand. */
   readonly first?: number;
@@ -24,6 +24,7 @@ export type PistiAction =
   | { readonly type: 'play'; readonly card: number }
   | { readonly type: 'deal' }
   | { readonly type: 'resign' };
+/** Everything in here is by side, see `sideOf`. */
 type HandResult = {
   readonly points: readonly number[];
   readonly cardPoints: readonly number[];
@@ -35,6 +36,7 @@ type HandResult = {
 };
 type End = {
   readonly reason: 'score' | 'hand-limit' | 'resignation';
+  /** Seats, so both partners of a side. */
   readonly winners: readonly number[];
 };
 export type Table = {
@@ -44,7 +46,7 @@ export type Table = {
   readonly first: number;
   readonly phase: 'playing' | 'over';
   readonly turn: number;
-  /** Match scores from completed hands. */
+  /** Match scores from completed hands, by side. */
   readonly scores: readonly number[];
   readonly target: number;
   readonly sizes: readonly number[];
@@ -53,9 +55,11 @@ export type Table = {
   /** The face-up top card of the central pile, or null when it is empty. */
   readonly pileTop: number | null;
   readonly pileSize: number;
+  /** By side. */
   readonly capturedCounts: readonly number[];
-  /** Pişti bonus points earned in this hand, by seat. */
-  readonly pistiPoints: readonly number[];
+  /** Cards that made a pişti in this hand, by side. They lie face up in the captured heap. */
+  readonly pistiCards: readonly (readonly number[])[];
+  /** The side that gets what is left at the end of the hand. */
   readonly lastCaptor: number | null;
   /**
    * Cards seen face up in this hand, in order: the turned centre card first,
@@ -75,12 +79,13 @@ export type PistiState = {
   readonly pile: readonly number[];
   /** Centre cards under the turned top card, until the first capture. */
   readonly centreHidden: readonly number[];
+  /** By side. */
   readonly captured: readonly (readonly number[])[];
   /** Unclaimed leftover cards at the end of a hand. */
   readonly left: readonly number[];
-  /** The seat that captured the first pile and may look at its centre cards. */
+  /** The side that captured the first pile. Both partners may look at its centre cards. */
   readonly firstCaptor: number | null;
-  /** The hidden centre cards that seat saw. Never projected to anyone else. */
+  /** The hidden centre cards that side saw. Never projected to the other one. */
   readonly revealedCentre: readonly number[];
 };
 export type PistiView = {
@@ -89,7 +94,7 @@ export type PistiView = {
   readonly seat: number | null;
   readonly hand: readonly number[];
   /**
-   * Centre cards this player saw when they captured the first pile.
+   * Centre cards this player saw when their side captured the first pile.
    * Empty for everyone else, always.
    */
   readonly known: readonly number[];
@@ -105,11 +110,11 @@ export type PistiEvent = Change & {
   readonly captured: readonly number[];
   /** Pişti bonus earned by this play: 0, 10 or 20. */
   readonly pisti: number;
-  /** Hidden centre cards the actor may now look at. */
+  /** Hidden centre cards the actor's side may now look at. */
   readonly revealed: readonly number[];
-  /** Remaining pile handed to the last capturer when the hand closes. */
+  /** Remaining pile handed to the last capturing side when the hand closes. */
   readonly leftover: {
-    readonly seat: number | null;
+    readonly side: number | null;
     readonly cards: readonly number[];
   } | null;
   /** A further batch of four per player within the same hand. */
@@ -135,11 +140,47 @@ export type PistiViewEvent = Change & {
 };
 
 const nextSeat = (seat: number, count: number) => (seat + 1) % count;
+/** Partners sit opposite each other. With two players every side is one player. */
+export const sideOf = (seat: number) => seat % 2;
+/** What the card that captured a lone matching card is worth on top. */
+export const pistiBonus = (card: number) => (isJack(card) ? 20 : 10);
+const bonuses = (cards: readonly number[]) =>
+  cards.reduce((sum, card) => sum + pistiBonus(card), 0);
 
-function leaders(scores: readonly number[], out: number | null): number[] {
-  const open = scores.map((_, i) => i).filter((i) => i !== out);
-  const best = Math.max(...open.map((i) => scores[i]!));
-  return open.filter((i) => scores[i] === best);
+const seatsOf = (players: readonly string[], sides: readonly number[]) =>
+  players.map((_, seat) => seat).filter((seat) => sides.includes(sideOf(seat)));
+const captures = (card: number, top: number | null) =>
+  top !== null && (isJack(card) || rankOf(card) === rankOf(top));
+
+/**
+ * Where the cards lie that everybody has seen face up, worked out from the order in which they
+ * were played. The three cards under the turned one are left out: `centre` is the side that has
+ * them, or null while they are still in the middle.
+ */
+export function faceUpPiles({ players, first, faceUp, phase }: Table): {
+  readonly pile: readonly number[];
+  readonly captured: readonly (readonly number[])[];
+  readonly centre: number | null;
+} {
+  let pile = faceUp.slice(0, 1);
+  const captured: number[][] = [[], []];
+  let centre: number | null = null;
+  let last: number | null = null;
+  faceUp.slice(1).forEach((card, i) => {
+    const side = sideOf(first + i);
+    const taken = captures(card, pile.at(-1) ?? null);
+    pile.push(card);
+    if (!taken) return;
+    captured[side]!.push(...pile);
+    pile = [];
+    centre ??= side;
+    last = side;
+  });
+  if (phase === 'over' && last !== null && faceUp.length === cardCount - 3) {
+    captured[last]!.push(...pile);
+    pile = [];
+  }
+  return { pile, captured, centre };
 }
 
 /** Opens a hand from a permutation. Four centre cards, top one turned. */
@@ -192,8 +233,8 @@ function freshTable(
     stock: opened.stock.length,
     pileTop: opened.pile.at(-1)!,
     pileSize: opened.pile.length,
-    capturedCounts: players.map(() => 0),
-    pistiPoints: players.map(() => 0),
+    capturedCounts: [0, 0],
+    pistiCards: [[], []],
     lastCaptor: null,
     faceUp: opened.faceUp,
     result: null,
@@ -214,9 +255,11 @@ function project(state: PistiState, viewer: Viewer): PistiView {
     table: state.table,
     seat,
     hand: seat === null ? [] : state.hands[seat]!,
-    // Only the seat that captured the first pile may look at its centre cards.
+    // Only the side that captured the first pile may look at its centre cards.
     known:
-      seat !== null && state.firstCaptor === seat ? state.revealedCentre : [],
+      seat !== null && state.firstCaptor === sideOf(seat)
+        ? state.revealedCentre
+        : [],
   };
 }
 
@@ -276,7 +319,6 @@ function check(
 function closeHand(
   table: Table,
   captured: readonly (readonly number[])[],
-  pistiPoints: readonly number[],
   leftover: readonly number[],
 ): Table {
   const cardScores = captured.map((pile) => points(pile));
@@ -287,15 +329,20 @@ function closeHand(
       ? counts.indexOf(most)
       : null;
   const handPoints = cardScores.map(
-    (score, seat) => score + pistiPoints[seat]! + (seat === majority ? 3 : 0),
+    (score, side) =>
+      score + bonuses(table.pistiCards[side]!) + (side === majority ? 3 : 0),
   );
-  const scores = table.scores.map((score, seat) => score + handPoints[seat]!);
+  const scores = table.scores.map((score, side) => score + handPoints[side]!);
   const top = Math.max(...scores);
+  const winners = seatsOf(
+    table.players,
+    [0, 1].filter((side) => scores[side] === top),
+  );
   const end =
     top >= table.target
-      ? { reason: 'score' as const, winners: leaders(scores, null) }
+      ? { reason: 'score' as const, winners }
       : table.hand >= handLimit
-        ? { reason: 'hand-limit' as const, winners: leaders(scores, null) }
+        ? { reason: 'hand-limit' as const, winners }
         : null;
   return {
     ...table,
@@ -340,7 +387,7 @@ function decide(
           phase: 'over',
           end: {
             reason: 'resignation',
-            winners: leaders(table.scores, actor),
+            winners: seatsOf(table.players, [1 - sideOf(actor)]),
           },
         },
         actor,
@@ -388,23 +435,18 @@ function decide(
   }
   if (facts !== null) return bad;
   const card = action.card;
+  const own = sideOf(actor);
   const pileBefore = state.pile;
   const top = pileBefore.at(-1) ?? null;
-  const jack = isJack(card);
-  const captures = top !== null && (jack || rankOf(card) === rankOf(top));
-  let pisti = 0;
-  if (captures && pileBefore.length === 1) {
-    if (jack && rankOf(top) === 11) pisti = 20;
-    else if (!jack && rankOf(card) === rankOf(top)) pisti = 10;
-  }
-  const capturedCards = captures ? [...pileBefore, card] : [];
-  const revealed = captures ? state.centreHidden : [];
-  const pistiPoints = table.pistiPoints.map((score, seat) =>
-    seat === actor ? score + pisti : score,
-  );
-  const lastCaptor = captures ? actor : table.lastCaptor;
-  const capturedAfter = state.captured.map((pile, seat) =>
-    seat === actor ? [...pile, ...capturedCards] : [...pile],
+  const taken = captures(card, top);
+  // A jack takes a lone card of another rank without a bonus.
+  const isPisti =
+    top !== null && pileBefore.length === 1 && rankOf(card) === rankOf(top);
+  const capturedCards = taken ? [...pileBefore, card] : [];
+  const revealed = taken ? state.centreHidden : [];
+  const lastCaptor = taken ? own : table.lastCaptor;
+  const capturedAfter = state.captured.map((pile, side) =>
+    side === own ? [...pile, ...capturedCards] : [...pile],
   );
   const sizes = table.sizes.map((size, seat) =>
     seat === actor ? size - 1 : size,
@@ -414,10 +456,12 @@ function decide(
     turn: nextSeat(actor, count),
     sizes,
     stock: state.stock.length,
-    pileTop: captures ? null : card,
-    pileSize: captures ? 0 : pileBefore.length + 1,
+    pileTop: taken ? null : card,
+    pileSize: taken ? 0 : pileBefore.length + 1,
     capturedCounts: capturedAfter.map((pile) => pile.length),
-    pistiPoints,
+    pistiCards: table.pistiCards.map((cards, side) =>
+      isPisti && side === own ? [...cards, card] : cards,
+    ),
     lastCaptor,
     faceUp: [...table.faceUp, card],
   };
@@ -436,20 +480,19 @@ function decide(
         stock: stock.length,
       };
     } else {
-      const remaining = captures ? [] : [...pileBefore, card];
+      const remaining = taken ? [] : [...pileBefore, card];
       leftover =
-        remaining.length > 0 ? { seat: lastCaptor, cards: remaining } : null;
+        remaining.length > 0 ? { side: lastCaptor, cards: remaining } : null;
       const finalCaptured =
-        leftover && leftover.seat !== null
-          ? capturedAfter.map((pile, seat) =>
-              seat === leftover!.seat ? [...pile, ...leftover!.cards] : pile,
+        leftover && leftover.side !== null
+          ? capturedAfter.map((pile, side) =>
+              side === leftover!.side ? [...pile, ...leftover!.cards] : pile,
             )
           : capturedAfter;
       nextTable = closeHand(
         nextTable,
         finalCaptured,
-        pistiPoints,
-        leftover && leftover.seat === null ? leftover.cards : [],
+        leftover && leftover.side === null ? leftover.cards : [],
       );
     }
   }
@@ -461,8 +504,8 @@ function decide(
       actor,
       action,
       captured: capturedCards,
-      pisti,
-      revealed: captures ? [...revealed] : [],
+      pisti: isPisti ? pistiBonus(card) : 0,
+      revealed: [...revealed],
       leftover,
       batch,
       opening: null,
@@ -499,19 +542,12 @@ export const pisti: GameModule<
     const opened = opening(order, players.length);
     return {
       kind: 'full',
-      table: freshTable(
-        players,
-        target,
-        1,
-        first,
-        players.map(() => 0),
-        opened,
-      ),
+      table: freshTable(players, target, 1, first, [0, 0], opened),
       hands: opened.hands,
       stock: opened.stock,
       pile: opened.pile,
       centreHidden: opened.centreHidden,
-      captured: players.map(() => []),
+      captured: [[], []],
       left: [],
       firstCaptor: null,
       revealedCentre: [],
@@ -534,7 +570,7 @@ export const pisti: GameModule<
         stock: event.opening.stock,
         pile: event.opening.pile,
         centreHidden: event.opening.centreHidden,
-        captured: state.table.players.map(() => []),
+        captured: [[], []],
         left: [],
         firstCaptor: null,
         revealedCentre: [],
@@ -557,15 +593,17 @@ export const pisti: GameModule<
         event.captured.length > 0 || event.leftover
           ? []
           : [...state.pile, action.card];
-    const captured = state.captured.map((pileCards, seat) =>
-      seat === actor ? [...pileCards, ...event.captured] : [...pileCards],
+    const captured = state.captured.map((pileCards, side) =>
+      side === sideOf(actor)
+        ? [...pileCards, ...event.captured]
+        : [...pileCards],
     );
     let left = state.left;
     if (event.leftover) {
-      if (event.leftover.seat === null) left = [...event.leftover.cards];
+      if (event.leftover.side === null) left = [...event.leftover.cards];
       else
-        captured[event.leftover.seat] = [
-          ...captured[event.leftover.seat]!,
+        captured[event.leftover.side] = [
+          ...captured[event.leftover.side]!,
           ...event.leftover.cards,
         ];
       pile = [];
@@ -579,7 +617,7 @@ export const pisti: GameModule<
       centreHidden: event.revealed.length ? [] : state.centreHidden,
       captured,
       left,
-      firstCaptor: event.revealed.length ? actor : state.firstCaptor,
+      firstCaptor: event.revealed.length ? sideOf(actor) : state.firstCaptor,
       revealedCentre: event.revealed.length
         ? event.revealed
         : state.revealedCentre,
@@ -591,7 +629,7 @@ export const pisti: GameModule<
     viewer,
   ) {
     const seat = audience(table, viewer);
-    const own = seat !== null && seat === actor;
+    const own = seat !== null && sideOf(seat) === sideOf(actor);
     return {
       kind: 'view',
       table,
@@ -629,8 +667,8 @@ export const pisti: GameModule<
       known:
         event.action.type === 'deal'
           ? []
-          : event.revealed.length && seat === event.actor
-            ? [...known, ...event.revealed]
+          : event.revealed.length
+            ? event.revealed
             : known,
     };
   },

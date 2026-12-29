@@ -17,6 +17,7 @@ import {
   isJack,
   legalActions,
   pisti as game,
+  pistiBonus,
   points,
   rankOf,
   suits,
@@ -137,11 +138,11 @@ it('captures on a matching rank or with a jack, otherwise adds to the pile', () 
   const matched = act(start, play(id('clubs', 5)));
   expect(matched.captured[0]).toEqual([id('hearts', 9), five, id('clubs', 5)]);
   expect(matched.table).toMatchObject({ pileSize: 0, pileTop: null, turn: 1 });
-  expect(matched.table.pistiPoints).toEqual([0, 0]);
+  expect(matched.table.pistiCards).toEqual([[], []]);
 
   const jacked = act(start, play(id('clubs', 11)));
   expect(jacked.captured[0]).toHaveLength(3);
-  expect(jacked.table.pistiPoints).toEqual([0, 0]);
+  expect(jacked.table.pistiCards).toEqual([[], []]);
 
   const added = act(start, play(id('clubs', 3)));
   expect(added.pile).toEqual([id('hearts', 9), five, id('clubs', 3)]);
@@ -156,11 +157,11 @@ it('scores a pişti for a single card, and a double pişti jack on jack', () => 
     faceUp: [id('spades', 5)],
   });
   const pishti = act(single, play(id('clubs', 5)));
-  expect(pishti.table.pistiPoints).toEqual([10, 0]);
+  expect(pishti.table.pistiCards).toEqual([[id('clubs', 5)], []]);
   expect(pishti.captured[0]).toEqual([id('spades', 5), id('clubs', 5)]);
 
   const jacked = act(single, play(id('clubs', 11)));
-  expect(jacked.table.pistiPoints).toEqual([0, 0]);
+  expect(jacked.table.pistiCards).toEqual([[], []]);
 
   const loneJack = position({
     hands: [[id('clubs', 11), id('clubs', 5)], [id('hearts', 2)]],
@@ -168,14 +169,18 @@ it('scores a pişti for a single card, and a double pişti jack on jack', () => 
     faceUp: [id('spades', 11)],
   });
   const dbl = act(loneJack, play(id('clubs', 11)));
-  expect(dbl.table.pistiPoints).toEqual([20, 0]);
+  expect(dbl.table.pistiCards).toEqual([[id('clubs', 11)], []]);
+  expect(dbl.table.pistiCards[0]!.map(pistiBonus)).toEqual([20]);
 
   const ace = position({
     hands: [[id('clubs', 1)], [id('hearts', 2)]],
     pile: [id('spades', 1)],
     faceUp: [id('spades', 1)],
   });
-  expect(act(ace, play(id('clubs', 1))).table.pistiPoints).toEqual([10, 0]);
+  expect(act(ace, play(id('clubs', 1))).table.pistiCards).toEqual([
+    [id('clubs', 1)],
+    [],
+  ]);
 });
 
 it('lets only the first captor see the hidden centre cards', () => {
@@ -316,6 +321,108 @@ it('awards no majority points on a tie of captured cards', () => {
   expect(end.table.result!.points).toEqual(
     end.captured.map((pile, seat) => points(pile) + (seat === 1 ? 10 : 0)),
   );
+});
+
+const four = (over: Partial<Parameters<typeof position>[0]> = {}) =>
+  position({
+    hands: [
+      [id('clubs', 5), id('clubs', 3)],
+      [id('hearts', 5), id('hearts', 2)],
+      [id('diamonds', 5), id('hearts', 7)],
+      [id('hearts', 6), id('hearts', 8)],
+    ],
+    pile: [id('spades', 5)],
+    faceUp: [id('spades', 5)],
+    ...over,
+  });
+
+it('lets partners collect into one heap and look at the same centre cards', () => {
+  const hidden = [id('spades', 3), id('spades', 4), id('spades', 6)];
+  const start = four({
+    pile: [...hidden, id('spades', 5)],
+    centreHidden: hidden,
+  });
+  const first = act(start, play(id('clubs', 5)));
+  for (const seat of [0, 2])
+    expect(game.project(first, player(seat)).known).toEqual(hidden);
+  for (const seat of [1, 3])
+    expect(game.project(first, player(seat)).known).toEqual([]);
+  expect(first.table).toMatchObject({ capturedCounts: [5, 0], lastCaptor: 0 });
+  // The partner adds to the same heap; the other side has its own.
+  const last = [
+    play(id('hearts', 5)),
+    play(id('diamonds', 5)),
+    play(id('hearts', 6)),
+  ].reduce((state, action) => act(state, action), first);
+  expect(last.captured[0]).toEqual([
+    ...hidden,
+    id('spades', 5),
+    id('clubs', 5),
+    id('hearts', 5),
+    id('diamonds', 5),
+  ]);
+  expect(last.table).toMatchObject({
+    capturedCounts: [7, 0],
+    pistiCards: [[id('diamonds', 5)], []],
+  });
+});
+
+it('scores four players by side and lets both partners win', () => {
+  const played = id('diamonds', 3);
+  const lying = [id('spades', 1), id('spades', 9)];
+  const rest = ids.filter((card) => card !== played && !lying.includes(card));
+  const start = position({
+    hands: [[], [], [], [played]],
+    pile: lying,
+    captured: [rest.slice(0, 20), rest.slice(20)],
+    pistiCards: [[id('spades', 4)], []],
+    turn: 3,
+    // The partner of the last player took the last pile.
+    lastCaptor: 1,
+    scores: [100, 140],
+    target: 141,
+  });
+  const end = act(start, play(played), 3);
+  expect(end.captured[1]!.slice(-3)).toEqual([...lying, played]);
+  const { result, scores } = end.table;
+  expect(result!.majority).toBe(1);
+  expect(result!.points).toEqual([
+    points(end.captured[0]!) + 10,
+    points(end.captured[1]!) + 3,
+  ]);
+  expect(result!.points[0]! + result!.points[1]!).toBe(26);
+  expect(scores).toEqual([100 + result!.points[0]!, 140 + result!.points[1]!]);
+  expect(end.table.end).toEqual({ reason: 'score', winners: [1, 3] });
+  expect(game.result(end)).toEqual({ winners: ['B', 'D'] });
+});
+
+it('gives the match to the other side when one of four resigns', () => {
+  // Being behind does not matter.
+  const end = act(four({ scores: [5, 90] }), { type: 'resign' }, 3);
+  expect(end.table.end).toEqual({ reason: 'resignation', winners: [0, 2] });
+});
+
+it('bot adds a point card at the end only when it stays with its side', () => {
+  const state = four({
+    hands: [
+      [id('clubs', 1), id('clubs', 4)],
+      [id('hearts', 12), id('hearts', 13)],
+      [id('hearts', 7), id('hearts', 9)],
+      [id('hearts', 6), id('hearts', 8)],
+    ],
+    pile: [id('spades', 9), id('spades', 5)],
+    // Nobody holds another ace, four or jack.
+    faceUp: suits.flatMap((suit) => [
+      ...(suit === 'clubs' ? [] : [id(suit, 1), id(suit, 4)]),
+      id(suit, 11),
+    ]),
+  });
+  const view = game.project(state, player(0));
+  const chosen = (lastCaptor: number) =>
+    chooseAction({ ...view, table: { ...view.table, stock: 0, lastCaptor } });
+  // Side 0 is also what a capture by the partner in seat 2 leaves behind.
+  expect(chosen(0)).toEqual(play(id('clubs', 1)));
+  expect(chosen(1)).toEqual(play(id('clubs', 4)));
 });
 
 it('ends the match at the target, higher score winning a shared hand', () => {

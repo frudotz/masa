@@ -1,5 +1,5 @@
 import { cardPoints, isJack, rankOf } from './cards';
-import { legalActions } from './game';
+import { legalActions, sideOf } from './game';
 import type { PistiAction, PistiView } from './game';
 
 /** Cards of each rank this player has not seen (index 1..13). */
@@ -17,7 +17,8 @@ function unseenRanks(view: PistiView): { unseen: number[]; unknown: number } {
 
 /**
  * Rough chance the next player holds at least one unseen card of `rank`.
- * Only the next player can turn a dump into a capture on the very next play.
+ * Only the next player can turn a dump into a capture on the very next play, and that is always
+ * an opponent: a partner sits opposite and finds another card on top.
  */
 function nextHolds(
   view: PistiView,
@@ -96,6 +97,12 @@ export function chooseAction(view: PistiView): PistiAction | null {
       score -= cardPoints(card) * (0.4 + matchRisk);
       // A rank whose other copies are all seen cannot be matched.
       if (unseen[rank] === 0 && !jack) score += 4;
+      // What nobody takes any more goes to the side that captured last.
+      if (table.stock === 0 && table.lastCaptor !== null)
+        score +=
+          cardPoints(card) *
+          (1 - Math.min(1, matchRisk + jackRisk)) *
+          (table.lastCaptor === sideOf(seat) ? 1 : -1);
       // A jack on an empty pile only waits to be taken; keep it for a capture.
       if (jack && table.pileSize === 0) score -= 8;
     }
