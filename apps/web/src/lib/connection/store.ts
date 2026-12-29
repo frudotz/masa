@@ -55,7 +55,7 @@ async function deviceStorage(): Promise<Storage> {
 function once(
   into: typeof local,
   options: () => Promise<Options>,
-  ready = (runtime: Runtime) => void runtime,
+  ready: (runtime: Runtime) => void = () => undefined,
 ): () => Promise<Runtime> {
   let loading: Promise<Runtime> | null = null;
   return () =>
