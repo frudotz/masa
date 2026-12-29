@@ -116,7 +116,8 @@ export function chooseAction(view: Okey101View): Okey101Action | null {
     );
   }
   const rack = rackOf(view);
-  if (hand.length === 1) return actions[0]!;
+  if (hand.length === 1)
+    return actions.find((a) => a.type === 'swap') ?? actions[0]!;
   const lay = actions.find((a) => a.type === 'lay');
   if (lay) return lay;
   const adds = actions.filter((a) => a.type === 'add');

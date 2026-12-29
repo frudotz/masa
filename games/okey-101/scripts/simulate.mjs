@@ -50,14 +50,17 @@ function report(solo) {
   const wins = [0, 0, 0, 0];
   const hands = [];
   const turns = [];
-  const by = { finish: 0, exhausted: 0 };
+  const by = { finish: 0, exhausted: 0, 'all-pairs': 0 };
   let pairs = 0,
     doubled = 0,
     soloWins = 0,
     soloHands = 0;
   for (let i = 0; i < matches; i++) {
     const random = generator(7919 * (i + 1));
-    let state = okey.create({ players, first: i % 4 }, shuffle(random));
+    let state = okey.create(
+      { players, first: Math.floor(i / 4) % 4 },
+      shuffle(random),
+    );
     for (;;) {
       const { table } = state;
       if (table.end) break;
@@ -107,6 +110,7 @@ function report(solo) {
   const total = by.finish + by.exhausted;
   const pct = (x) => ((100 * x) / total).toFixed(2);
   console.log(solo ? 'one bot against three random players' : 'four bots');
+  console.log('  void hands', by['all-pairs']);
   console.log('  hands', total, 'per match p10/median/p90/max', spread(hands));
   console.log('  turns per hand p10/median/p90/max', spread(turns));
   console.log(

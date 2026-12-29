@@ -116,12 +116,7 @@ export function solve(
     };
   }
   const plan = unpack(best(full, false));
-  if (
-    reserve &&
-    mode === 'sets' &&
-    plan.rest.length > 1 &&
-    (hand.length === 22 || plan.rest.length <= 3)
-  ) {
+  if (reserve && mode === 'sets' && plan.rest.length > 1) {
     memo.clear();
     for (const bucket of byFirst)
       for (const c of bucket.values()) c.value += 1000 * c.meld.tiles.length;

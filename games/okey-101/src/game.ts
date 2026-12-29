@@ -24,7 +24,7 @@ export type Okey101Action =
   | { readonly type: 'discard'; readonly tile: number }
   | { readonly type: 'take'; readonly moves: readonly Move[] };
 type HandResult = {
-  readonly reason: 'finish' | 'exhausted';
+  readonly reason: 'finish' | 'exhausted' | 'all-pairs';
   readonly winner: number | null;
   readonly pairs: boolean;
   readonly okey: boolean;
@@ -232,10 +232,18 @@ function transition(
     if (table.phase !== 'over') return illegal;
     if (!validateOnly) {
       if (!isOrder(facts)) return badFacts;
-      const next = opening(facts, (table.first + 1) % seats);
+      const replay = table.result?.reason === 'all-pairs';
+      const next = opening(
+        facts,
+        replay ? table.first : (table.first + 1) % seats,
+      );
       hands = next.hands;
       stock = next.stock;
-      table = { ...table, ...next.table, hand: table.hand + 1 };
+      table = {
+        ...table,
+        ...next.table,
+        hand: replay ? table.hand : table.hand + 1,
+      };
     }
   } else if (action.type === 'resign') {
     table = {
@@ -312,6 +320,20 @@ function transition(
       modes: table.modes.with(actor, rack.mode),
       mustDiscard: rack.mustDiscard,
       firstOpening: table.firstOpening || !table.rows.length,
+    };
+  }
+  if (table.phase !== 'over' && table.modes.every((mode) => mode === 'pairs')) {
+    table = {
+      ...table,
+      phase: 'over',
+      result: {
+        reason: 'all-pairs',
+        winner: null,
+        pairs: false,
+        okey: false,
+        direct: false,
+        points: [0, 0, 0, 0],
+      },
     };
   }
   table = { ...table, sizes: hands.map((h) => h.length) };
