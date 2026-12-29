@@ -12,7 +12,7 @@ Private rooms of friends, no ranking or money. At most one seat runs a modified 
 - The DO signs the roster: seat, session generation, key. Every seat signs the same START hash, which binds match id, roster, game, rules version and settings.
 - Signed input is canonical and typed: kind, room, START hash, epoch, seat, revision, action id, hash of the previous entry, payload. A vote covers the full entry hash, never only an action id.
 - An entry names the player whose action it carries (`actor`). Without that player's signed action, `actor` and `input` are null, and seats must check that the rules allow an entry nobody asked for.
-- In hidden-information games the entry carries only salted digests (`eventDigest`, `sealAction`). The 32-byte salt is fresh per value and stays with its owner. Engine entry and state hashes are never published there: with few unknown cards they can be guessed.
+- In hidden-information games the entry carries only salted digests (`eventDigest`, `sealAction`). The 32-byte salt is fresh per value and stays with its owner. One exception: the dealer of color-cards and okey certifies the move and the public table under a salt that every seat gets, and every guest recomputes it. All votes therefore cover the same public table, and two guests cannot be shown different ones. Engine entry and state hashes are never published there: with few unknown cards they can be guessed.
 - The host can stall. It cannot invent another player's move.
 
 ### 2. Per game
@@ -42,6 +42,8 @@ The same trusted dealer as in section 5, with its own hash domain `okey-view` fo
 - The dealer enters a bot's move without an ACTION. A guest accepts such an entry only for a bot that is on turn, and never a deal or a resignation. An entry can therefore never stand for a person who did not sign.
 - Every guest checks that the public table follows from the move, that its own tiles follow from the event, and that no tile lies in two places. A finish is checked from the laid-out sets.
 - The bot gets its own projection only. A modified dealer could still choose its moves with all hands in sight; this is the trust the players already place in the dealer.
+- Nobody else can show, throw or finish with a tile that the guest holds or sees elsewhere.
+- **Not prevented:** a modified dealer can let a bot finish with tiles that no guest can place, such as tiles of the pile or of the other bot. It could reach the same by stacking the deal.
 - A person who does not return ends the match without a result. No bot takes over: the dealer's device would then see and play that person's tiles.
 
 ### 6. Text before "Ready"

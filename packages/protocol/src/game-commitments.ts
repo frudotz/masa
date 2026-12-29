@@ -24,8 +24,10 @@ function sealed(
 
 /**
  * The only way to fill `ENTRY.event`. Every seat of an open game recomputes it without a salt.
- * In a hidden game it needs a fresh random 32-byte salt that never leaves the dealer. Otherwise a
- * guest finds the card by trying the few possible events. Never publish engine hashes there either.
+ * In a hidden game it needs a fresh random 32-byte salt. An event with hidden values must keep its
+ * salt with the dealer, or a guest finds the card by trying the few possible events. A dealer who
+ * certifies only what the whole table sees sends the salt to everybody, so that each vote covers
+ * the same table. Never publish engine hashes there either.
  */
 export async function eventDigest(
   sha256: Sha256,

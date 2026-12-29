@@ -3,18 +3,37 @@ import { IDBFactory } from 'fake-indexeddb';
 import { expect, test } from 'vitest';
 import { hash } from '@masa/game-engine';
 import type { Json } from '@masa/game-sdk';
-import { chooseAction } from '@masa/game-okey';
+import { chooseAction, okey } from '@masa/game-okey';
 import type { OkeyAction, OkeyView, OkeyViewEvent } from '@masa/game-okey';
 import type { Position } from '@masa/network';
 import type { Start } from '@masa/lobby';
 import { Storage } from '@masa/storage';
+import { certified } from './dealer';
 import { tableOf } from './port';
 import type { Intent, Proposal } from './port';
 import { sha, terms } from './rules';
 import { Tiles } from './tiles';
 
 const start = 'masa-json-i1-sha256-v1:' + '0'.repeat(64);
-type Detail = { view: OkeyView; event: OkeyViewEvent | null; digest: string };
+type Detail = {
+  view: OkeyView;
+  event: OkeyViewEvent | null;
+  digest: string;
+  common: string;
+};
+/** What a dealer sends to guest 1 who certifies this, with every digest right. */
+async function forge(
+  at: Position,
+  body: Proposal,
+  view: OkeyView,
+  event: OkeyViewEvent | null,
+) {
+  const common = 'a'.repeat(64);
+  const value = [at.start, at.revision, 1, view, event] as unknown as Json;
+  const digest = await hash(sha, 'okey-view', value);
+  const entry = { ...body, event: await certified(at, view, event, common) };
+  return { entry, detail: { view, event, digest, common } as never };
+}
 
 /** The dealer in seat 0 of the room and its guests, without a network. */
 class Deal {
@@ -187,15 +206,8 @@ test('a guest refuses what does not follow from the move', async () => {
     const forged = { ...honest.view.table, ...table };
     const view = { ...honest.view, table: forged };
     const happened = { ...honest.event!, table: forged, ...event };
-    const digest = await hash(sha, 'okey-view', [
-      start,
-      2,
-      1,
-      view,
-      happened,
-    ] as unknown as Json);
-    const detail = { view, event: happened, digest };
-    return guest.check(game.at, entry.body, intent, detail as never);
+    const sent = await forge(game.at, entry.body, view, happened);
+    return guest.check(game.at, sent.entry, intent, sent.detail);
   };
   const { table } = honest.view;
   expect(await check({})).toBe(true);
@@ -230,28 +242,97 @@ test('a bot neither deals nor gives up, and nobody plays for it', async () => {
     phase: 'over' as const,
     end: { reason: 'resignation' as const, winners: [0, 2, 3] },
   };
-  const forged = [
-    { ...view, table },
-    { ...event!, table, action: { type: 'resign' }, drawn: null },
-  ];
-  const digest = await hash(sha, 'okey-view', [
-    start,
-    game.at.revision,
-    1,
-    ...forged,
-  ] as unknown as Json);
   const body = {
     ...entry.body,
     result: { winners: [0, 1, 6] },
   } as unknown as Proposal;
-  expect(
-    await guest.check(game.at, body, null, {
-      view: forged[0],
-      event: forged[1],
-      digest,
-    } as never),
-  ).toBe(false);
+  const sent = await forge(
+    game.at,
+    body,
+    { ...view, table },
+    { ...event!, table, action: { type: 'resign' }, drawn: null },
+  );
+  expect(await guest.check(game.at, sent.entry, null, sent.detail)).toBe(false);
   // A person cannot throw or draw in the place of a bot.
   const { intent, opening } = await game.sign(guest, { type: 'draw' });
   expect(await game.entry(intent, opening)).toBeNull();
+});
+
+test('two guests cannot be shown different tables for one entry', async () => {
+  const game = new Deal(3);
+  const { at } = game;
+  const entry = (await game.entry())!;
+  const { view } = entry.detail(1);
+  const free = Array.from({ length: 104 }, (_, tile) => tile).find(
+    (tile) => tile !== view.table.indicator && !view.hand.includes(tile),
+  )!;
+  const other = { ...view, table: { ...view.table, indicator: free } };
+  const sent = await forge(at, entry.body, other, null);
+  const guest = game.ports[1]!;
+  // The deal is possible, but the others vote on an entry for another table.
+  expect(await guest.check(at, sent.entry, null, sent.detail)).toBe(true);
+  expect(await guest.check(at, entry.body, null, sent.detail)).toBe(false);
+  const { common } = entry.detail(1);
+  const mixed = { ...(sent.detail as Detail), common } as never;
+  expect(await guest.check(at, entry.body, null, mixed)).toBe(false);
+});
+
+test('a bot cannot show or finish with a tile that the guest holds', async () => {
+  // A bot begins, and the guest is to hold the other copy of the indicator.
+  let game = await deal(2, 1);
+  const twin = () => (game.table.indicator + 52) % 104;
+  while (!game.ports[1]!.view!.hand.includes(twin())) game = await deal(2, 1);
+  const guest = game.ports[1]!;
+  const view = guest.view!;
+  const act = async (action: OkeyAction, own: OkeyView) => {
+    const hands = own.table.sizes.map((size, seat) =>
+      seat === own.seat
+        ? own.hand
+        : action.type === 'finish' && seat === 1
+          ? [...action.sets.flat(), action.tile].sort((a, b) => a - b)
+          : Array<number>(size).fill(seat === 1 ? twin() : 105),
+    );
+    const next = okey.decide(
+      { kind: 'full', table: own.table, hands, stock: [105] },
+      action,
+      { actor: own.table.players[1]! },
+      null,
+    );
+    if (!next.ok) throw new Error(next.code);
+    const { table } = next.value;
+    const event = { ...next.value, kind: 'view', actor: 1, action };
+    const seen = { ...event, table, drawn: null, hand: null } as never;
+    const body = { event: '', result: null } as unknown as Proposal;
+    const sent = await forge(
+      game.at,
+      body,
+      okey.reduceView(own, seen, 0),
+      seen,
+    );
+    return guest.check(game.at, sent.entry, null, sent.detail);
+  };
+  expect(game.table.turn).toBe(1);
+  expect(await act({ type: 'show' }, view)).toBe(false);
+  // The same move is possible if the guest does not hold that tile.
+  const spare = Array.from({ length: 104 }, (_, tile) => tile).find(
+    (tile) => !view.hand.includes(tile) && tile !== view.table.indicator,
+  )!;
+  const without = view.hand
+    .map((tile) => (tile === twin() ? spare : tile))
+    .sort((a, b) => a - b);
+  guest.view = { ...view, hand: without };
+  expect(await act({ type: 'show' }, guest.view)).toBe(true);
+  // Seven pairs that this guest sees nowhere, and a last tile.
+  const pairs = Array.from({ length: 52 }, (_, face) => [face, face + 52])
+    .filter((pair) =>
+      pair.every(
+        (tile) => !view.hand.includes(tile) && tile !== view.table.indicator,
+      ),
+    )
+    .slice(0, 8);
+  guest.view = view;
+  const finish = (tile: number) =>
+    act({ type: 'finish', tile, sets: pairs.slice(0, 7) }, view);
+  expect(await finish(pairs[7]![0]!)).toBe(true);
+  expect(await finish(view.hand[0]!)).toBe(false);
 });
