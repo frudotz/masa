@@ -2,7 +2,7 @@
 
 Amaç: elindeki taşları masaya açıp bitirmek ve eller boyunca en az puanı toplamak.
 
-- Dört kişi, dokuz el oynar. Başlayana 22, ötekilere 21 taş dağıtılır. Başlayan yalnız bir taş atar.
+- Dört kişi oynar. Maç dokuz eldir, masa isterse beş ya da üç. Başlayana 22, ötekilere 21 taş dağıtılır. Başlayan yalnız bir taş atar.
 - Sıran gelince ortadan bir taş çeker ya da solundaki oyuncunun son attığı taşı alırsın. Sonunda sağına bir taş atarsın.
 - Göstergenin aynı renkten bir büyüğü okeydir ve her taşın yerine geçer. Gösterge 13 ise okey 1 olur.
 - Elini açmak için seri ve aynı sayı perlerin toplamı en az 101 olmalı. Ya da en az beş çift açarsın.
@@ -10,7 +10,7 @@ Amaç: elindeki taşları masaya açıp bitirmek ve eller boyunca en az puanı t
 - Açtıktan sonra yeni per indirebilir, masadaki bütün perlere taş işleyebilir, okeyin yerine gerçek taşı koyup okeyi alabilirsin.
 - Son taşını atan eli bitirir ve 101 puan düşer. Açmış olanlara ellerinde kalan sayılar, açmamış olanlara 202 yazılır.
 - Okey atarak, çiftle ya da kimse açmamışken tek seferde açıp bitirmek puanları ikiye katlar.
-- Dokuz elin sonunda toplamı en az olan kazanır.
+- Son elin sonunda toplamı en az olan kazanır.
 
 ## Karıştırılanlar
 

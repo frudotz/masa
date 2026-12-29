@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Options } from '@masa/game-sdk';
   import type { MessageKey } from '@masa/i18n';
   import { Button, Notice, TextField } from '@masa/ui/components';
   import {
@@ -7,9 +8,11 @@
     getGameById,
     hasTiles,
   } from '../catalog/games';
+  import { defaultRules } from '../catalog/questions';
   import GameChooser from '../components/GameChooser.svelte';
   import NetworkChoice from '../components/NetworkChoice.svelte';
   import RoomLayout from '../components/RoomLayout.svelte';
+  import RuleChoice from '../components/RuleChoice.svelte';
   import RulesLink from '../components/RulesLink.svelte';
   import type { TableSeat } from '../components/RoomTable.svelte';
   import {
@@ -46,12 +49,15 @@
   let people = $state(1);
   /** The size of the table, in a game that knows more than one. */
   let wanted = $state(0);
+  /** The house rules that differ from the usual ones of the game. */
+  let chosen = $state.raw<Options>({});
   let choosing = $state(false);
   let name = $state('');
   let creating = $state(false);
   let saved = $state(false);
   let error = $state.raw<ReturnType<typeof roomErrorMessage> | null>(null);
 
+  const rules = $derived({ ...defaultRules(game.questions), ...chosen });
   const chairs = $derived(chairsFor(game, Math.max(people, wanted)));
   const otherSize = $derived(
     game.chairs?.find((size) => size !== chairs && size >= people),
@@ -92,6 +98,7 @@
     added = 1;
     people = 1;
     wanted = 0;
+    chosen = {};
     saved = false;
     error = null;
     if (getGameById(id))
@@ -114,7 +121,7 @@
     creating = true;
     error = null;
     try {
-      await createRoom(game.gameId);
+      await createRoom(game.gameId, rules);
     } catch (reason) {
       error = roomErrorMessage(reason);
     } finally {
@@ -139,8 +146,16 @@
     >
       {t('roomChangeGame')}
     </Button>
-    <RulesLink {game} />
+    <RulesLink {game} {rules} />
   {/snippet}
+
+  {#if game.questions}
+    <RuleChoice
+      questions={game.questions}
+      {rules}
+      onchange={(next) => (chosen = next)}
+    />
+  {/if}
 
   {#if !ROOM_SERVICE}
     <p class="state" data-testid="online-off">{t('onlineOff')}</p>
@@ -194,8 +209,8 @@
       testId="room-start"
       onclick={() =>
         people > 1
-          ? startShared(game.gameId, people, bots)
-          : startBots(game.gameId, count)}
+          ? startShared(game.gameId, people, bots, rules)
+          : startBots(game.gameId, count, rules)}
     >
       {count < game.minPlayers
         ? t('roomNeedOne')

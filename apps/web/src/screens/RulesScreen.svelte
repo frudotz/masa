@@ -1,9 +1,12 @@
 <script lang="ts">
+  import type { Options } from '@masa/game-sdk';
   import type { MessageKey } from '@masa/i18n';
   import { GAME_CATALOG, getGameById } from '../catalog/games';
+  import { defaultRules } from '../catalog/questions';
   import GamePreview from '../components/GamePreview.svelte';
   import Link from '../components/Link.svelte';
   import Page from '../components/Page.svelte';
+  import RuleChoice from '../components/RuleChoice.svelte';
   import RulesText from '../components/RulesText.svelte';
   import { tLocale } from '../lib/i18n';
   import { preferences } from '../lib/preferences/preferences';
@@ -17,6 +20,15 @@
   ): string => tLocale($preferences.locale, key, params);
 
   const game = $derived(gameId === null ? undefined : getGameById(gameId));
+  /** Questions with a text for each answer. */
+  const forms = $derived(
+    game?.questions?.filter(({ option }) => option.id === 'form') ?? [],
+  );
+  let chosen = $state.raw<Options>({});
+  const rules = $derived({ ...defaultRules(forms), ...chosen });
+  $effect(() => {
+    if (gameId) chosen = {};
+  });
   const others = $derived(GAME_CATALOG.filter((other) => other !== game));
 </script>
 
@@ -43,7 +55,17 @@
 >
   {#if game}
     <div class="picture"><GamePreview gameId={game.gameId} /></div>
-    {#key game}<RulesText gameId={game.gameId} />{/key}
+    {#if forms.length}
+      <div class="form">
+        <RuleChoice
+          questions={forms}
+          {rules}
+          title={false}
+          onchange={(next) => (chosen = next)}
+        />
+      </div>
+    {/if}
+    {#key game}<RulesText gameId={game.gameId} {rules} />{/key}
     <nav aria-label={t('rulesOthers')}>{@render games()}</nav>
   {:else}
     {@render games()}
@@ -58,6 +80,9 @@
     margin: -22px -70px 14px 22px;
     rotate: 3deg;
     filter: drop-shadow(0 6px 5px rgb(18 50 43 / 0.34));
+  }
+  .form {
+    margin-bottom: 16px;
   }
   ul {
     display: grid;

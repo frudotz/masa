@@ -11,7 +11,7 @@ Goal: sink all of your rival’s ships before they sink yours.
 
 ## Often mixed up
 
-- A hit does not give you another shot. The turn passes to your rival.
+- A hit does not give you another shot, unless the table chose so. Then you go on until a miss.
 - Nobody says which ship went down, but the squares you hit show its length.
 - A player who gave a false answer or does not open the fleet cannot win.
 - Ships cannot be moved once the game has started.

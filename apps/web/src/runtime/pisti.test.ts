@@ -88,7 +88,10 @@ test.each([2, 3, 4])(
     expect([...kinds].sort()).toEqual(['deal', 'pişti', 'play']);
     const tables = game.ports.map(({ view }) => JSON.stringify(view!.table));
     expect(new Set(tables).size).toBe(1);
-    expect(game.table.end.winners).toHaveLength(people === 2 ? 1 : 2);
+    // Equal scores at the end share the win.
+    const [one, two] = game.table.scores;
+    const sides = one === two ? 2 : 1;
+    expect(game.table.end.winners).toHaveLength(sides * (people === 2 ? 1 : 2));
   },
   60000,
 );

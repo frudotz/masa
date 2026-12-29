@@ -11,6 +11,7 @@ import {
 import type {
   Move,
   Okey101Action,
+  Okey101Options,
   Okey101State,
   Okey101View,
   Okey101ViewEvent,
@@ -191,8 +192,9 @@ export class Yuzbir extends Dealer<Okey101View, Okey101ViewEvent> {
   }
   protected isDeal({ table }: Okey101View) {
     const { first } = this.table;
+    const options = this.table.options as Okey101Options;
     const { players } = table;
-    const fresh = okey101.create({ players, first }, everyTile).table;
+    const fresh = okey101.create({ players, first, options }, everyTile).table;
     return (
       canonical(table) === canonical({ ...fresh, indicator: table.indicator })
     );

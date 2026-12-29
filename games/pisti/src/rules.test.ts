@@ -12,7 +12,6 @@ import {
 import {
   cards,
   chooseAction,
-  defaultTarget,
   cardPoints,
   isJack,
   legalActions,
@@ -67,7 +66,7 @@ it('deals four each and four to the centre in two and four player hands', () => 
     pileSize: 4,
     stock: 40,
     sizes: [4, 4],
-    target: defaultTarget,
+    target: 101,
     turn: 0,
     faceUp: [11],
   });

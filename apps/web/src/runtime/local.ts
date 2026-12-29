@@ -1,5 +1,5 @@
 import type { Storage } from '@masa/storage';
-import type { Json } from '@masa/game-sdk';
+import type { Json, Options } from '@masa/game-sdk';
 import {
   commitFleet,
   chairs,
@@ -12,6 +12,7 @@ import {
   layout,
   legal,
   name,
+  optionsFor,
   player,
   rollFacts,
   rotate,
@@ -29,6 +30,8 @@ type RecordOfPlay = {
   game: GameId;
   people: readonly Person[];
   first: number;
+  /** Missing in a match that was saved before there was a choice. */
+  options?: Options;
   order: readonly number[];
   tally: readonly number[];
   save: Save;
@@ -38,8 +41,9 @@ export function addWin(
   game: GameId,
   tally: readonly number[],
   result: Result | null,
+  options?: Options,
 ) {
-  if (!result || !isWon(game, tally.length, result)) return tally;
+  if (!result || !isWon(game, tally.length, result, options)) return tally;
   return tally.map(
     (wins, seat) => wins + Number(result.winners.includes(seat)),
   );
@@ -58,6 +62,7 @@ export class Local {
     store: Storage,
     game: GameId,
     people: readonly Person[],
+    options = optionsFor(game)!,
     first = 0,
     tally = people.map(() => 0) as readonly number[],
   ) {
@@ -73,6 +78,7 @@ export class Local {
       salt(),
       order,
       first,
+      options,
       isDealt(game) ? shuffle(game) : null,
     );
     const record = {
@@ -81,6 +87,7 @@ export class Local {
       order,
       tally,
       first,
+      options,
       save: await engine.save(),
     };
     await store.update(localKey, () => record);
@@ -90,21 +97,36 @@ export class Local {
     const record = await store.update<RecordOfPlay>(localKey);
     if (!record) return null;
     const { game, save, order, first } = record;
+    const options = optionsFor(game, record.options);
+    if (!options) return null;
     return new Local(
       store,
-      await Engine.create(game, save.head.matchId, order, first, null, save),
-      record,
+      await Engine.create(
+        game,
+        save.head.matchId,
+        order,
+        first,
+        options,
+        null,
+        save,
+      ),
+      { ...record, options },
     );
   }
+  /** The same game keeps its rules, another one begins with its own defaults. */
   rematch(game = this.record.game) {
     const { people, first, tally } = this.record;
     return Local.start(
       this.store,
       game,
       people,
+      game === this.record.game ? this.options : optionsFor(game)!,
       (first + 1) % people.length,
       tally,
     );
+  }
+  get options() {
+    return this.record.options ?? optionsFor(this.record.game)!;
   }
   get result() {
     return this.engine.result();
@@ -210,6 +232,7 @@ export class Local {
       matchId,
       order,
       this.record.first,
+      this.options,
       null,
       save,
     );
@@ -217,7 +240,7 @@ export class Local {
     const next = {
       ...this.record,
       save: await candidate.save(),
-      tally: addWin(game, tally, candidate.result()),
+      tally: addWin(game, tally, candidate.result(), this.options),
     };
     await this.store.update<RecordOfPlay>(localKey, (old) => {
       if (old?.save.checkpointHash !== save.checkpointHash)

@@ -1,3 +1,4 @@
+import { readOptions } from '@masa/game-sdk';
 import type { GameModule, Outcome, Viewer } from '@masa/game-sdk';
 import { isWinningLayout, solvePairs, solveSets } from './sets';
 import {
@@ -8,9 +9,10 @@ import {
   okeyFace,
   tileCount,
 } from './tiles';
+import { defaultOptions, okeyOptions } from './options';
+import type { OkeyOptions } from './options';
 
 export const seats = 4;
-export const startingPoints = 20;
 /** Completed turns after which a hand ends without a winner. */
 export const turnLimit = 500;
 /** Hands after which the match ends on the current score. */
@@ -21,6 +23,9 @@ export type OkeyConfig = {
   readonly players: readonly string[];
   /** The seat that gets fifteen tiles in the first hand. */
   readonly first?: number;
+  /** The house rules. */
+  readonly options?: OkeyOptions;
+  /** Another number than the rules offer, for short matches in tests. */
   readonly points?: number;
 };
 export type OkeyAction =
@@ -419,9 +424,18 @@ export const okey: GameModule<
   OkeyConfig,
   readonly number[]
 > = {
-  manifest: { id: 'okey', version: 1, information: 'hidden' },
-  create({ players, first = 0, points = startingPoints }, order) {
+  manifest: {
+    id: 'okey',
+    version: 1,
+    information: 'hidden',
+    options: okeyOptions,
+  },
+  create(
+    { players, first = 0, options = defaultOptions, points = options.points },
+    order,
+  ) {
     if (
+      !readOptions(okeyOptions, options) ||
       players.length !== seats ||
       new Set(players).size !== seats ||
       ![...players].every(

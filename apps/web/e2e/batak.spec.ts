@@ -15,6 +15,26 @@ async function until(page: Page, target?: string) {
   }
   throw new Error('No move');
 }
+/** The table hears of a new size with the next frame, which the clock of the test does not move. */
+async function resize(page: Page, width: number, height: number) {
+  const heard = page.evaluate(
+    (to) =>
+      new Promise<void>((resolve) => {
+        const look = () => innerWidth === to.width && innerHeight === to.height;
+        if (look()) return resolve();
+        const listen = () => {
+          if (!look()) return;
+          removeEventListener('resize', listen);
+          resolve();
+        };
+        addEventListener('resize', listen);
+      }),
+    { width, height },
+  );
+  await page.setViewportSize({ width, height });
+  await heard;
+  await page.clock.runFor(100);
+}
 async function accessible(page: Page) {
   const { violations } = await new AxeBuilder({ page })
     .setLegacyMode()
@@ -40,8 +60,7 @@ test.describe('Batak', () => {
       [844, 390],
       [1280, 800],
     ] as const) {
-      await page.setViewportSize({ width, height });
-      await page.clock.runFor(100);
+      await resize(page, width, height);
       const reachable = () =>
         cards(page).evaluateAll((all) =>
           all.map((el) => {
@@ -186,5 +205,155 @@ test.describe('Batak', () => {
     await accessible(page);
     await page.getByTestId('result-again').click();
     await expect(cards(page)).toHaveCount(13);
+  });
+  test('the rules are chosen by keyboard, in both languages and at every width', async ({
+    page,
+  }) => {
+    await page.goto('./play/batak');
+    const choice = page.getByTestId('rule-choice');
+    await expect(choice.getByRole('radio', { checked: true })).toHaveCount(2);
+    await expect(page.getByTestId('rule-form-auction')).toBeChecked();
+    await expect(page.getByTestId('rule-hands-11')).toBeChecked();
+    for (const [width, height] of [
+      [320, 568],
+      [568, 320],
+      [390, 844],
+      [844, 390],
+      [1280, 800],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      const lines = await choice.locator('label').evaluateAll((all) =>
+        all.map((label) => {
+          const { x, y, right, height, width } = label.getBoundingClientRect();
+          return { x, y, right, small: height < 44 || width < 44 };
+        }),
+      );
+      expect(lines.some(({ small }) => small)).toBe(false);
+      expect(Math.max(...lines.map(({ right }) => right))).toBeLessThanOrEqual(
+        width,
+      );
+      expect(new Set(lines.map(({ y }) => Math.round(y))).size).toBe(2);
+    }
+    await page.getByTestId('rule-form-auction').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('radio', { name: 'Eşli' })).toBeChecked();
+    await expect(page.getByTestId('rule-hint')).toContainText('eş olur');
+    await accessible(page);
+    // The rules in the dialog are those of the chosen form.
+    await page.getByTestId('rules-open').click();
+    await expect(page.getByTestId('rules-dialog')).toContainText(
+      'İki eşin birlikte',
+    );
+    await page.keyboard.press('Escape');
+    await page.goto('./rules/batak');
+    await page.getByTestId('rule-form-spades').check();
+    await expect(page.getByTestId('rules-text')).toContainText('koz hep maça');
+    await page.goto('./');
+    await page.getByTestId('home-language').click();
+    await page.getByTestId('home-game-batak').click();
+    await expect(page.getByRole('radio', { name: 'Pairs' })).toBeVisible();
+    await accessible(page);
+  });
+  test('Koz Maça: everybody promises once, and five deals end the match', async ({
+    page,
+  }) => {
+    await page.goto('./play/batak');
+    await page.getByTestId('rule-form-spades').check();
+    await page.getByTestId('rule-hands-5').check();
+    await page.getByTestId('room-start').click();
+    await until(page, 'bid');
+    await expect(page.getByTestId('batak-pass')).toHaveCount(0);
+    await expect(page.getByTestId('batak-form')).toHaveText('Koz maça');
+    await page.getByRole('button', { name: 'Artır' }).press('Enter');
+    await expect(page.getByTestId('batak-bid')).toHaveText('2 diyorum');
+    await page.getByTestId('batak-bid').press('Enter');
+    await until(page, 'play');
+    await expect(page.getByTestId('batak-contract')).toContainText('Koz maça');
+    await expect(page.getByTestId('batak-rival-0')).toContainText('/ 2');
+    await accessible(page);
+    // A saved match remembers its rules.
+    await page.reload();
+    await expect(page.getByTestId('batak-form')).toHaveText('Koz maça');
+    expect(await playBatak(page)).toBeGreaterThan(60);
+    await expect(page.getByTestId('result-reason')).toContainText('5 el');
+    await accessible(page);
+    await page.getByTestId('result-again').click();
+    await until(page, 'bid');
+    await expect(page.getByTestId('batak-form')).toHaveText('Koz maça');
+    await expect(page.locator('.round')).toContainText('/ 5');
+  });
+  test('pairs: the taker plays the open hand of the partner, also by keyboard', async ({
+    page,
+  }) => {
+    await page.goto('./play/batak');
+    await page.getByTestId('rule-form-pairs').check();
+    await page.getByTestId('rule-hands-5').check();
+    await page.getByTestId('room-start').click();
+    await until(page, 'bid');
+    await expect(page.getByTestId('batak-bid')).toHaveText('8 diyorum');
+    const raise = page.getByRole('button', { name: 'Artır' });
+    for (let n = 0; n < 5; n++) await raise.press('Enter');
+    await page.getByTestId('batak-bid').press('Enter');
+    await until(page, 'trump');
+    await expect(page.getByTestId('batak-open')).toHaveCount(0);
+    await page.getByTestId('batak-trump').first().press('Enter');
+    await until(page, 'play');
+    const open = page.getByTestId('batak-open');
+    const ids = (name: string) =>
+      page
+        .locator(`[${name}]`)
+        .evaluateAll(
+          (all, name) => all.map((el) => Number(el.getAttribute(name))).sort(),
+          name,
+        );
+    const partner = await ids('data-open');
+    const own = await ids('data-card');
+    expect(partner).toHaveLength(13);
+    expect(partner.filter((card) => own.includes(card))).toEqual([]);
+    await expect(open).toHaveAttribute('aria-label', /açık eli: .*maça/i);
+    await page.locator(BATAK_OFFERS).first().press('Enter');
+    await until(page, 'play');
+    // Now the cards of the partner lie below, and the own ones wait above.
+    await expect(page.getByTestId('turn')).toHaveText('Eşinin elinden oyna.');
+    expect(await ids('data-card')).toEqual(partner);
+    expect(await ids('data-open')).toHaveLength(12);
+    for (const [width, height] of [
+      [320, 568],
+      [568, 320],
+      [390, 844],
+      [740, 360],
+      [844, 390],
+      [1280, 800],
+    ] as const) {
+      await resize(page, width, height);
+      const [laid, sheet, round, hand] = await Promise.all(
+        [
+          '[data-testid="batak-open"]',
+          '[data-testid="batak-sheet"]',
+          '.round',
+          '[data-testid="batak-hand"]',
+        ].map((item) =>
+          page.locator(item).evaluate((el) => {
+            const { left, right, top, bottom } = el.getBoundingClientRect();
+            return { left, right, top, bottom };
+          }),
+        ),
+      );
+      const where = `${width}x${height}`;
+      expect(laid!.top, where).toBeGreaterThanOrEqual(0);
+      expect(laid!.left, where).toBeGreaterThanOrEqual(round!.right);
+      expect(laid!.right, where).toBeLessThanOrEqual(sheet!.left + 3);
+      expect(laid!.bottom, where).toBeLessThan(hand!.top);
+      // The rival on the left begins below the line about the round, or beside it.
+      const left = (await page.getByTestId('batak-rival-3').boundingBox())!;
+      if (left.x < round!.right)
+        expect(left.y, where).toBeGreaterThanOrEqual(round!.bottom - 1);
+    }
+    await accessible(page);
+    expect(await playBatak(page)).toBeGreaterThan(60);
+    const heads = page.getByTestId('batak-sheet').locator('thead th');
+    await expect(heads).toHaveText(['Biz', 'Onlar']);
+    await expect(page.getByTestId('result-reason')).toContainText('5 el');
+    await accessible(page);
   });
 });

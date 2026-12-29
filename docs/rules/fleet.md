@@ -53,10 +53,14 @@ west  A B C D E F G H I J       east  A B C D E F G H I J
 1. **Placing.** Each player sends a commitment to the whole layout, in any order, once. Play starts
    when both are there. From then on nobody can move a ship without being found out at the end.
 2. **Shots.** The first seat in the room config begins. Seats take turns one shot at a time, **whatever
-   the answer**. So a false answer never changes whose turn it was. No cell twice.
+   the answer** (`hit`: `pass`, the default). No cell twice.
+   Where the table chose `hit`: `again`, a seat shoots until a miss or until nothing is left to hit. The
+   turn then follows from the answers: a false miss takes a shot away, a false hit gives one. Like every
+   false answer it is found after the match, and a player who gave one never wins. The other shots of a turn
+   after a false hit prove nothing in the check, because without it the turn had ended.
 3. **Answers.** The owner says `miss`, `hit` or `sunk`. `sunk` means that this shot found the last cell
    of a ship. Which ship is not said, but the hits show its length.
-4. **End of play.** At the end of a round, when the answers say that a whole fleet is sunk
+4. **End of play.** At the end of a round, one turn each, when the answers say that a whole fleet is sunk
    (`sunk`), or after all 100 cells of both seas (`no-targets`, impossible unless somebody broke a rule). If both
    fleets go down in one round, the players share the win.
 5. **Resigning** is possible at any time during play, also out of turn. The check still follows.
@@ -86,7 +90,7 @@ The verdict names one `fault` per seat, the first in this check: `false-answer` 
 never show it as the result.
 
 A win against a rule breaker is **proven** when that player resigned, or when the honest player's shots
-cover every cell of the opened fleet, whatever the answers said.
+cover every cell of the opened fleet, whatever the answers said. Shots that a false hit gave away do not count (rule 2).
 
 Our readings where the ADR leaves room:
 

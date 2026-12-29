@@ -2,8 +2,12 @@
   import {
     batak,
     cards,
-    handLimit,
+    forcedBid,
+    formOf,
     legalActions,
+    openSeat,
+    optionsOf,
+    tricksOf,
     type BatakAction,
     type BatakView,
     type BatakViewEvent,
@@ -21,7 +25,8 @@
   import { offerFocus } from '../hands';
   import { Playback, pause } from '../playback.svelte';
   import type { TableProps } from '../types';
-  import { cardName, fan, reason, sorted, suitNames } from './hand';
+  import { cardName, fan, openLayout, reason, sorted, suitNames } from './hand';
+  import OpenHand from './OpenHand.svelte';
   import Sheet from './Sheet.svelte';
   import Trick from './Trick.svelte';
   import Result from './Result.svelte';
@@ -83,14 +88,37 @@
   const ready = $derived(!busy && !sending && !play.moving);
   const ask = $derived(
     ready && moves.length
-      ? moves[0]!.type === 'pass'
+      ? table.phase === 'bidding'
         ? 'bid'
         : moves[0]!.type
       : null,
   );
   const W = $derived(innerWidth.current ?? 1280);
   const H = $derived(innerHeight.current ?? 800);
-  const hand = $derived(sorted(stage.hand));
+  /** The open hand in pairs. Its cards come down to where one plays when it is their turn. */
+  const opened = $derived(openSeat(table));
+  const lent = $derived(opened !== null && mine && table.from === opened);
+  const hand = $derived(sorted(lent ? table.open! : stage.hand));
+  const spread = $derived(lent ? stage.hand : (table.open ?? []));
+  const spreadSide = $derived(
+    opened === null ? 0 : (((opened - me + 4) % 4) as 0 | 1 | 2 | 3),
+  );
+  const laid = $derived(openLayout(W, H, spreadSide === 2, spread));
+  const listed = (held: readonly number[]) =>
+    sorted(held)
+      .map((card) => cardName(t, card))
+      .join(', ');
+  const formName = $derived(
+    t(
+      (
+        {
+          auction: 'batakFormAuction',
+          pairs: 'batakFormPairs',
+          spades: 'batakFormSpades',
+        } as const
+      )[formOf(table)],
+    ),
+  );
   const layout = $derived(fan(W, H, Math.max(1, hand.length)));
   const sides = ['near', 'right', 'far', 'left'];
   const auction = $derived(
@@ -102,10 +130,15 @@
       return t(winner === seat && !shared ? 'batakYouWon' : 'batakWinner', {
         player: shortName(names[winner]!, 14),
       });
+    if (opened === me && !shared && !play.moving && table.turn !== me)
+      return table.from === me
+        ? t('batakOpenOther')
+        : t('turnOf', { player: shortName(names[table.turn]!, 14) });
     if (!mine || play.moving)
       return t('turnOf', { player: shortName(names[table.turn]!, 14) });
     if (table.phase === 'bidding') return t('batakAsk');
     if (table.phase === 'trump') return t('batakChoose');
+    if (lent) return t('batakOpenTurn');
     if (!table.trick.length) return t('batakLead');
     return shared ? t('turnOf', { player: names[me]! }) : t('turnYou');
   });
@@ -143,15 +176,24 @@
     const player = names[actor]!;
     if (action.type === 'play') {
       fresh = action.card;
-      const trick = [...before.table.trick, { seat: actor, card: action.card }];
+      const { seat: from } = after.table.played.at(-1)!;
+      const trick = [...before.table.trick, { seat: from, card: action.card }];
       stage = {
         ...after,
-        table: { ...before.table, trick, sizes: after.table.sizes },
+        table: {
+          ...before.table,
+          trick,
+          sizes: after.table.sizes,
+          ...(after.table.open && { open: after.table.open }),
+        },
       };
       note = t('cardsPlayed', { player, card: cardName(t, action.card) });
       playSound('card', 0.12);
       if (trick.length === 4) {
-        winner = after.table.turn;
+        // Whose packet grew. In pairs the one on turn can be the partner of the winner.
+        winner = after.table.tricks.findIndex(
+          (n, i) => n !== before.table.tricks[i],
+        );
         await pause(1350);
         swept = way(winner);
         playSound('deal');
@@ -254,38 +296,69 @@
     <Result
       {table}
       names={namesHere}
-      own={!shared && seat === table.bidder}
+      own={shared ? null : seat}
       {me}
       busy={!ask}
       ondeal={() => send({ type: 'deal' })}
     />
   {:else}
-    <div class="sheet"><Sheet {table} names={namesHere} small /></div>
+    <div class="sheet">
+      <Sheet {table} names={namesHere} own={shared ? null : seat} small />
+    </div>
     <div class="round">
-      {t('batakHand', { hand: table.hand, limit: handLimit })}
+      <span data-testid="batak-form">{formName}</span>
+      {t('batakHand', { hand: table.hand, limit: optionsOf(table).hands })}
     </div>
     {#each sides as side, i (side)}
       {const owner = $derived((me + i) % 4)}
       {const count = $derived(table.tricks[owner]!)}
       {const saying = $derived(
-        table.bidder === owner
-          ? table.bid
-          : table.passed.includes(owner)
-            ? t('batakPass')
-            : calls[owner],
+        table.declared
+          ? table.declared[owner]
+          : table.bidder === owner
+            ? table.bid
+            : table.passed.includes(owner)
+              ? t('batakPass')
+              : calls[owner],
       )}
       <div
         class={[
           'seat',
           side,
-          { active: table.turn === owner && winner === null && !play.moving },
+          {
+            active:
+              (table.from ?? table.turn) === owner &&
+              winner === null &&
+              !play.moving,
+            shows: owner === opened,
+          },
         ]}
         data-seat={owner}
         data-testid="batak-rival-{owner}"
       >
         {#if i}
-          <div class="backs"><PackFan count={table.sizes[owner]!} /></div>
-          <b>{shortName(names[owner]!, 12)}</b>
+          {#if owner === opened}
+            <div
+              class="spread"
+              style:--slip="{laid.size}px"
+              style:--columns={laid.columns}
+            >
+              <OpenHand
+                cards={spread}
+                label={t(lent ? 'batakYourCards' : 'batakOpenHand', {
+                  player: names[owner]!,
+                  cards: listed(spread),
+                })}
+              />
+            </div>
+          {:else}
+            <div class="backs"><PackFan count={table.sizes[owner]!} /></div>
+          {/if}
+          <b>
+            {lent && owner === opened
+              ? t('batakYourHand')
+              : shortName(names[owner]!, 12)}
+          </b>
           <span class="sr-only">
             {t('cardsCount', { count: table.sizes[owner]! })}
           </span>
@@ -318,7 +391,11 @@
               </span>
             {/if}
             <strong>
-              {count}{table.bidder === owner ? ' / ' + table.bid : ''}
+              {count}{table.declared
+                ? ' / ' + table.declared[owner]
+                : table.bidder === owner && opened === null
+                  ? ' / ' + table.bid
+                  : ''}
             </strong>
           </div>
         {/if}
@@ -327,23 +404,29 @@
     <div class={['middle', { swept }]} style:--to={swept} data-winner={winner}>
       {#if auction}
         <div class="auction">
-          <h2>{t('batakBid')}{table.bid ? ' ' + table.bid : ''}</h2>
+          <h2>
+            {t(table.declared ? 'batakPromise' : 'batakBid')}{table.bid
+              ? ' ' + table.bid
+              : ''}
+          </h2>
           {#if table.bidder !== null}<p>
               {table.passed.length === 4
-                ? t('batakForced')
+                ? t('batakForced', { bid: forcedBid(table) })
                 : namesHere[table.bidder]}
             </p>{/if}
           {#if table.phase === 'bidding' && bid}
             <div class="options">
-              <button
-                type="button"
-                class="pass"
-                data-testid="batak-pass"
-                disabled={!ask}
-                onclick={() => send({ type: 'pass' })}
-              >
-                {t('batakPass')}
-              </button>
+              {#if !table.declared}
+                <button
+                  type="button"
+                  class="pass"
+                  data-testid="batak-pass"
+                  disabled={!ask}
+                  onclick={() => send({ type: 'pass' })}
+                >
+                  {t('batakPass')}
+                </button>
+              {/if}
               <button
                 type="button"
                 disabled={!ask || !index}
@@ -393,7 +476,14 @@
     <div class="status">
       {#if table.trump}
         <div class="contract" data-testid="batak-contract">
-          <span>{namesHere[table.bidder!]}</span><b>{table.bid}</b>
+          {#if table.bidder !== null}
+            <span>{namesHere[table.bidder]}</span>
+            <b>
+              {opened === null
+                ? table.bid
+                : tricksOf(table, table.bidder) + ' / ' + table.bid}
+            </b>
+          {/if}
           {@render pip(table.trump)}
           <span>{t('batakTrump', { suit: t(suitNames[table.trump]) })}</span>
         </div>
@@ -403,7 +493,12 @@
     <p class="sr-only" aria-live="polite" aria-atomic="true">{note} {tip}</p>
     <ul
       class="hand"
-      aria-label={t('cardsHand')}
+      aria-label={lent
+        ? t('batakOpenHand', {
+            player: names[opened!]!,
+            cards: String(hand.length),
+          })
+        : t('cardsHand')}
       data-testid="batak-hand"
       style:width="{layout.wide}px"
       style:left="{Math.floor((W - layout.wide) / 2)}px"
@@ -509,6 +604,13 @@
   .backs {
     width: var(--fan);
     filter: drop-shadow(0 2px 2px #061d1d77);
+  }
+  .spread {
+    filter: drop-shadow(0 1px 2px #061d1d99);
+  }
+  .round span {
+    display: block;
+    color: #ffdb89;
   }
   .seat b {
     max-width: 21vw;
@@ -774,8 +876,11 @@
       font-size: clamp(14px, 4vw, 22px);
     }
     .round {
-      top: 62px;
+      /* Under the menu and the chat. */
+      top: 55px;
       left: 4%;
+      line-height: 1.2;
+      text-align: left;
     }
     .sheet {
       width: 30%;
@@ -797,6 +902,19 @@
     }
     .right {
       left: 84%;
+    }
+    .left.shows,
+    .right.shows {
+      translate: none;
+    }
+    .left.shows {
+      left: 4%;
+      justify-items: start;
+    }
+    .right.shows {
+      left: auto;
+      right: 4%;
+      justify-items: end;
     }
     .seat b {
       max-width: 30vw;
@@ -848,10 +966,10 @@
     }
     .left,
     .right {
-      top: 80px;
+      top: 90px;
     }
     .round {
-      top: 56px;
+      top: 53px;
     }
     .options {
       margin-top: 6px;

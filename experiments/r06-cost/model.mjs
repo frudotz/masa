@@ -147,6 +147,10 @@ console.table([
   // MEASURE=1 corepack pnpm exec vitest run apps/web/src/runtime/runtime.test.ts -t 'workerd batak' --reporter=verbose
   // 2 people: 1887, 1887, 1888, 1893, 1893. 3: 3499, 3502, 3503, 3506, 3509. 4: 5083, 5087, 5093, 5098, 5112.
   // Humans choose as bots do. Largest match used 18 of the 40 room leases.
+  // Batak house rules (P-12) MEASURED the same way, one 11-hand match per size: pairs 1942, 3536, 5125, Koz Maça
+  // with 4 people 5034, and 5 hands of it with 2 people 869. The longest needs 18 of 40 leases. Changing a rule in
+  // the lobby sends the table note that choosing a game sends, one per guest, and every guest who was ready takes it back: 2 frames with 2 people and 4 with 4,
+  // if all were ready. No new message, request or row.
   const matches = [
     ['chess', 2, 250], ['checkers', 2, 61], ['fleet', 2, 387],
     ['color-cards', 2, 427], ['color-cards', 3, 163], ['color-cards', 4, 544],
@@ -154,6 +158,7 @@ console.table([
     ['okey', 2, 1557], ['okey', 3, 3667], ['okey', 4, 4495],
     ['okey-101', 2, 1387], ['okey-101', 3, 2622], ['okey-101', 4, 3837],
     ['batak', 2, 1888], ['batak', 3, 3503], ['batak', 4, 5093],
+    ['batak pairs', 2, 1942], ['batak pairs', 3, 3536], ['batak pairs', 4, 5125], ['batak spades', 4, 5034],
     ['pisti', 2, 1890], ['pisti', 3, 2587], ['pisti', 4, 3818],
     ['race-board', 2, 733], ['race-board', 3, 1776], ['race-board', 4, 3751],
   ]

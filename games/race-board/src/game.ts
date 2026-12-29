@@ -1,3 +1,4 @@
+import { readOptions } from '@masa/game-sdk';
 import type {
   Context,
   FullState,
@@ -12,9 +13,9 @@ import {
   trackIndex,
   trackLength,
 } from './board';
+import { defaultOptions, raceOptions } from './options';
+import type { RaceOptions } from './options';
 
-/** Rolls in one turn for a player who has pawns in the yard and none on the track. */
-export const tryLimit = 3;
 /** This many sixes in one turn end it; the last one is not played. */
 export const sixLimit = 3;
 /** After this many rounds the match ends and progress decides. */
@@ -30,7 +31,10 @@ export type RaceAction =
 
 /** A die for `roll`, the certified removal for `remove-seat`, null for everything else. */
 export type RaceFacts = number | { readonly removed: number } | null;
-export type RaceConfig = { readonly players: readonly string[] };
+export type RaceConfig = {
+  readonly players: readonly string[];
+  readonly options?: RaceOptions;
+};
 export type RaceEvent = {
   readonly seat: number;
   readonly action: RaceAction;
@@ -42,6 +46,8 @@ export type SeatStatus = 'playing' | 'resigned' | 'removed';
 export type EndReason = 'finished' | 'round-limit' | 'last-player';
 
 type Match = {
+  /** The house rules. Missing in a match from before there was a choice. */
+  readonly options?: RaceOptions;
   /** Seats in turn order, clockwise. */
   readonly players: readonly string[];
   readonly status: readonly SeatStatus[];
@@ -66,6 +72,9 @@ type Match = {
 };
 export type RaceState = Match & FullState;
 export type RaceView = Match & ViewState;
+
+export const optionsOf = (match: Match): RaceOptions =>
+  match.options ?? defaultOptions;
 
 /** Progress after moving a pawn, or null if it cannot move by this die. */
 export function destination(
@@ -159,6 +168,8 @@ function isDie(value: unknown): value is number {
 
 const ascending = (pawns: readonly number[]) =>
   [...pawns].sort((a, b) => a - b);
+const atYard = (pawns: readonly number[]) =>
+  pawns.filter((at) => at === 0).length;
 const atHome = (pawns: readonly number[]) =>
   pawns.filter((at) => at > trackLength).length;
 
@@ -208,7 +219,7 @@ function roll<M extends Match>(match: M, die: number): M {
   const own = match.pawns[match.turn]!;
   const mayTryAgain =
     match.sixes === 0 &&
-    match.misses < tryLimit - 1 &&
+    match.misses < optionsOf(match).tries - 1 &&
     own.includes(0) &&
     own.every((at) => at === 0 || at > trackLength);
   return mayTryAgain ? { ...match, misses: match.misses + 1 } : endTurn(match);
@@ -242,8 +253,14 @@ function play<M extends Match>(match: M, move: Move): M {
       rolled: null,
       end: { reason: 'finished', winners: [turn] },
     };
-  return rolled === 6
-    ? { ...next, rolled: null, sixes: sixes + 1 }
+  if (rolled === 6) return { ...next, rolled: null, sixes: sixes + 1 };
+  // A hit with a 6 brings no second extra roll.
+  const hasHit = next.pawns.some(
+    (pawns, seat) =>
+      seat !== turn && atYard(pawns) > atYard(match.pawns[seat]!),
+  );
+  return hasHit && optionsOf(match).hit === 'again'
+    ? { ...next, rolled: null }
     : endTurn(next);
 }
 
@@ -290,9 +307,14 @@ export const raceBoard: GameModule<
   RaceConfig,
   null
 > = {
-  manifest: { id: 'race-board', version: 1, information: 'open' },
+  manifest: {
+    id: 'race-board',
+    version: 1,
+    information: 'open',
+    options: raceOptions,
+  },
 
-  create({ players }, facts) {
+  create({ players, options }, facts) {
     if (
       players.length < 2 ||
       players.length > 4 ||
@@ -302,9 +324,12 @@ export const raceBoard: GameModule<
       )
     )
       throw new Error('Invalid player roster');
+    if (options && !readOptions(raceOptions, options))
+      throw new Error('Unknown options');
     if (facts !== null) throw new Error('The race takes no initial facts');
     return {
       kind: 'full',
+      ...(options && { options: { ...options } }),
       players: [...players],
       status: players.map(() => 'playing'),
       pawns: players.map(() => Array<number>(pawnCount).fill(0)),

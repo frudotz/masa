@@ -13,8 +13,15 @@ export {
   batak,
   legalActions,
   needsShuffle,
-  handLimit,
   handPoints,
+  partnerOf,
+  optionsOf,
+  formOf,
+  handSeat,
+  openSeat,
+  tricksOf,
+  minimumBid,
+  forcedBid,
   winningPlay,
   legalCards,
 } from './game';
@@ -28,3 +35,5 @@ export type {
   Table,
 } from './game';
 export { chooseAction } from './bot';
+export { batakOptions, defaultOptions } from './options';
+export type { BatakOptions } from './options';

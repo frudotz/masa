@@ -18,7 +18,7 @@ export { solve, points, validMeld } from './sets';
 export type { Meld, Plan } from './sets';
 export { applyMove, extensions } from './moves';
 export type { Row, Move, Mode, Rack } from './moves';
-export { okey101, needsShuffle, seats, defaultHands, fine } from './game';
+export { okey101, needsShuffle, seats, fine } from './game';
 export type {
   Okey101Action,
   Okey101Config,
@@ -29,3 +29,5 @@ export type {
   Table,
 } from './game';
 export { chooseAction, legalActions } from './bot';
+export { okey101Options, defaultOptions } from './options';
+export type { Okey101Options } from './options';

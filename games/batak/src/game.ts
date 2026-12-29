@@ -1,13 +1,19 @@
+import { readOptions } from '@masa/game-sdk';
 import type { GameModule, Outcome, Viewer } from '@masa/game-sdk';
 import { isOrder, suits, suitOf, strength } from './cards';
 import type { Suit } from './cards';
+import { batakOptions, defaultOptions } from './options';
+import type { BatakOptions } from './options';
 
-export const handLimit = 11;
 const seats = [0, 1, 2, 3];
 const next = (seat: number) => (seat + 1) % 4;
+/** In pairs the one opposite. */
+export const partnerOf = (seat: number) => (seat + 2) % 4;
+const sideOf = (seat: number) => seat % 2;
 export type BatakConfig = {
   readonly players: readonly string[];
   readonly first?: number;
+  readonly options?: BatakOptions;
 };
 export type BatakAction =
   | { readonly type: 'bid'; readonly bid: number }
@@ -19,17 +25,26 @@ export type BatakAction =
 
 type Play = { readonly seat: number; readonly card: number };
 export type Table = {
+  /** Missing in a match that was saved before there was a choice. */
+  readonly options?: BatakOptions;
   readonly players: readonly string[];
   readonly first: number;
   readonly hand: number;
   readonly phase: 'bidding' | 'trump' | 'playing' | 'over';
+  /** Who acts. In pairs the bidder also plays the partner's cards, see `handSeat`. */
   readonly turn: number;
+  /** In pairs partners always have the same score. */
   readonly scores: readonly number[];
   readonly sizes: readonly number[];
   readonly bid: number;
   readonly bidder: number | null;
   readonly passed: readonly number[];
   readonly trump: Suit | null;
+  /** Only in Koz Maça: how many tricks each seat has promised. */
+  readonly declared?: readonly (number | null)[];
+  /** Only in pairs once trump is named: whose card comes next, and the open hand of the partner. */
+  readonly from?: number;
+  readonly open?: readonly number[];
   readonly broken: boolean;
   readonly tricks: readonly number[];
   /** All face-up cards this hand, including the current trick. */
@@ -42,6 +57,22 @@ export type Table = {
     readonly winners: readonly number[];
   } | null;
 };
+export const optionsOf = (table: Table) => table.options ?? defaultOptions;
+export const formOf = (table: Table) => optionsOf(table).form;
+/** The seat whose card comes next. Its player acts, or in pairs the bidder for an open hand. */
+export const handSeat = (table: Table) => table.from ?? table.turn;
+/** The seat whose cards lie open on the table. */
+export const openSeat = (table: Table) =>
+  table.open ? partnerOf(table.bidder!) : null;
+/** What the pair of this seat took, or without pairs the seat alone. */
+export const tricksOf = (table: Table, seat: number) =>
+  table.tricks[seat]! +
+  (formOf(table) === 'pairs' ? table.tricks[partnerOf(seat)]! : 0);
+/** The lowest bid, and the one that is left to the opener if everybody passes. */
+export const minimumBid = (table: Table) =>
+  ({ auction: 5, pairs: 8, spades: 1 })[formOf(table)];
+export const forcedBid = (table: Table) => minimumBid(table) - 1;
+
 type Hands = readonly (readonly number[])[];
 export type BatakState = {
   readonly kind: 'full';
@@ -73,8 +104,11 @@ function fresh(
   first: number,
   hand: number,
   scores: readonly number[],
+  options: BatakOptions,
 ): Table {
   return {
+    options,
+    ...(options.form === 'spades' && { declared: [null, null, null, null] }),
     players,
     first,
     hand,
@@ -136,14 +170,15 @@ export function legalActions({ seat, table, hand }: BatakView): BatakAction[] {
   if (table.phase === 'over') return [{ type: 'deal' }];
   if (seat !== table.turn) return [];
   if (table.phase === 'bidding') {
-    const moves: BatakAction[] = [{ type: 'pass' }];
-    for (let bid = Math.max(5, table.bid + 1); bid <= 13; bid++)
-      moves.push({ type: 'bid', bid });
+    const moves: BatakAction[] = table.declared ? [] : [{ type: 'pass' }];
+    const least = Math.max(minimumBid(table), table.bid + 1);
+    for (let bid = least; bid <= 13; bid++) moves.push({ type: 'bid', bid });
     return moves;
   }
   if (table.phase === 'trump')
     return suits.map((suit) => ({ type: 'trump', suit }));
-  return legalCards(hand, table.trick, table.trump!, table.broken).map(
+  const cards = table.from === openSeat(table) ? (table.open ?? hand) : hand;
+  return legalCards(cards, table.trick, table.trump!, table.broken).map(
     (card) => ({ type: 'play', card }),
   );
 }
@@ -213,7 +248,7 @@ function check(
         keys.length !== 2 ||
         typeof bid !== 'number' ||
         !Number.isInteger(bid) ||
-        bid < 5 ||
+        bid < minimumBid(table) ||
         bid > 13
       )
         return invalid;
@@ -238,10 +273,28 @@ function check(
     : { ok: false, code: 'illegal-action' };
 }
 
+/** Koz Maça: everybody promises once. The highest promise, or the first of equal ones, leads. */
+function declare(table: Table, bid: number): Table {
+  const declared = table.declared!.map((n, i) => (i === table.turn ? bid : n));
+  const turn = next(table.turn);
+  if (turn !== table.first) return { ...table, declared, turn };
+  let leader = table.first;
+  for (let seat = next(leader); seat !== table.first; seat = next(seat))
+    if (declared[seat]! > declared[leader]!) leader = seat;
+  return {
+    ...table,
+    declared,
+    turn: leader,
+    trump: 'spades',
+    phase: 'playing',
+  };
+}
 function auction(
   table: Table,
   action: Extract<BatakAction, { type: 'bid' | 'pass' }>,
 ): Table {
+  if (table.declared && action.type === 'bid')
+    return declare(table, action.bid);
   const passed =
     action.type === 'pass' ? [...table.passed, table.turn] : table.passed;
   const bid = action.type === 'bid' ? action.bid : table.bid;
@@ -250,7 +303,7 @@ function auction(
     return {
       ...table,
       passed,
-      bid: 4,
+      bid: forcedBid(table),
       bidder: table.first,
       turn: table.first,
       phase: 'trump',
@@ -269,8 +322,20 @@ export function handPoints(
 ) {
   return tricks.map((won, i) => (won < (i === bidder ? bid : 1) ? -bid : won));
 }
+function pointsOf(table: Table): number[] {
+  const { tricks, declared, bidder, bid } = table;
+  if (declared)
+    return tricks.map((won, i) =>
+      won < declared[i]! ? -declared[i]! : declared[i]!,
+    );
+  if (formOf(table) !== 'pairs') return handPoints(tricks, bidder!, bid);
+  return seats.map((i) => {
+    const won = tricksOf(table, i);
+    return won < (sideOf(i) === sideOf(bidder!) ? bid : 1) ? -bid : won;
+  });
+}
 function close(table: Table): Table {
-  const points = handPoints(table.tricks, table.bidder!, table.bid);
+  const points = pointsOf(table);
   const scores = table.scores.map((score, i) => score + points[i]!);
   const best = Math.max(...scores);
   return {
@@ -279,14 +344,19 @@ function close(table: Table): Table {
     scores,
     result: { points },
     end:
-      table.hand === handLimit
+      table.hand === optionsOf(table).hands
         ? { reason: 'score', winners: seats.filter((i) => scores[i] === best) }
         : null,
   };
 }
 
+/** Whose card comes next, and who plays it: for an open hand that is the bidder. */
+function turnTo(table: Table, seat: number) {
+  if (!table.open) return { turn: seat };
+  return { from: seat, turn: seat === openSeat(table) ? table.bidder! : seat };
+}
 function play(table: Table, card: number): Table {
-  const seat = table.turn;
+  const seat = handSeat(table);
   const trump = table.trump!;
   const trick = [...table.trick, { seat, card }];
   const led = suitOf(trick[0]!.card);
@@ -301,19 +371,23 @@ function play(table: Table, card: number): Table {
   const after = {
     ...table,
     voids,
+    ...(seat === openSeat(table) && {
+      open: table.open!.filter((c) => c !== card),
+    }),
     broken: table.broken || suitOf(card) === trump,
     sizes: table.sizes.map((n, i) => (i === seat ? n - 1 : n)),
     played: [...table.played, { seat, card }],
   };
-  if (trick.length < 4) return { ...after, trick, turn: next(seat) };
-  const turn = winningPlay(trick, trump).seat;
-  const tricks = table.tricks.map((n, i) => (i === turn ? n + 1 : n));
-  const completed = { ...after, trick: [], turn, tricks };
+  if (trick.length < 4)
+    return { ...after, trick, ...turnTo(table, next(seat)) };
+  const winner = winningPlay(trick, trump).seat;
+  const tricks = table.tricks.map((n, i) => (i === winner ? n + 1 : n));
+  const completed = { ...after, trick: [], ...turnTo(table, winner), tricks };
   return completed.played.length === 52 ? close(completed) : completed;
 }
 
 function decide(
-  table: Table,
+  { table, hands }: BatakState,
   actor: number,
   action: BatakAction,
   facts: unknown,
@@ -329,7 +403,13 @@ function decide(
   if (action.type === 'deal') {
     if (!isOrder(facts)) return bad;
     return event(
-      fresh(table.players, next(table.first), table.hand + 1, table.scores),
+      fresh(
+        table.players,
+        next(table.first),
+        table.hand + 1,
+        table.scores,
+        optionsOf(table),
+      ),
       deal(facts),
     );
   }
@@ -339,7 +419,15 @@ function decide(
     case 'pass':
       return event(auction(table, action));
     case 'trump':
-      return event({ ...table, trump: action.suit, phase: 'playing' });
+      return event({
+        ...table,
+        trump: action.suit,
+        phase: 'playing',
+        ...(formOf(table) === 'pairs' && {
+          from: table.turn,
+          open: hands[partnerOf(table.turn)]!,
+        }),
+      });
     case 'play':
       return event(play(table, action.card));
     case 'resign':
@@ -348,7 +436,11 @@ function decide(
         phase: 'over',
         end: {
           reason: 'resignation',
-          winners: seats.filter((i) => i !== actor),
+          winners: seats.filter((i) =>
+            formOf(table) === 'pairs'
+              ? sideOf(i) !== sideOf(actor)
+              : i !== actor,
+          ),
         },
       });
   }
@@ -356,9 +448,10 @@ function decide(
 function remaining(
   hand: readonly number[],
   seat: number | null,
-  { actor, action }: Change,
+  { action, table }: Change,
 ) {
-  return action.type === 'play' && seat === actor
+  // The last card names the hand it came from, which can be the open one of the partner.
+  return action.type === 'play' && table.played.at(-1)?.seat === seat
     ? hand.filter((c) => c !== action.card)
     : hand;
 }
@@ -372,8 +465,14 @@ export const batak: GameModule<
   BatakConfig,
   readonly number[]
 > = {
-  manifest: { id: 'batak', version: 1, information: 'hidden' },
-  create({ players, first = 0 }, order) {
+  manifest: {
+    id: 'batak',
+    version: 1,
+    information: 'hidden',
+    options: batakOptions,
+  },
+  create({ players, first = 0, options = defaultOptions }, order) {
+    const chosen = readOptions(batakOptions, options) as BatakOptions | null;
     if (
       !Array.isArray(players) ||
       players.length !== 4 ||
@@ -383,12 +482,13 @@ export const batak: GameModule<
       ) ||
       !seats.includes(first) ||
       Object.is(first, -0) ||
-      !isOrder(order)
+      !isOrder(order) ||
+      !chosen
     )
       throw new TypeError('Invalid deal');
     return {
       kind: 'full',
-      table: fresh([...players], first, 1, [0, 0, 0, 0]),
+      table: fresh([...players], first, 1, [0, 0, 0, 0], chosen),
       hands: deal(order),
     };
   },
@@ -397,12 +497,7 @@ export const batak: GameModule<
   decide(state, input, { actor }, facts) {
     const checked = check(state, input, actor);
     return checked.ok
-      ? decide(
-          state.table,
-          state.table.players.indexOf(actor),
-          checked.value,
-          facts,
-        )
+      ? decide(state, state.table.players.indexOf(actor), checked.value, facts)
       : checked;
   },
   reduce(state, event) {

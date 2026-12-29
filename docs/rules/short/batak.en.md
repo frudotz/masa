@@ -1,6 +1,6 @@
 # Batak
 
-Score the most points over 11 hands of individual auction Batak. Tied leaders share the win.
+Have the most points after the last hand. A match lasts 11 or 5 hands, and tied leaders share the win.
 
 - Four players get 13 cards each. The player to the dealer’s right starts. Play and the deal move to the right.
 - Bid 5 to 13 tricks or pass. Each bid must beat the last. Passing takes you out of this auction.

@@ -4,29 +4,42 @@
   import { tLocale } from '../../lib/i18n';
   import { preferences } from '../../lib/preferences/preferences';
   import { shortName } from '../../art/draw';
+  import { columns, goalOf, tricksOf } from './hand';
   let {
     table,
     names,
+    own,
     small = false,
-  }: { table: Table; names: readonly string[]; small?: boolean } = $props();
+  }: {
+    table: Table;
+    names: readonly string[];
+    /** Whose sheet it is. Null where several people look at it. */
+    own: number | null;
+    small?: boolean;
+  } = $props();
   const id = $props.id();
   const t = (key: MessageKey) => tLocale($preferences.locale, key);
+  const heads = $derived(
+    columns(table, names, own, [t('pistiUs'), t('pistiThem')]),
+  );
   const rows = $derived([
     ...(!small && table.result
       ? ([
           {
-            key: 'batakBid',
-            values: table.players.map((_, i) =>
-              i === table.bidder ? table.bid : '–',
-            ),
+            key: table.declared ? 'batakPromise' : 'batakBid',
+            of: (seat: number) => goalOf(table, seat),
           },
-          { key: 'batakTricks', values: table.tricks },
-          { key: 'pistiThisHand', values: table.result.points },
+          { key: 'batakTricks', of: (seat: number) => tricksOf(table, seat) },
+          {
+            key: 'pistiThisHand',
+            of: (seat: number) => table.result!.points[seat]!,
+          },
         ] as const)
       : []),
-    { key: 'pistiTotal', values: table.scores } as const,
+    { key: 'pistiTotal', of: (seat: number) => table.scores[seat]! } as const,
   ]);
   function heading(name: string) {
+    if (heads.length === 2) return shortName(name, small ? 8 : 18);
     const bot = /^Masa Bot (\d+)$/.exec(name);
     return bot
       ? (small ? 'B' : 'Bot ') + bot[1]
@@ -54,7 +67,7 @@
     <thead>
       <tr>
         {#if !small}<td></td>{/if}
-        {#each names as name, i (i)}<th scope="col" aria-label={name}>
+        {#each heads as { name, seat } (seat)}<th scope="col" aria-label={name}>
             {heading(name)}
           </th>{/each}
       </tr>
@@ -63,9 +76,9 @@
       {#each rows as row (row.key)}
         <tr>
           {#if !small}<th scope="row">{t(row.key)}</th>{/if}
-          {#each row.values as value, i (i)}<td
-              class={{ loss: Number(value) < 0 }}
-            >
+          {#each heads as { seat } (seat)}
+            {const value = $derived(row.of(seat))}
+            <td class={{ loss: Number(value) < 0 }}>
               {value}
             </td>{/each}
         </tr>

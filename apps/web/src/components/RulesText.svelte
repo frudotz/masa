@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Options } from '@masa/game-sdk';
   import type { MessageKey } from '@masa/i18n';
   import { hasTiles } from '../catalog/games';
   import { cardColours, cardShapes, colourOrder } from '../art/cards';
@@ -10,9 +11,10 @@
   import { raceColours } from '../art/race';
   import { tLocale } from '../lib/i18n';
   import { preferences } from '../lib/preferences/preferences';
-  import { loadRules } from '../lib/rules';
+  import { loadRules, textFor } from '../lib/rules';
 
-  let { gameId }: { gameId: string } = $props();
+  let { gameId, rules = null }: { gameId: string; rules?: Options | null } =
+    $props();
 
   const t = (key: MessageKey): string => tLocale($preferences.locale, key);
   const colours = ['red', 'yellow', 'blue', 'black'] as const;
@@ -67,7 +69,7 @@
 {#await texts}
   <p role="status">{t('tableLoading')}</p>
 {:then all}
-  {const text = $derived(all[gameId])}
+  {const text = $derived(textFor(all, gameId, rules))}
   {#if text}
     <div class="rules" data-testid="rules-text">
       <p class="goal">{text.goal}</p>

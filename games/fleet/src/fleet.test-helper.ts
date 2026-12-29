@@ -4,6 +4,7 @@ import { answerFrom, duty, fleet } from './game';
 import type { FleetAction, FleetFacts, FleetState } from './game';
 import { size } from './grid';
 import type { Claim, Layout } from './grid';
+import type { FleetOptions } from './options';
 import type { CommitmentOf } from './verdict';
 
 export const names = ['ada', 'bora'] as const;
@@ -57,13 +58,15 @@ export function act(
   return fleet.reduce(state, event.value, 0);
 }
 
-export const begin = () => fleet.create({ players: names }, null);
+export const begin = (options?: FleetOptions) =>
+  fleet.create({ players: names, ...(options && { options }) }, null);
 
 /** Both fleets committed. The state holds no secret, like a device that sees two rivals. */
 export async function placed(
   layouts: readonly Layout[] = [west, east],
+  options?: FleetOptions,
 ): Promise<FleetState> {
-  let state = begin();
+  let state = begin(options);
   for (const seat of [0, 1])
     state = act(state, seat, {
       type: 'commit',

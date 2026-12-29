@@ -14,18 +14,26 @@ import { cornerOf, pawnCount, pointOf } from './board';
 import { act, generator, names, position } from './board.test-helper';
 import { chooseAction } from './bot';
 import { legalActions, raceBoard, roundLimit } from './game';
+import type { RaceOptions } from './options';
 import type { RaceAction, RaceEvent, RaceFacts, RaceState } from './game';
 
 const sha256 = async (bytes: Uint8Array) =>
   new Uint8Array(createHash('sha256').update(bytes).digest());
 const spectator = { kind: 'spectator' } as const;
 const viewOf = (state: RaceState) => raceBoard.project(state, spectator);
-const begin = (seats: number) =>
-  raceBoard.create({ players: names.slice(0, seats) }, null);
+const begin = (seats: number, options?: RaceOptions) =>
+  raceBoard.create(
+    { players: names.slice(0, seats), ...(options && { options }) },
+    null,
+  );
 
-/** Eight entries per turn (two misses, then three rolls with a move), one resignation per seat, and removals down to two members. */
-const entryLimit = (seats: number) =>
-  8 * seats * roundLimit + (seats - 1) + Math.max(0, seats - 2);
+/** Eight entries per turn (two misses, then three rolls with a move), two more per rival pawn where a hit brings a roll, one resignation per seat, and removals down to two members. */
+const entryLimit = (seats: number, options?: RaceOptions) =>
+  (8 + (options?.hit === 'again' ? 2 * pawnCount * (seats - 1) : 0)) *
+    seats *
+    roundLimit +
+  (seats - 1) +
+  Math.max(0, seats - 2);
 
 function checkPosition(state: RaceState): void {
   state.pawns.forEach((pawns, seat) =>
@@ -138,13 +146,20 @@ describe('matches', () => {
         fc.integer({ min: 2, max: 4 }),
         fc.integer({ min: 0, max: 0x7fffffff }),
         fc.boolean(),
-        (seats, seed, quitters) => {
+        fc.option(
+          fc.record({
+            tries: fc.constantFrom(1, 3),
+            hit: fc.constantFrom('pass', 'again'),
+          }) as fc.Arbitrary<RaceOptions>,
+          { nil: undefined },
+        ),
+        (seats, seed, quitters, options) => {
           const random = generator(seed);
-          let state = begin(seats);
+          let state = begin(seats, options);
           let view = viewOf(state);
           let entries = 0;
           while (!state.end) {
-            expect(++entries).toBeLessThanOrEqual(entryLimit(seats));
+            expect(++entries).toBeLessThanOrEqual(entryLimit(seats, options));
             let seat = state.turn;
             const listed = legalActions(state);
             let action = listed[random(listed.length)]!;

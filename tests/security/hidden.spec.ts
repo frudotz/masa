@@ -574,59 +574,100 @@ test('fleet: the ships of the other one stay unknown until the end, also in a re
   }
 });
 
-test('Batak keeps unplayed cards and private openings out of the other guest through result and rematch', async ({
-  browser,
-}) => {
-  const players = await sitDown(browser, 'batak', ['Derya', 'Nazlı']);
-  const [host, rival, observer] = players as [Seen, Seen, Seen];
-  let previous = '';
-  const cards = (page: Page) =>
-    page
-      .locator('[data-card]')
-      .evaluateAll((all) =>
-        all.map((c) => Number(c.getAttribute('data-card'))),
-      );
-  for (const match of [1, 2]) {
-    await start(players, 'batak-hand');
-    for (const phase of ['auction', 'play', 'end']) {
-      if (phase === 'play') await press(players, BATAK_OFFERS, 10);
-      const hand = await cards(rival.page);
-      expect(hand.length).toBeGreaterThan(7);
-      if (phase === 'end') {
-        await resign(observer);
-        for (const { page } of players)
-          await expect(page.getByTestId('screen-result')).toBeVisible();
+for (const form of ['auction', 'pairs', 'spades'])
+  test(`Batak (${form}) keeps unplayed cards and private openings out of the other guest through result and rematch`, async ({
+    browser,
+  }) => {
+    const players = await sitDown(browser, 'batak', ['Derya', 'Nazlı']);
+    const [host] = players as [Seen, Seen, Seen];
+    if (form !== 'auction')
+      await host.page.getByTestId('rule-form-' + form).check();
+    const previous = new Map<Seen, string>();
+    const ids = (page: Page, name: string) =>
+      page
+        .locator(`[${name}]`)
+        .evaluateAll(
+          (all, name) => all.map((c) => Number(c.getAttribute(name))),
+          name,
+        );
+    let laid = 0;
+    for (const match of [1, 2]) {
+      await start(players, 'batak-hand');
+      const dealt = new Map<Seen, readonly number[]>();
+      for (const person of players)
+        dealt.set(person, await ids(person.page, 'data-card'));
+      for (const phase of ['auction', 'play', 'end']) {
+        if (phase === 'play') await press(players, BATAK_OFFERS, 10);
+        // Everybody sees the hand that lies open in pairs, so a closed one is searched for.
+        const open = (await ids(host.page, 'data-open')).length > 0;
+        const all = [
+          ...(await ids(host.page, 'data-open')),
+          ...(await ids(host.page, 'data-card')),
+        ];
+        const lies = (person: Seen) =>
+          person !== host &&
+          open &&
+          dealt.get(person)!.some((card) => all.includes(card));
+        const guests = players.slice(1) as [Seen, Seen];
+        const [rival, observer] = lies(guests[0])
+          ? [guests[1], guests[0]]
+          : guests;
+        // Who plays the open hand has it below and the own one above.
+        const hand = [
+          ...(await ids(rival.page, 'data-card')),
+          ...(await ids(rival.page, 'data-open')),
+        ].filter((card) => dealt.get(rival)!.includes(card));
+        expect(hand.length).toBeGreaterThan(5);
+        if (open && phase !== 'auction') laid++;
+        if (phase === 'end') {
+          await resign(observer);
+          for (const { page } of players)
+            await expect(page.getByTestId('screen-result')).toBeVisible();
+        }
+        const texts = new Map<Seen, string>();
+        await Promise.all(
+          players.map(async (person) =>
+            texts.set(person, await everything(person)),
+          ),
+        );
+        const dealer = texts.get(host)!;
+        const owner = texts.get(rival)!;
+        const other = texts.get(observer)!;
+        const where = `match ${match}, ${phase}`;
+        for (const text of [dealer, owner])
+          expect(most(fresh(text, ''), hand), where).toBe(hand.length);
+        const seen = fresh(other, previous.get(observer) ?? '');
+        expect(
+          most(
+            seen,
+            hand.filter((c) => c > 13),
+          ),
+          where,
+        ).toBe(0);
+        expect(most(seen, hand), where).toBeLessThan(5);
+        const shown = [
+          ...(await ids(observer.page, 'data-card')),
+          ...(await ids(observer.page, 'data-open')),
+        ];
+        expect(
+          shown.filter((c) => hand.includes(c)),
+          where,
+        ).toEqual([]);
+        const theirs = other.replace(OWN_MOVE, '');
+        for (const value of [
+          ...values(owner, 'digest'),
+          ...values(dealer, 'salt'),
+        ])
+          expect(theirs.includes(value), where).toBe(false);
+        if (phase === 'end')
+          for (const [person, text] of texts) previous.set(person, text);
       }
-      const [dealer, owner, other] = await Promise.all([
-        everything(host),
-        everything(rival),
-        everything(observer),
-      ]);
-      for (const text of [dealer, owner])
-        expect(most(fresh(text, ''), hand)).toBe(hand.length);
-      const seen = fresh(other, previous);
-      expect(
-        most(
-          seen,
-          hand.filter((c) => c > 13),
-        ),
-      ).toBe(0);
-      expect(most(seen, hand)).toBeLessThan(5);
-      expect(
-        (await cards(observer.page)).filter((c) => hand.includes(c)),
-      ).toEqual([]);
-      const theirs = other.replace(OWN_MOVE, '');
-      for (const value of [
-        ...values(owner, 'digest'),
-        ...values(dealer, 'salt'),
-      ])
-        expect(theirs.includes(value)).toBe(false);
-      if (phase === 'end') previous = other;
+      if (match === 1) await rematch(players);
     }
-    if (match === 1) await rematch(players);
-  }
-  for (const { close, problems } of players) {
-    expect(problems).toEqual([]);
-    await close();
-  }
-});
+    // The search was made while a hand lay open.
+    expect(laid > 0).toBe(form === 'pairs');
+    for (const { close, problems } of players) {
+      expect(problems).toEqual([]);
+      await close();
+    }
+  });

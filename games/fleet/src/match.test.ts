@@ -141,78 +141,84 @@ describe('matches', () => {
 
   it('random play with lies and resignations ends, and only liars are blamed', async () => {
     await fc.assert(
-      fc.property(seeds, fc.boolean(), fc.boolean(), (seed, lies, quits) => {
-        const random = generator(seed);
-        const layouts = [placeFleet(random), placeFleet(random)];
-        const viewers = [spectator, ...names.map(player)];
-        let state = begin();
-        let views = viewers.map((viewer) => fleet.project(state, viewer));
-        const liars = new Set<number>();
-        let entries = 0;
-        while (!state.verdict) {
-          expect(++entries).toBeLessThanOrEqual(entryLimit);
-          const { phase, seats } = duty(state);
-          let seat = seats[random(seats.length)]!;
-          let action: object;
-          if (phase === 'placing')
-            action = { type: 'commit', commitment: opaque };
-          else if (phase === 'opening')
-            action = {
-              type: 'reveal',
-              layout: layouts[seat],
-              salt: salts[seat],
-            };
-          else if (quits && random(150) === 0) {
-            seat = random(2);
-            action = { type: 'resign' };
-          } else if (phase === 'fire') {
-            const open = targets(state, seat);
-            action = { type: 'fire', cell: open[random(open.length)]! };
-          } else {
-            const truth = answerFrom(state, layouts[seat]!)!;
-            const claim =
-              lies && random(50) === 0
-                ? (['miss', 'hit', 'sunk'] as const)[random(3)]!
-                : truth;
-            if (claim !== truth) liars.add(seat);
-            action = { type: 'answer', claim };
+      fc.property(
+        seeds,
+        fc.boolean(),
+        fc.boolean(),
+        fc.constantFrom(undefined, 'pass', 'again'),
+        (seed, lies, quits, hit) => {
+          const random = generator(seed);
+          const layouts = [placeFleet(random), placeFleet(random)];
+          const viewers = [spectator, ...names.map(player)];
+          let state = begin(hit && { hit });
+          let views = viewers.map((viewer) => fleet.project(state, viewer));
+          const liars = new Set<number>();
+          let entries = 0;
+          while (!state.verdict) {
+            expect(++entries).toBeLessThanOrEqual(entryLimit);
+            const { phase, seats } = duty(state);
+            let seat = seats[random(seats.length)]!;
+            let action: object;
+            if (phase === 'placing')
+              action = { type: 'commit', commitment: opaque };
+            else if (phase === 'opening')
+              action = {
+                type: 'reveal',
+                layout: layouts[seat],
+                salt: salts[seat],
+              };
+            else if (quits && random(150) === 0) {
+              seat = random(2);
+              action = { type: 'resign' };
+            } else if (phase === 'fire') {
+              const open = targets(state, seat);
+              action = { type: 'fire', cell: open[random(open.length)]! };
+            } else {
+              const truth = answerFrom(state, layouts[seat]!)!;
+              const claim =
+                lies && random(50) === 0
+                  ? (['miss', 'hit', 'sunk'] as const)[random(3)]!
+                  : truth;
+              if (claim !== truth) liars.add(seat);
+              action = { type: 'answer', claim };
+            }
+            const context = { actor: names[seat]! };
+            const checked = fleet.validate(state, action, context);
+            if (!checked.ok) throw new Error(checked.code);
+            const event = fleet.decide(
+              state,
+              checked.value,
+              context,
+              phase === 'opening' ? true : null,
+            );
+            if (!event.ok) throw new Error(event.code);
+            state = fleet.reduce(state, event.value, 0);
+            views = views.map((view, index) =>
+              fleet.reduceView(
+                view,
+                fleet.projectEvent(event.value, viewers[index]!),
+                0,
+              ),
+            );
           }
-          const context = { actor: names[seat]! };
-          const checked = fleet.validate(state, action, context);
-          if (!checked.ok) throw new Error(checked.code);
-          const event = fleet.decide(
-            state,
-            checked.value,
-            context,
-            phase === 'opening' ? true : null,
-          );
-          if (!event.ok) throw new Error(event.code);
-          state = fleet.reduce(state, event.value, 0);
-          views = views.map((view, index) =>
-            fleet.reduceView(
-              view,
-              fleet.projectEvent(event.value, viewers[index]!),
-              0,
+          views.forEach((view, index) =>
+            expect(canonical(view)).toBe(
+              canonical(fleet.project(state, viewers[index]!)),
             ),
           );
-        }
-        views.forEach((view, index) =>
-          expect(canonical(view)).toBe(
-            canonical(fleet.project(state, viewers[index]!)),
-          ),
-        );
-        expect(canonical(parseCanonical(canonicalBytes(state)))).toBe(
-          canonical(state),
-        );
-        const { faults, winners, status } = state.verdict;
-        expect(new Set(faults.map(({ seat }) => seat))).toEqual(liars);
-        expect(winners.some((seat) => liars.has(seat))).toBe(false);
-        if (liars.size === 0) {
-          expect(status).toBe('confirmed');
-          expect(winners.length).toBeGreaterThan(0);
-        }
-      }),
-      { numRuns: 60, seed: 20261228 },
+          expect(canonical(parseCanonical(canonicalBytes(state)))).toBe(
+            canonical(state),
+          );
+          const { faults, winners, status } = state.verdict;
+          expect(new Set(faults.map(({ seat }) => seat))).toEqual(liars);
+          expect(winners.some((seat) => liars.has(seat))).toBe(false);
+          if (liars.size === 0) {
+            expect(status).toBe('confirmed');
+            expect(winners.length).toBeGreaterThan(0);
+          }
+        },
+      ),
+      { numRuns: 90, seed: 20261228 },
     );
   });
 });

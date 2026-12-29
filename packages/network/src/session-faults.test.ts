@@ -193,6 +193,90 @@ test('other settings end a start that is still going on', async () => {
   expect(guest.now.match).toBeNull();
 });
 
+test('no other settings once everybody has signed', async () => {
+  const [host, guest] = (await gather(lab, 2)) as [Player, Player];
+  const enter = host.session['enterMatch'].bind(host.session);
+  const refused: unknown[] = [];
+  const { startMatch, nextGame } = host.session;
+  const again = startMatch.bind(host.session);
+  const change = nextGame.bind(host.session);
+  host.session['enterMatch'] = (certificate) => {
+    // The guest gets the certificate now, while the owner still checks and stores it.
+    if (certificate)
+      refused.push(again(), change({ ...toy, settings: { laps: 9 } }));
+    return enter(certificate);
+  };
+  expect(host.session.startMatch()).toBeNull();
+  for (const player of [host, guest])
+    await player.until('a match', status('playing'));
+  expect(refused).toEqual(['match-running', 'match-running']);
+  expect(guest.now.settings).toEqual(host.now.settings);
+});
+
+test('an owner that reloads in the lobby hears again who is ready', async () => {
+  const [host, guest] = (await gather(lab, 2)) as [Player, Player];
+  host.session.close();
+  host.open();
+  expect(await host.session.resume()).toBe(true);
+  await host.until('linked', ({ seats }) => !!seats[1]?.connected);
+  // The yes of the guest comes while this page has no table yet.
+  await pause(150);
+  host.session.setGame(toy);
+  await host.until('ready', ({ seats }) => seats[1]!.ready);
+  expect(guest.now.seats[1]!.ready).toBe(true);
+  expect(host.session.startMatch()).toBeNull();
+  await guest.until('a match', status('playing'));
+});
+
+test('an owner that could not open the match gets it from a guest', async () => {
+  const [host, guest] = (await gather(lab, 2)) as [Player, Player];
+  const enter = host.session['enterMatch'].bind(host.session);
+  let failures = 0;
+  host.session['enterMatch'] = async (certificate) => {
+    if (certificate && failures++ === 0) throw new Error('Disk full');
+    return enter(certificate);
+  };
+  expect(host.session.startMatch()).toBeNull();
+  for (const player of [host, guest])
+    await player.until('a match', status('playing'));
+  expect(failures).toBeGreaterThan(1);
+  await play([host, guest], 2);
+});
+
+test('a broken certificate does not open the settings again', async () => {
+  const [host] = (await gather(lab, 2)) as [Player];
+  host.session['isCertified'] = true;
+  host.session['open'](new Uint8Array([1]));
+  await pause(50);
+  expect(host.session.nextGame({ ...toy, settings: { laps: 9 } })).toBe(
+    'match-running',
+  );
+});
+
+test('other settings while the last signature is checked end the start', async () => {
+  const [host, guest] = (await gather(lab, 2)) as [Player, Player];
+  const propose = host.session['propose'].bind(host.session);
+  host.session['propose'] = () => {
+    propose();
+    void host.session['next'](async () => {
+      const agreement = host.session['agreement']!;
+      const add = agreement.add.bind(agreement);
+      agreement.add = async (vote) => {
+        const certificate = await add(vote);
+        if (certificate)
+          expect(
+            host.session.nextGame({ ...toy, settings: { laps: 9 } }),
+          ).toBeNull();
+        return certificate;
+      };
+    });
+  };
+  expect(host.session.startMatch()).toBeNull();
+  await guest.until('the change', ({ settings }) => settings !== null);
+  await pause(150);
+  expect([host.now.match, guest.now.match]).toEqual([null, null]);
+});
+
 test('a start that did not finish leaves the way free for other settings', async () => {
   const players = await gather(lab, 3);
   const [host, first, second] = players as [Player, Player, Player];
@@ -219,7 +303,7 @@ test('a start that did not finish leaves the way free for other settings', async
 
 test('a rematch works after the host reloaded', async () => {
   const players = await playing(lab, 2);
-  const [host] = players as [Player];
+  const [host, guest] = players as [Player, Player];
   await play(players, 1);
   host.session.close();
   host.open();
@@ -228,7 +312,14 @@ test('a rematch works after the host reloaded', async () => {
     await player.until('playing', status('playing'));
   await play(players);
   const { start } = host.now.match!;
-  expect(host.session.rematch()).toBeNull();
+  expect(host.session.nextGame(toy)).toBeNull();
+  await guest.until(
+    'the table again',
+    ({ match, gameId }) => match === null && gameId === 'toy',
+  );
+  guest.session.setReady(true);
+  await host.until('ready', ({ seats }) => seats[1]!.ready);
+  expect(host.session.startMatch()).toBeNull();
   for (const player of players)
     await player.until(
       'a new match',

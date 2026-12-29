@@ -20,6 +20,8 @@ export {
   vessels,
   water,
 } from './grid';
+export { defaultOptions, fleetOptions } from './options';
+export type { FleetOptions } from './options';
 export type { Claim, Direction, Layout, Placement, Vessel } from './grid';
 export { opens, verifyMatch } from './verdict';
 export type {

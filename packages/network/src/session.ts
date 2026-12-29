@@ -58,6 +58,8 @@ const GREET = { ms: 2_000, most: 32_000 };
 const EARLY = 16;
 const AGREE_MS = 15_000;
 const NAME_LENGTH = 24;
+/** Time for the guests to open a match that the owner could not store. */
+const REOPEN_MS = 1500;
 
 export type SessionOptions = {
   readonly service: string;
@@ -174,8 +176,10 @@ export class Session {
   private transport: Transport | null = null;
   private table: { game: string; terms: Terms } | null = null;
   private readonly ready = new Set<number>();
-  /** The terms this player said yes to. Other terms need another yes. */
-  private accepted: Accepted | null = null;
+  /** The terms this player said yes to. Other terms or another match need another yes. */
+  private accepted: (Accepted & { readonly match: string }) | null = null;
+  /** Everybody has signed and the match is opening. It is too late for other terms. */
+  private isCertified = false;
   private agreement: Agreement | null = null;
   private starting = false;
   private renewed = false;
@@ -304,7 +308,11 @@ export class Session {
     const { table, view } = this;
     this.accepted =
       ready && table && view
-        ? { terms: table.terms, authority: view.owner }
+        ? {
+            terms: table.terms,
+            authority: view.owner,
+            match: view.match.id,
+          }
         : null;
     this.tell();
     this.publish();
@@ -316,7 +324,7 @@ export class Session {
   startMatch(): StartError | null {
     const { view } = this;
     if (!view || !this.isOwner || view.hub !== view.you) return 'not-owner';
-    if (view.match.start !== null) return 'match-running';
+    if (view.match.start !== null || this.isCertified) return 'match-running';
     const others = view.seats.filter(({ seat }) => seat !== view.you);
     if (
       others.length === 0 ||
@@ -331,19 +339,10 @@ export class Session {
   /** Return to the table with fresh terms. A different first player also needs fresh consent. */
   nextGame(terms: Terms): StartError | null {
     if (!this.isOwner) return 'not-owner';
-    if (this.match && !this.isOver) return 'match-running';
+    if (this.isCertified || (this.match && !this.isOver))
+      return 'match-running';
     this.setGame(terms);
     if (this.view?.match.start) this.client?.send({ type: 'next' });
-    return null;
-  }
-
-  /** A new match id from the room, then START as before. */
-  rematch(): StartError | null {
-    if (!this.isOwner) return 'not-owner';
-    if (this.match && !this.isOver) return 'match-running';
-    if (!this.table) return 'not-ready';
-    this.begin();
-    this.client?.send({ type: 'next' });
     return null;
   }
 
@@ -582,14 +581,15 @@ export class Session {
     const { client, transport, view } = this;
     if (client && transport && view) {
       if (this.matchId !== null && this.matchId !== view.match.id) {
-        const { starting } = this;
         this.dropMatch();
         // The table for a new match may have a different first player. Don't let a guest
         // press Ready against the previous terms while the new ones are in flight.
         if (!this.isOwner) this.table = null;
         this.ready.clear();
-        if (starting) this.begin();
-        else this.tell();
+        // A yes was for one match. The next one needs its own.
+        this.accepted = null;
+        // The owner's table may have come before this match, so a guest asks for it.
+        this.tell(!this.isOwner);
       }
       transport.update();
       // Before the match hears of a new absence: the choice was about the last one.
@@ -731,7 +731,7 @@ export class Session {
   }
 
   /** The owner tells everybody the game and who is ready. Guests tell only about themselves. */
-  private tell(): void {
+  private tell(asks = false, to: number | null = null): void {
     const { view } = this;
     if (!view || view.match.start !== null) return;
     const message =
@@ -740,9 +740,16 @@ export class Session {
             table: { ...this.table.terms, ready: [...this.ready].sort() },
           })
         : // With the terms, so that a yes to old ones does not count for new ones.
-          note({ ready: this.accepted ?? false });
+          note({
+            ready: this.accepted ?? false,
+            ...(asks && { table: null }),
+          });
     this.transport?.send(
-      new Map(view.seats.map(({ seat }) => [seat, [message]])),
+      new Map(
+        view.seats
+          .filter(({ seat }) => to === null || seat === to)
+          .map(({ seat }) => [seat, [message]]),
+      ),
     );
   }
 
@@ -784,13 +791,17 @@ export class Session {
       if (hello) this.greet(from);
       if (yes !== undefined && this.isOwner && this.table) {
         const { terms } = this.table;
-        const own = { terms: onlyTerms(terms), authority: view.you };
+        const own = {
+          terms: onlyTerms(terms),
+          authority: view.you,
+          match: view.match.id,
+        };
         const ready = canonical(yes) === canonical(own);
         if (this.ready.has(from) !== ready) {
           if (ready) this.ready.add(from);
           else this.ready.delete(from);
           this.tell();
-        }
+        } else if (table === null) this.tell(false, from);
         // This seat reached the new match after the offer was sent.
         const { agreement } = this;
         if (ready && agreement)
@@ -805,6 +816,9 @@ export class Session {
         const { accepted } = this;
         if (accepted && !sameTerms(accepted.terms, terms)) {
           this.accepted = null;
+          this.tell();
+        } else if (accepted && !seats.includes(view.you)) {
+          // The owner does not know of the yes, after a reload for example.
           this.tell();
         }
         this.ready.clear();
@@ -828,6 +842,7 @@ export class Session {
     this.starting = true;
     this.renewed = false;
     this.cancelStart = this.clock.after(AGREE_MS, () => {
+      if (this.isCertified) return;
       this.stopStart();
       this.publish();
     });
@@ -835,6 +850,7 @@ export class Session {
   }
 
   private stopStart(): void {
+    this.isCertified = false;
     this.cancelStart();
     this.starting = false;
     this.agreement = null;
@@ -883,7 +899,8 @@ export class Session {
       const { view, client } = this;
       const { accepted } = this;
       if (!view || !client || !accepted || !isOffer(offer)) return;
-      if (from !== accepted.authority) return;
+      if (from !== accepted.authority || accepted.match !== view.match.id)
+        return;
       const seats = offer.roster.body.members.map(({ seat }) => seat);
       if (!this.options.game(offer.start, view.you, seats)) return;
       const me = { seat: view.you, signingKey: client.signingKey };
@@ -901,10 +918,13 @@ export class Session {
 
   private count(vote: { body: Body<'START_VOTE'>; sig: string }) {
     return this.next(async () => {
-      const certificate = await this.agreement?.add(vote);
-      if (!certificate) return;
+      const { agreement } = this;
+      const certificate = await agreement?.add(vote);
+      // Other terms may have ended this start while the signature was checked.
+      if (!certificate || agreement !== this.agreement) return;
+      this.isCertified = true;
       const { view } = this;
-      this.open(certificate as Item);
+      this.open(certificate as Item, true);
       this.transport?.send(
         new Map(view!.seats.map(({ seat }) => [seat, [certificate as Item]])),
       );
@@ -912,65 +932,81 @@ export class Session {
   }
 
   /** Opens the match of a new certificate, or with null the stored one that the room names. */
-  private open(received: Item | null): void {
-    void this.next(async () => {
-      const { view, client } = this;
-      if (this.match || !view || !client) return;
-      const store = matchStore(this.database);
-      let certificate = received;
-      if (!certificate) {
-        if (view.match.start === null) return;
-        const saved = await store.load(view.match.start, Infinity);
-        certificate = saved?.certificate ?? null;
-      }
-      const { trust, port } = this;
-      const start =
-        certificate && (await verifyStart(port, trust, certificate));
-      if (!certificate || !start) return;
-      if (view.match.start !== null && view.match.start !== start.id) return;
-      const { roster } = start.message;
-      const seats = roster.body.members.map(({ seat }) => seat);
-      const game = this.options.game(start.message.start, view.you, seats);
-      // The number alone is not enough: this browser may have a new seat with an old number.
-      const isMine = roster.body.members.some(
-        ({ seat, signingKey }) =>
-          seat === view.you && signingKey === client.signingKey,
-      );
-      if (!game || !isMine) return;
-      const match = await Match.open({
-        start,
-        certificate,
-        seat: view.you,
-        port,
-        trust,
-        store,
-        locks: this.deps.locks,
-        game,
-        clock: this.clock,
-        peers: {
-          send: (batch) => this.transport?.send(batch),
-          later: (seat, source) => this.transport?.later(seat, source),
-          report: (wire) => client.sendWire(wire),
-          ask: () => client.send({ type: 'state', match: null }),
-          changed: () => this.publish(),
-        },
-      });
-      if (this.client !== client || this.view?.match.id !== trust.match)
-        return match.close();
-      this.stopStart();
-      this.match = match;
-      this.certificate = certificate;
-      this.stopSearch();
-      // A reloaded page knows the terms from here, and a rematch needs them.
-      const terms = onlyTerms(start.message.start);
-      this.table ??= { game: terms.game, terms };
-      for (const { seat } of this.view.seats)
-        if (this.isLinked(seat)) this.unmet.add(seat);
-      this.meet(match);
-      for (const wire of this.early.splice(0)) void match.proof(wire);
-      void match.observe({ view: this.view, online: client.open });
-      this.publish();
+  private open(received: Item | null, own = false): void {
+    void this.next(() =>
+      this.enterMatch(received).finally(() => {
+        // Only for the certificate of `count`: a guest can send a broken one at any time.
+        if (!own || !this.isCertified) return;
+        this.stopStart();
+        // It could not be opened here, but the guests play. Once they do, their answer brings it again.
+        this.cancelStart = this.clock.after(REOPEN_MS, () => {
+          if (this.match || !this.view) return;
+          this.transport?.send(
+            new Map(
+              this.view.seats.map(({ seat }) => [seat, [note({ hello: 1 })]]),
+            ),
+          );
+        });
+      }),
+    );
+  }
+
+  private async enterMatch(received: Item | null): Promise<void> {
+    const { view, client } = this;
+    if (this.match || !view || !client) return;
+    const store = matchStore(this.database);
+    let certificate = received;
+    if (!certificate) {
+      if (view.match.start === null) return;
+      const saved = await store.load(view.match.start, Infinity);
+      certificate = saved?.certificate ?? null;
+    }
+    const { trust, port } = this;
+    const start = certificate && (await verifyStart(port, trust, certificate));
+    if (!certificate || !start) return;
+    if (view.match.start !== null && view.match.start !== start.id) return;
+    const { roster } = start.message;
+    const seats = roster.body.members.map(({ seat }) => seat);
+    const game = this.options.game(start.message.start, view.you, seats);
+    // The number alone is not enough: this browser may have a new seat with an old number.
+    const isMine = roster.body.members.some(
+      ({ seat, signingKey }) =>
+        seat === view.you && signingKey === client.signingKey,
+    );
+    if (!game || !isMine) return;
+    const match = await Match.open({
+      start,
+      certificate,
+      seat: view.you,
+      port,
+      trust,
+      store,
+      locks: this.deps.locks,
+      game,
+      clock: this.clock,
+      peers: {
+        send: (batch) => this.transport?.send(batch),
+        later: (seat, source) => this.transport?.later(seat, source),
+        report: (wire) => client.sendWire(wire),
+        ask: () => client.send({ type: 'state', match: null }),
+        changed: () => this.publish(),
+      },
     });
+    if (this.client !== client || this.view?.match.id !== trust.match)
+      return match.close();
+    this.stopStart();
+    this.match = match;
+    this.certificate = certificate;
+    this.stopSearch();
+    // A reloaded page knows the terms from here, and a rematch needs them.
+    const terms = onlyTerms(start.message.start);
+    this.table ??= { game: terms.game, terms };
+    for (const { seat } of this.view.seats)
+      if (this.isLinked(seat)) this.unmet.add(seat);
+    this.meet(match);
+    for (const wire of this.early.splice(0)) void match.proof(wire);
+    void match.observe({ view: this.view, online: client.open });
+    this.publish();
   }
 
   private next(work: () => Promise<void>): Promise<unknown> {

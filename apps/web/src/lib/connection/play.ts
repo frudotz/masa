@@ -4,7 +4,7 @@ import { get } from 'svelte/store';
 import { getGameById } from '../../catalog/games';
 import { runtimeFeed } from '../../games/runtime-feed';
 import { closeSession, openSession, session } from '../../games/session';
-import type { GameId, Person, Runtime, Snapshot } from '../../runtime';
+import type { GameId, Person, Rules, Runtime, Snapshot } from '../../runtime';
 import { tLocale } from '../i18n';
 import { preferences } from '../preferences/preferences';
 import { router } from '../router/router';
@@ -47,11 +47,15 @@ function seatLocally(runtime: Runtime): void {
   });
 }
 
-async function startLocal(gameId: string, people: readonly Person[]) {
+async function startLocal(
+  gameId: string,
+  people: readonly Person[],
+  rules?: Rules,
+) {
   const runtime = await localRuntime();
   const game = playable(gameId);
   closeSession();
-  await runtime.startLocal(game, people);
+  await runtime.startLocal(game, people, rules);
   seatLocally(runtime);
   router.navigate(`/table/${game}`);
 }
@@ -60,6 +64,7 @@ async function startLocal(gameId: string, people: readonly Person[]) {
 export function startBots(
   gameId: string,
   seats = getGameById(gameId)?.minPlayers ?? 2,
+  rules?: Rules,
 ): Promise<void> {
   return startLocal(
     gameId,
@@ -68,6 +73,7 @@ export function startBots(
         ? { name: nickname() }
         : { name: `Masa Bot ${i}`, bot: true as const },
     ),
+    rules,
   );
 }
 
@@ -76,6 +82,7 @@ export function startShared(
   gameId: string,
   players: number,
   bots = 0,
+  rules?: Rules,
 ): Promise<void> {
   const people: Person[] = Array.from({ length: players }, (_, i) => ({
     name: i === 0 ? nickname() : t('roomSecondPlayer', i + 1),
@@ -86,7 +93,7 @@ export function startShared(
   }));
   // Two people sit opposite each other.
   if (players === 2 && bots === 2) people.splice(1, 0, others.shift()!);
-  return startLocal(gameId, [...people, ...others]);
+  return startLocal(gameId, [...people, ...others], rules);
 }
 
 /** Whether an unfinished match of this game lies on this device. */
@@ -156,9 +163,9 @@ function entering(
   });
 }
 
-export async function createRoom(gameId: string): Promise<void> {
+export async function createRoom(gameId: string, rules?: Rules): Promise<void> {
   await entering(null, (runtime) =>
-    runtime.createRoom(gameId as GameId, nickname()),
+    runtime.createRoom(gameId as GameId, nickname(), rules),
   );
 }
 
