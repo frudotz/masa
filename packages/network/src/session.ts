@@ -322,7 +322,7 @@ export class Session {
   startMatch(): StartError | null {
     const { view } = this;
     if (!view || !this.isOwner || view.hub !== view.you) return 'not-owner';
-    if (view.match.start !== null) return 'match-running';
+    if (view.match.start !== null || this.isCertified) return 'match-running';
     const others = view.seats.filter(({ seat }) => seat !== view.you);
     if (
       others.length === 0 ||
@@ -814,6 +814,9 @@ export class Session {
         const { accepted } = this;
         if (accepted && !sameTerms(accepted.terms, terms)) {
           this.accepted = null;
+          this.tell();
+        } else if (accepted && !seats.includes(view.you)) {
+          // The owner does not know of the yes, after a reload for example.
           this.tell();
         }
         this.ready.clear();

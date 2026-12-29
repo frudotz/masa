@@ -197,17 +197,35 @@ test('no other settings once everybody has signed', async () => {
   const [host, guest] = (await gather(lab, 2)) as [Player, Player];
   const enter = host.session['enterMatch'].bind(host.session);
   const refused: unknown[] = [];
+  const { startMatch, nextGame } = host.session;
+  const again = startMatch.bind(host.session);
+  const change = nextGame.bind(host.session);
   host.session['enterMatch'] = (certificate) => {
     // The guest gets the certificate now, while the owner still checks and stores it.
     if (certificate)
-      refused.push(host.session.nextGame({ ...toy, settings: { laps: 9 } }));
+      refused.push(again(), change({ ...toy, settings: { laps: 9 } }));
     return enter(certificate);
   };
   expect(host.session.startMatch()).toBeNull();
   for (const player of [host, guest])
     await player.until('a match', status('playing'));
-  expect(refused).toEqual(['match-running']);
+  expect(refused).toEqual(['match-running', 'match-running']);
   expect(guest.now.settings).toEqual(host.now.settings);
+});
+
+test('an owner that reloads in the lobby hears again who is ready', async () => {
+  const [host, guest] = (await gather(lab, 2)) as [Player, Player];
+  host.session.close();
+  host.open();
+  expect(await host.session.resume()).toBe(true);
+  await host.until('linked', ({ seats }) => !!seats[1]?.connected);
+  // The yes of the guest comes while this page has no table yet.
+  await pause(150);
+  host.session.setGame(toy);
+  await host.until('ready', ({ seats }) => seats[1]!.ready);
+  expect(guest.now.seats[1]!.ready).toBe(true);
+  expect(host.session.startMatch()).toBeNull();
+  await guest.until('a match', status('playing'));
 });
 
 test('other settings while the last signature is checked end the start', async () => {
