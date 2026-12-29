@@ -853,7 +853,7 @@ test('settings must be the plain object that was signed', () => {
 });
 
 test('the first view has the signed rules', () => {
-  const tries = { tries: 1, hit: 'again' };
+  const tries = { tries: 1, hit: 'again', block: 'no' };
   expect(rules.initial('race-board', [0, 1], 0, tries)).toMatchObject({
     options: tries,
   });

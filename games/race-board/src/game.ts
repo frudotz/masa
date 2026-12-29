@@ -31,12 +31,9 @@ export type RaceAction =
 
 /** A die for `roll`, the certified removal for `remove-seat`, null for everything else. */
 export type RaceFacts = number | { readonly removed: number } | null;
-/** A previously signed table may still contain only the first two options. */
-type SavedOptions = Pick<RaceOptions, 'tries' | 'hit'> &
-  Partial<Pick<RaceOptions, 'block'>>;
 export type RaceConfig = {
   readonly players: readonly string[];
-  readonly options?: SavedOptions;
+  readonly options?: RaceOptions;
 };
 export type RaceEvent = {
   readonly seat: number;
@@ -50,7 +47,7 @@ export type EndReason = 'finished' | 'round-limit' | 'last-player';
 
 type Match = {
   /** The house rules. Missing in a match from before there was a choice. */
-  readonly options?: SavedOptions;
+  readonly options?: RaceOptions;
   /** Seats in turn order, clockwise. */
   readonly players: readonly string[];
   readonly status: readonly SeatStatus[];
@@ -76,10 +73,8 @@ type Match = {
 export type RaceState = Match & FullState;
 export type RaceView = Match & ViewState;
 
-export const optionsOf = (match: Match): RaceOptions => ({
-  ...defaultOptions,
-  ...match.options,
-});
+export const optionsOf = (match: Match): RaceOptions =>
+  match.options ?? defaultOptions;
 
 /** Progress after moving a pawn, or null if it cannot move by this die. */
 export function destination(
@@ -353,11 +348,7 @@ export const raceBoard: GameModule<
       )
     )
       throw new Error('Invalid player roster');
-    if (
-      options !== undefined &&
-      !readOptions(raceOptions, options) &&
-      !readOptions(raceOptions.slice(0, 2), options)
-    )
+    if (options !== undefined && !readOptions(raceOptions, options))
       throw new Error('Unknown options');
     if (facts !== null) throw new Error('The race takes no initial facts');
     return {

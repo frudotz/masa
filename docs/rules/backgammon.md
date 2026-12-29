@@ -68,11 +68,11 @@ The tournament source uses a doubling cube. The traditional match here uses only
 
 **ASSUMED (product scope)** The default single game ends at the last bear-off and keeps the
 original rules and public state. A scored match uses at most `2 × target − 1` games because
-each game awards at least one point. Each game in a scored match allows at most 90 roll requests,
-including opening dice. If the last roll can be played, its turn is finished first. If nobody
+each game awards at least one point. Each game in a scored match allows at most 300 roll requests,
+including opening dice. This is a safety net of our own, far beyond the 38 to 65 rolls of the measured games. If the last roll can be played, its turn is finished first. If nobody
 bears off all their checkers, the lower pip count earns one point. On equal pips, seat 1 earns
 the point when the total match score is even, and seat 0 earns it when the total is odd.
-The longest scored match therefore permits at most 810 rolls and at most one move per roll,
+The longest scored match therefore permits at most 2,700 rolls and at most one move per roll,
 with at most one resignation. The limit applies even if every opening roll ties.
 
 **ASSUMED (API design)** `BackgammonAction` is `{ type: 'roll' }`, `{ type: 'move', steps }` or

@@ -16,8 +16,11 @@ import {
   type BackgammonOptions,
 } from './options';
 
-/** Includes opening dice. Only applies to scored matches. */
-export const gameRollLimit = 90;
+/**
+ * Includes opening dice. Only applies to scored matches. A safety net that keeps a match finite, far
+ * beyond the 38 to 65 rolls of the measured games, not a rule that people should ever meet.
+ */
+export const gameRollLimit = 300;
 
 export type BackgammonAction =
   { readonly type: 'roll' } | Move | { readonly type: 'resign' };

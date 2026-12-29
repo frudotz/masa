@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { cornerOf, trackLength } from './board';
-import { names, position } from './board.test-helper';
-import { legalActions, moveTo, optionsOf, raceBoard } from './game';
+import { position } from './board.test-helper';
+import { legalActions, moveTo, raceBoard } from './game';
 import { defaultOptions } from './options';
 
 test.each(['no', 'yes'] as const)(
@@ -117,13 +117,4 @@ test('rivals can neither hit, pass, nor come out onto a block', () => {
       2,
     ),
   ).toBeNull();
-});
-
-test('a saved table with the previous options keeps its shape and defaults to no blocks', () => {
-  const state = raceBoard.create(
-    { players: names.slice(0, 2), options: { tries: 1, hit: 'again' } },
-    null,
-  );
-  expect(state.options).toEqual({ tries: 1, hit: 'again' });
-  expect(optionsOf(state)).toEqual({ tries: 1, hit: 'again', block: 'no' });
 });
