@@ -41,7 +41,7 @@
         d={tileShapes[colour]}
         fill={tileColours[colour]}
       />
-    {:else if gameId === 'pisti'}
+    {:else if gameId === 'pisti' || gameId === 'batak'}
       {const suit = $derived(suits[i % 4]!)}
       <path d={suitShapes[suit]} fill={suitColours[suit]} />
     {:else if gameId === 'fleet'}

@@ -109,6 +109,17 @@ export const GAME_CATALOG: readonly GameManifest[] = [
   },
   {
     ...hidden,
+    gameId: 'batak',
+    nameKey: 'gameBatakName',
+    minPlayers: 4,
+    maxPlayers: 4,
+    supportedModes: { online: true, bots: true, hotseat: true },
+    hiddenInformation: 'trusted-dealer',
+    chairs: [4],
+    loadUi: async () => (await import('../games/batak/ui')).ui,
+  },
+  {
+    ...hidden,
     gameId: 'pisti',
     nameKey: 'gamePistiName',
     minPlayers: 2,
