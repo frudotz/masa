@@ -68,6 +68,9 @@ importers:
       '@masa/game-backgammon':
         specifier: workspace:*
         version: link:../../games/backgammon
+      '@masa/game-batak':
+        specifier: workspace:*
+        version: link:../../games/batak
       '@masa/game-checkers':
         specifier: workspace:*
         version: link:../../games/checkers
