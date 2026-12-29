@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { MessageKey } from '@masa/i18n';
   import { Button, Notice, TextField } from '@masa/ui/components';
-  import { GAME_CATALOG, getGameById } from '../catalog/games';
+  import { chairsFor, GAME_CATALOG, getGameById } from '../catalog/games';
   import GameChooser from '../components/GameChooser.svelte';
   import NetworkChoice from '../components/NetworkChoice.svelte';
   import RoomLayout from '../components/RoomLayout.svelte';
@@ -39,13 +39,19 @@
   let added = $state(1);
   /** On this device, in a game where bots take the empty chairs. */
   let people = $state(1);
+  /** The size of the table, in a game that knows more than one. */
+  let wanted = $state(0);
   let choosing = $state(false);
   let name = $state('');
   let creating = $state(false);
   let saved = $state(false);
   let error = $state.raw<ReturnType<typeof roomErrorMessage> | null>(null);
 
-  const bots = $derived(game.botsFill ? game.maxPlayers - people : added);
+  const chairs = $derived(chairsFor(game, Math.max(people, wanted)));
+  const otherSize = $derived(
+    game.chairs?.find((size) => size !== chairs && size >= people),
+  );
+  const bots = $derived(game.chairs ? chairs - people : added);
   const seats = $derived.by(() => {
     const seat = (name: string, role: TableSeat['role']): TableSeat => ({
       name,
@@ -80,6 +86,7 @@
     const id = gameId;
     added = 1;
     people = 1;
+    wanted = 0;
     saved = false;
     error = null;
     if (getGameById(id))
@@ -116,7 +123,7 @@
 <RoomLayout
   heading={t(game.nameKey)}
   gameId={game.gameId}
-  maxPlayers={game.maxPlayers}
+  maxPlayers={game.chairs ? chairs : game.maxPlayers}
   {seats}
 >
   {#snippet action()}
@@ -192,7 +199,16 @@
           : t('setupBots')}
     </Button>
     <div class="row">
-      {#if game.botsFill}
+      {#if game.chairs}
+        {#if otherSize}
+          <Button
+            variant="quiet"
+            testId="room-table-size"
+            onclick={() => (wanted = otherSize)}
+          >
+            {t(otherSize === 4 ? 'setupFourChairs' : 'setupTwoChairs')}
+          </Button>
+        {/if}
         {#if people < game.maxPlayers}
           <Button
             variant="quiet"
@@ -212,12 +228,12 @@
           </Button>
         {/if}
       {/if}
-      {#if count < game.maxPlayers}
+      {#if !game.chairs && count < game.maxPlayers}
         <Button variant="quiet" testId="room-add-bot" onclick={() => added++}>
           {t('roomAddBot')}
         </Button>
       {/if}
-      {#if !game.botsFill && added > 1}
+      {#if !game.chairs && added > 1}
         <Button
           variant="quiet"
           testId="room-remove-bot"
@@ -226,7 +242,7 @@
           {t('roomRemoveBot')}
         </Button>
       {/if}
-      {#if game.supportedModes.hotseat && !game.botsFill}
+      {#if game.supportedModes.hotseat && !game.chairs}
         <Button
           variant="quiet"
           testId="room-same-device"

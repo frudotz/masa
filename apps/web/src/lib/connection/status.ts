@@ -99,13 +99,18 @@ function awayNotice(
       body: 'connOwnLossDetail',
       actions: ['retry', 'leave'],
     });
-  if (snapshot.game === 'color-cards' && gone?.role === 'host')
-    body = 'connDealerAway';
+  const cards = snapshot.game === 'color-cards' || snapshot.game === 'pisti';
+  if (cards && gone?.role === 'host') body = 'connDealerAway';
   else if (snapshot.game === 'okey' && gone?.role === 'host')
     body = 'connTileDealerAway';
   else if (snapshot.game === 'okey' && deadline !== null) {
     // Nobody can play on with three, so there is nothing to agree on.
     body = 'connFourAway';
+    params['time'] = time(deadline);
+    if (me?.role === 'host' && !removal) actions.push('end');
+  } else if (snapshot.game === 'pisti' && deadline !== null) {
+    // A hand cannot be played on without somebody, with two people as with four chairs.
+    body = 'connDeadline';
     params['time'] = time(deadline);
     if (me?.role === 'host' && !removal) actions.push('end');
   } else if (consent) body = 'connRemovalWait';
@@ -344,7 +349,7 @@ export function brokenOff(
   if (match.ended === 'no-result') return { reason: 'endByTimeout' };
   return {
     reason:
-      snapshot.game === 'color-cards' && hostLeft
+      (snapshot.game === 'color-cards' || snapshot.game === 'pisti') && hostLeft
         ? 'endDealerLost'
         : 'endByLeft',
   };

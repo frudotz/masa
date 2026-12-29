@@ -37,6 +37,14 @@ import {
 } from '@masa/game-okey';
 import type { OkeyAction, OkeyState, OkeyView } from '@masa/game-okey';
 import {
+  pisti,
+  legalActions as turnsOf,
+  chooseAction as throwOne,
+  needsShuffle as needsPack,
+  cardCount,
+} from '@masa/game-pisti';
+import type { PistiAction, PistiState, PistiView } from '@masa/game-pisti';
+import {
   raceBoard,
   legalActions as steps,
   chooseAction as step,
@@ -49,6 +57,7 @@ const modules = {
   fleet,
   'color-cards': colorCards,
   okey,
+  pisti,
   'race-board': raceBoard,
 };
 export type GameId = keyof typeof modules;
@@ -74,21 +83,38 @@ export function terms(game: GameId, first = 0) {
   const { information, version: rules } = modules[game].manifest;
   return { game, information, rules, settings: { first } };
 }
-/** Between how many people a game can start. In Okey bots take the chairs that stay empty. */
+/** Between how many people a game can start. In Okey and Pişti bots take chairs that stay empty. */
 export function supports(game: string, count: number): game is GameId {
   const most =
-    game === 'color-cards' ? 6 : 'okey race-board'.includes(game) ? 4 : 2;
+    game === 'color-cards'
+      ? 6
+      : ['okey', 'pisti', 'race-board'].includes(game)
+        ? 4
+        : 2;
   return Object.hasOwn(modules, game) && count >= 2 && count <= most;
 }
-/** How many seats the rules get for so many people. */
+/** How many seats the rules get for so many people. Pişti is for two, or for two pairs. */
 export const chairs = (game: string, people: number) =>
-  game === 'okey' ? 4 : people;
+  game === 'okey' || (game === 'pisti' && people > 2) ? 4 : people;
+/** Whether these winners won: a single seat, or both partners. A match shared by all is no win. */
+export const isWon = (game: string, seats: number, { winners }: Result) =>
+  winners.length === (game === 'pisti' && seats === 4 ? 2 : 1);
 /** A dealer shuffles. The order round the table never changes, only who begins. */
 export const isDealt = (game: GameId) =>
-  game === 'color-cards' || game === 'okey';
-/** Okey and the card game both keep what everybody sees in `table`. */
+  game === 'color-cards' || game === 'okey' || game === 'pisti';
+/** The dealt games all keep what everybody sees in `table`. */
 export const isTiles = (view: View): view is OkeyView =>
   'table' in view && 'indicator' in view.table;
+export const isPisti = (view: View): view is PistiView =>
+  'table' in view && 'faceUp' in view.table;
+/** A hand is over, and the next one waits for somebody to deal. */
+export const isBetween = (view: View) =>
+  'table' in view &&
+  'phase' in view.table &&
+  view.table.phase === 'over' &&
+  !view.table.end;
+const isPistiState = (state: State): state is PistiState =>
+  'table' in state && 'faceUp' in state.table;
 const isTileState = (state: State): state is OkeyState =>
   'table' in state && 'indicator' in state.table;
 export function rotate<T>(items: readonly T[], first: number) {
@@ -107,7 +133,8 @@ export function salt() {
   ).join('');
 }
 export function shuffle(game: GameId) {
-  const length = game === 'okey' ? tileCount : 108;
+  const length =
+    game === 'okey' ? tileCount : game === 'pisti' ? cardCount : 108;
   const order = Array.from({ length }, (_, id) => id);
   for (let i = order.length - 1; i > 0; i--) {
     const j = random(i + 1);
@@ -135,7 +162,7 @@ export const throwsPair = (state: State | View): boolean =>
   'bar' in state && state.opening[1] !== null;
 
 export function turns(view: View): readonly number[] {
-  if (isTiles(view) && view.table.phase === 'over' && !view.table.end)
+  if ('table' in view && isBetween(view))
     return view.table.players.map((_, seat) => seat);
   if ('table' in view) return view.table.end ? [] : [view.table.turn];
   if ('shots' in view) return duty(matchOf(view)).seats;
@@ -145,6 +172,7 @@ export function legal(view: View, seat: number): Action[] {
   if (seat < 0 || turns(view).length === 0) return [];
   const resign = { type: 'resign' } as const;
   if (isTiles(view)) return [...calls(view), resign];
+  if (isPisti(view)) return [...turnsOf(view), resign];
   if ('table' in view)
     return view.table.status[seat] === 'playing'
       ? [...plays(view), resign]
@@ -218,6 +246,7 @@ export function variant(view: View, seat: number, action: Action): boolean {
 /** Bots consume exactly the same projection as a player. */
 export function choose(view: View, seat: number): Action | null {
   if (isTiles(view)) return sit(view);
+  if (isPisti(view)) return throwOne(view);
   if ('table' in view) return play(view);
   if ('pawns' in view) return step(view, view.players[seat]!);
   if ('bar' in view) return roam(view, view.players[seat]!);
@@ -367,6 +396,8 @@ export class Engine {
 export function dealFacts(state: State, action: Action) {
   if (isTileState(state))
     return needsDeal(action as OkeyAction) ? shuffle('okey') : null;
+  if (isPistiState(state))
+    return needsPack(action as PistiAction) ? shuffle('pisti') : null;
   return needsShuffle(state as CardState, action as CardAction)
     ? shuffle('color-cards')
     : null;

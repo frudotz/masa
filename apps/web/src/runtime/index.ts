@@ -10,6 +10,7 @@ import type {
 } from '@masa/network';
 import { Storage } from '@masa/storage';
 import { Cards } from './cards';
+import { Pisti } from './pisti';
 import { Tiles } from './tiles';
 import { Replay } from './replay';
 import { Port, tableOf } from './port';
@@ -19,7 +20,7 @@ import {
   canPlace,
   chairs,
   commitFleet,
-  isTiles,
+  isWon,
   legal,
   supports,
   terms,
@@ -184,6 +185,7 @@ export class Runtime {
         const table = tableOf(start, me, seats, this.store);
         if (!table) return null;
         if (table.game === 'color-cards') return new Cards(table);
+        if (table.game === 'pisti') return new Pisti(table);
         return table.game === 'okey' ? new Tiles(table) : new Replay(table);
       },
     }));
@@ -221,8 +223,8 @@ export class Runtime {
     this.session?.removeSeat(seat);
   }
   continueWithoutSeat() {
-    // Okey needs all four: the match then ends at its deadline.
-    if (this.snapshot.game === 'okey') return false;
+    // Okey and Pişti need everybody: the match then ends at its deadline.
+    if (['okey', 'pisti'].includes(this.snapshot.game ?? '')) return false;
     return this.session?.continueWithoutSeat() ?? false;
   }
   /** Also after a storage error: a bot's or an automatic move is tried again. */
@@ -298,7 +300,7 @@ export class Runtime {
         (item.type === 'place' && action.type === 'place') ||
         (item.type === 'play' &&
           action.type === 'play' &&
-          action.announce !== true &&
+          !('announce' in action && action.announce) &&
           canonical({ ...item, announce: false }) ===
             canonical({ ...action, announce: false })),
     );
@@ -379,9 +381,14 @@ export class Runtime {
       const add = (old = empty()): Score => {
         if (old.completed.includes(match.start)) return old;
         const wins = { ...old.wins };
-        const winner = match.result?.winners;
-        if (winner?.length === 1)
-          wins[winner[0]!] = (wins[winner[0]!] ?? 0) + 1;
+        const table = this.port?.table;
+        if (
+          table &&
+          match.result &&
+          isWon(table.game, table.order.length, match.result)
+        )
+          for (const seat of match.result.winners)
+            wins[seat] = (wins[seat] ?? 0) + 1;
         return {
           wins,
           completed: [...old.completed, match.start],
@@ -542,7 +549,7 @@ export class Runtime {
         const open =
           !!view &&
           'table' in view &&
-          !isTiles(view) &&
+          'catchable' in view.table &&
           view.table.catchable !== null;
         this.cancel = (this.options.clock ?? systemClock).after(
           (this.options.thinkMs ?? 350) * (open ? 4 : 1),

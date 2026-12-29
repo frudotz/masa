@@ -29,6 +29,15 @@ const ON_SCREEN: Readonly<Record<string, readonly string[]>> = {
     'okey-line',
     'turn',
   ],
+  pisti: [
+    'pisti-hand',
+    'pisti-pile',
+    'pisti-stock',
+    'pisti-sheet',
+    'pisti-rival-1',
+    'pisti-line',
+    'turn',
+  ],
   'color-cards': ['cards-deck', 'cards-top', 'turn', 'cards-line'],
 };
 
