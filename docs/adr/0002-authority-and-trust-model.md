@@ -60,6 +60,8 @@ The same trusted dealer, with the hash domain `batak-view` and always four chair
 - Every guest recomputes the auction, trump, tricks and points. All cards are played face up, so nothing public is the dealer's word.
 - After each move the guest checks that some deal still explains all plays: nobody may later play a card that would have been compulsory earlier, and the unseen cards must be able to fill the other hands.
 - The dealer still knows all hands. It can stack the deal or choose a bot's bid and card with that knowledge.
+- The chosen form and number of hands are part of the settings in START, which every seat signs. Unknown, missing or extra values end the start. A guest's "Ready" is for the terms on its screen; when the host changes a rule, every "Ready" is void.
+- In pairs the bidder's partner lays their hand open. Each guest checks its size, that the cards lie nowhere else and that some deal still explains all plays. The partner checks that it is exactly their own hand.
 
 ### 5e. 101 Okey
 The same trusted dealer and the same rule for a bot's moves as in section 5b, with the hash domain `okey-101-view`. Always four seats; two to four people online, bots in the empty chairs.
