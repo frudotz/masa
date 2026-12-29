@@ -324,7 +324,8 @@
     .table {
       width: 100%;
       height: auto;
-      padding: 18px 0 6px;
+      /* The last board hangs over its row; the name of the author stays free. */
+      padding: 18px 0 26px;
     }
     .game {
       position: static;

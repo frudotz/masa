@@ -1,4 +1,5 @@
 import { get, writable } from 'svelte/store';
+import { getGameById } from '../../catalog/games';
 import { buildInviteFragmentUrl, parseInviteFragment } from './invite';
 
 export type ErrorScreenKind =
@@ -91,6 +92,10 @@ function parseAppPath(path: string, search: string): AppRoute {
       invitedGameId,
     };
   }
+
+  // A mistyped game must not open another one.
+  const game = /^\/(?:play|table|rules)\/([^/]+)$/.exec(clean)?.[1];
+  if (game && !getGameById(game)) return { screen: 'error', kind: 'not-found' };
 
   const setupMatch = /^\/play\/([a-z0-9-]+)$/.exec(clean);
   if (setupMatch?.[1]) {

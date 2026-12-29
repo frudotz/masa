@@ -1,6 +1,6 @@
 # ADR-0002: Authority and trust model
 
-Status: Proposed, revision 4 (P-02 review). Date: 2026-12-28. Revision 1 is in git history (`6404dd3`). Changed after `docs/research/R-04-review.md`; finding ids in brackets.
+Status: Proposed, revision 5 (Okey, section 5b). Date: 2026-12-28. Revision 1 is in git history (`6404dd3`). Changed after `docs/research/R-04-review.md`; finding ids in brackets.
 
 ## Assumptions
 Private rooms of friends, no ranking or money. At most one seat runs a modified client. The room's Durable Object (DO) and the static host are honest: the project operates them. A host is also a player.
@@ -22,6 +22,7 @@ Private rooms of friends, no ranking or money. At most one seat runs a modified 
 | race-board, checkers, chess | host, every entry replayed and signed by all seats | nobody | stalling, chess clock claims |
 | fleet | each player holds their own layout | the opponent | a false answer is found only at the end |
 | color-cards | host deals (`TrustedDealer`) | other guests, **not the host** | host peeking or stacking the deck |
+| okey | host deals and plays the bots | other guests, **not the host** | host peeking, stacking the tiles, or playing a bot with all hands in sight |
 
 ### 3. Dice [A2, A3]
 One commitment per roll. The entry before a roll carries the authority's `H(domain, START, k, secret_k)`. The roller sends a signed nonce; if the authority rolls, the next seat in fixed order does. The authority opens `secret_k`, and the result is derived by rejection sampling. A second nonce for the same `k` and attempt is refused.
@@ -36,8 +37,16 @@ If the authority leaves before opening, the match pauses. On return it must open
 ### 5. Color-cards [A6, A7]
 Plain trusted dealer with a CSPRNG shuffle and per-viewer projection. After a guest removal under ADR-0003, the same dealer returns the hand face down under the stock. Every seat checks the public change against the opened epoch before voting. **No post-match audit:** revealing the seed would show every hand to everybody. We claim no verifiable shuffle. A DO dealer stays behind `DealerPort` for later; it would cost about 300 matches per day of the free quota (R-06).
 
+### 5b. Okey
+The same trusted dealer as in section 5, with its own hash domain `okey-view` for the per-viewer digests. The game always has four seats. Every device works out the bots' seats from the certified START roster, so no message names them.
+- The dealer enters a bot's move without an ACTION. A guest accepts such an entry only for a bot that is on turn, and never a deal or a resignation. An entry can therefore never stand for a person who did not sign.
+- Every guest checks that the public table follows from the move, that its own tiles follow from the event, and that no tile lies in two places. A finish is checked from the laid-out sets.
+- The bot gets its own projection only. A modified dealer could still choose its moves with all hands in sight; this is the trust the players already place in the dealer.
+- A person who does not return ends the match without a result. No bot takes over: the dealer's device would then see and play that person's tiles.
+
 ### 6. Text before "Ready"
 - color-cards: "Kartları oda kurucusunun cihazı dağıtır. Kurucu isterse herkesin elini görebilir."
+- okey: "Taşları oda kurucusunun cihazı karıştırır. Kurucu isterse herkesin taşlarını görebilir."
 - fleet: "Filonun yeri maç bitene kadar cihazında kalır. Maç sonunda iki yerleşim karşılaştırılır."
 - Never "cheat-proof", "secure shuffle" or "fair play guaranteed".
 

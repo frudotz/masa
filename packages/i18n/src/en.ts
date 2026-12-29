@@ -39,7 +39,7 @@ export const en: Record<keyof typeof tr, string> = {
   navSource: 'Source code',
 
   gameRaceBoardName: 'Kızma Birader',
-  gameBackgammonName: 'Tavla',
+  gameBackgammonName: 'Backgammon',
   gameCheckersName: 'Turkish Draughts',
   gameChessName: 'Chess',
   gameFleetName: 'Sea Battle',
@@ -265,7 +265,7 @@ export const en: Record<keyof typeof tr, string> = {
   endByThreefold: 'The same position came up three times.',
 
   // Tavla
-  tavlaBoard: 'Tavla board',
+  tavlaBoard: 'Backgammon board',
   tavlaRoll: 'Roll',
   tavlaUndo: 'Undo',
   tavlaPips: 'Pips {count}',
