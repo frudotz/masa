@@ -296,7 +296,9 @@ test('no room is made before it is asked for, and bots work without the service'
 
 test('an overfilled lobby shows every player and lets the host free a seat', async ({
   browser,
+  browserName,
 }) => {
+  const LINKED = /Doğrudan|Aktarma/;
   const host = await player(browser);
   const guest = await player(browser);
   const extra = await player(browser);
@@ -305,6 +307,23 @@ test('an overfilled lobby shows every player and lets the host free a seat', asy
     await guest.page.goto(link);
     await enter(guest.page, 'Derya');
     await expect(host.page.getByTestId('room-seats')).toContainText('Derya');
+    await expect(host.page.getByTestId('connection-state')).toContainText(
+      LINKED,
+      CONNECT,
+    );
+    // The buttons must stay where they are while somebody is being linked.
+    await host.page.evaluate(() => {
+      const places = new Set<number>();
+      Object.assign(window, { places });
+      const look = () => {
+        const button = document.querySelector(
+          '[data-testid="room-remove-player"]',
+        );
+        if (button) places.add(Math.round(button.getBoundingClientRect().top));
+        requestAnimationFrame(look);
+      };
+      look();
+    });
     await extra.page.goto(link);
     await enter(extra.page, 'Nazlı');
 
@@ -313,6 +332,15 @@ test('an overfilled lobby shows every player and lets the host free a seat', asy
     );
     await expect(host.page.getByTestId('room-start')).toBeDisabled();
     await expect(host.page.getByTestId('room-over-capacity')).toBeVisible();
+    await expect(host.page.getByTestId('connection-state')).toContainText(
+      LINKED,
+      CONNECT,
+    );
+    // WebKit here always needs the relay, which is said in a note of several lines.
+    const places = await host.page.evaluate(() => [
+      ...(window as unknown as { places: Set<number> }).places,
+    ]);
+    if (browserName !== 'webkit') expect(places).toHaveLength(1);
     await host.page
       .getByTestId('room-remove-player')
       .filter({ hasText: 'Nazlı' })
