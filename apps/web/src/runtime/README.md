@@ -19,7 +19,8 @@ table.close();
 ```
 
 - Use `backgammon`, `chess`, `checkers` and `fleet` for two seats, `race-board` for two to four,
-  `color-cards` for two to six locally. The room service allows at most four.
+  `color-cards` for two to six locally, `okey` for exactly four locally (people and bots in any order)
+  and for two to four people online. The room service allows at most four.
 - Omit `bot` for a human. Any local combination works. Bots wait `thinkMs` (default
   350 ms) and choose from their own projection. Local games construct no Session.
   `restoreLocal()` returns whether a saved table exists. Starting another local
@@ -51,7 +52,7 @@ table.close();
 
 Create separate instances in separate browser profiles. Supply the room service
 origin without a trailing slash. The transport tries direct links before capped relay.
-Online bots are unsupported.
+Online bots exist only in Okey, see below.
 
 ```ts
 const host = new Runtime({ service });
@@ -97,10 +98,22 @@ The client cannot declare that rival's timeout. No new server timer is introduce
 
 ## Review notes
 
-- All six games use Authority. Chess and checkers replay a signed ACTION on every
+- All seven games use Authority. Chess and checkers replay a signed ACTION on every
   device. Fleet also uses this single path. Each device persists its own layout and
   fresh salt before signing. It independently calls `opens` on reveals. The common
   digest covers the spectator projection. The device-specific engine hashes stay local.
+- Okey and the cards share `dealer.ts`: sealed moves, one projection per seat, and a check by every
+  guest. `cards.ts` and `tiles.ts` say what a guest can check in each game: the public table has to
+  follow from the move, own tiles from the event, and no tile may lie in two places.
+- Okey bots online: empty chairs get the highest seat numbers (0 to 7) that nobody in the room has,
+  computed by every device from the certified START roster, so no setting and no message says it. The
+  dealer's device enters their moves without an ACTION. A guest accepts such an entry only for a bot
+  that is on turn, and never a deal or a resignation. A bot is given its own projection only, but the
+  dealer's device could play it with all hands in sight: this is the trust that ADR-0002 already asks
+  for. For security review.
+- Between two Okey hands every seat is due and anybody may deal; on one device the first person does.
+- `continueWithoutSeat()` does nothing in Okey. A missing person ends the match without a result: at
+  once if one person remains, otherwise at the room's 120 s limit.
 - Only the card dealer creates the full engine. A CSPRNG drives Fisher–Yates on every
   deal and refill. The signed action carries a fresh seal. The opening travels only
   to the fixed dealer in the paired item. Each recipient gets its own projected
@@ -162,6 +175,10 @@ moves into rolls. ASSUMED with equal turns, no loss and the 31.9% choice rate in
 the race rules, 450 rolls cost about 3,672 frames. Longer games can exceed this.
 MEASURED the same way, five relayed Tavla matches of two bots' moves took 306, 321, 405, 414
 and 509 frames for 38 to 65 rolls, about 8 per roll and move together, so one or two leases.
+MEASURED the same way, five whole relayed Okey matches per size, medians (range): two people and
+two bots 1,557 frames (1,335 to 1,659), three and one 3,667 (2,898 to 3,825), four 4,495 (3,145
+to 5,317), so 6, 13 and 15 leases of a room's 40. ASSUMED people who finish less often than the
+bots play longer: `experiments/r06-cost/model.mjs` gives 34 leases for four of them.
 The service does not publish a remaining lease count. The client conservatively
 suggests a new room after a relayed match. BLOCKED for real mobile networks and
 physical storage loss. These tests use loopback and simulated restarts.

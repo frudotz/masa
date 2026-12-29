@@ -4,7 +4,7 @@ import type { Start } from '@masa/lobby';
 import type { Body } from '@masa/protocol';
 import type { Storage } from '@masa/storage';
 import { canonical } from '@masa/game-engine';
-import { rotate, terms, supports } from './rules';
+import { chairs, isDealt, rotate, terms, supports } from './rules';
 import type { Action, GameId, View, Projection } from './rules';
 
 export type Intent = Body<'ACTION'> | null;
@@ -13,11 +13,30 @@ export type Submission = { payload: Json; opening?: Json };
 export type Table = {
   readonly game: GameId;
   readonly start: Start;
+  /** By seat of the rules. Bots have the highest numbers that no player of the room has. */
   readonly order: readonly number[];
+  /** Those of `order` that the dealer plays. */
+  readonly bots: readonly number[];
   readonly me: number;
   readonly first: number;
   readonly storage: Storage;
 };
+const roomSeats = 8;
+/** Who sits where: the dealer first, and two people opposite each other. */
+function seatsAt(game: GameId, people: readonly number[]) {
+  const empty = chairs(game, people.length) - people.length;
+  const bots = Array.from({ length: roomSeats }, (_, i) => roomSeats - 1 - i)
+    .filter((seat) => !people.includes(seat))
+    .slice(0, empty);
+  const [first, second] = people;
+  return {
+    bots,
+    order:
+      empty === 2
+        ? [first!, bots[0]!, second!, bots[1]!]
+        : [...people, ...bots],
+  };
+}
 export function tableOf(
   start: Start,
   me: number,
@@ -32,7 +51,7 @@ export function tableOf(
     typeof first !== 'number' ||
     !Number.isInteger(first) ||
     first < 0 ||
-    first >= seats.length
+    first >= chairs(game, seats.length)
   )
     return null;
   const expected = terms(game, first);
@@ -42,14 +61,18 @@ export function tableOf(
     canonical(settings) !== canonical(expected.settings)
   )
     return null;
-  const base = rotate(seats, seats.indexOf(authority));
+  const { order, bots } = seatsAt(
+    game,
+    rotate(seats, seats.indexOf(authority)),
+  );
   return {
     game,
     me,
     start,
     first,
     storage,
-    order: game === 'color-cards' ? base : rotate(base, first),
+    order: isDealt(game) ? order : rotate(order, first),
+    bots,
   };
 }
 export abstract class Port implements Game {

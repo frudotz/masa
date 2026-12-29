@@ -29,6 +29,14 @@ import {
 } from '@masa/game-fleet';
 import type { Layout, Secret, FleetState } from '@masa/game-fleet';
 import {
+  okey,
+  legalActions as calls,
+  chooseAction as sit,
+  needsShuffle as needsDeal,
+  tileCount,
+} from '@masa/game-okey';
+import type { OkeyAction, OkeyState, OkeyView } from '@masa/game-okey';
+import {
   raceBoard,
   legalActions as steps,
   chooseAction as step,
@@ -40,6 +48,7 @@ const modules = {
   chess,
   fleet,
   'color-cards': colorCards,
+  okey,
   'race-board': raceBoard,
 };
 export type GameId = keyof typeof modules;
@@ -65,13 +74,23 @@ export function terms(game: GameId, first = 0) {
   const { information, version: rules } = modules[game].manifest;
   return { game, information, rules, settings: { first } };
 }
+/** Between how many people a game can start. In Okey bots take the chairs that stay empty. */
 export function supports(game: string, count: number): game is GameId {
-  return (
-    Object.hasOwn(modules, game) &&
-    count >= 2 &&
-    count <= (game === 'color-cards' ? 6 : game === 'race-board' ? 4 : 2)
-  );
+  const most =
+    game === 'color-cards' ? 6 : 'okey race-board'.includes(game) ? 4 : 2;
+  return Object.hasOwn(modules, game) && count >= 2 && count <= most;
 }
+/** How many seats the rules get for so many people. */
+export const chairs = (game: string, people: number) =>
+  game === 'okey' ? 4 : people;
+/** A dealer shuffles. The order round the table never changes, only who begins. */
+export const isDealt = (game: GameId) =>
+  game === 'color-cards' || game === 'okey';
+/** Okey and the card game both keep what everybody sees in `table`. */
+export const isTiles = (view: View): view is OkeyView =>
+  'table' in view && 'indicator' in view.table;
+const isTileState = (state: State): state is OkeyState =>
+  'table' in state && 'indicator' in state.table;
 export function rotate<T>(items: readonly T[], first: number) {
   return [...items.slice(first), ...items.slice(0, first)];
 }
@@ -87,8 +106,9 @@ export function salt() {
     v.toString(16).padStart(2, '0'),
   ).join('');
 }
-export function shuffle() {
-  const order = Array.from({ length: 108 }, (_, id) => id);
+export function shuffle(game: GameId) {
+  const length = game === 'okey' ? tileCount : 108;
+  const order = Array.from({ length }, (_, id) => id);
   for (let i = order.length - 1; i > 0; i--) {
     const j = random(i + 1);
     [order[i], order[j]] = [order[j]!, order[i]!];
@@ -115,6 +135,8 @@ export const throwsPair = (state: State | View): boolean =>
   'bar' in state && state.opening[1] !== null;
 
 export function turns(view: View): readonly number[] {
+  if (isTiles(view) && view.table.phase === 'over' && !view.table.end)
+    return view.table.players.map((_, seat) => seat);
   if ('table' in view) return view.table.end ? [] : [view.table.turn];
   if ('shots' in view) return duty(matchOf(view)).seats;
   return view.end ? [] : [view.turn];
@@ -122,6 +144,7 @@ export function turns(view: View): readonly number[] {
 export function legal(view: View, seat: number): Action[] {
   if (seat < 0 || turns(view).length === 0) return [];
   const resign = { type: 'resign' } as const;
+  if (isTiles(view)) return [...calls(view), resign];
   if ('table' in view)
     return view.table.status[seat] === 'playing'
       ? [...plays(view), resign]
@@ -164,6 +187,23 @@ export function legal(view: View, seat: number): Action[] {
 
 /** Moves that `legal` cannot list in full: a named claim, or a turn in another order. */
 export function variant(view: View, seat: number, action: Action): boolean {
+  if (action.type === 'finish')
+    // The sets as they stand on the rack, which can differ from the ones that `legal` found.
+    return (
+      isTiles(view) &&
+      okey.validate(
+        {
+          kind: 'full',
+          table: view.table,
+          hands: view.table.players.map((_, i) =>
+            i === seat ? view.hand : [],
+          ),
+          stock: [],
+        },
+        action,
+        { actor: view.table.players[seat]! },
+      ).ok
+    );
   if (action.type === 'claim-draw' && 'ep' in view)
     return chess.validate({ ...view, kind: 'full' }, action, {
       actor: view.players[seat]!,
@@ -177,6 +217,7 @@ export function variant(view: View, seat: number, action: Action): boolean {
 
 /** Bots consume exactly the same projection as a player. */
 export function choose(view: View, seat: number): Action | null {
+  if (isTiles(view)) return sit(view);
   if ('table' in view) return play(view);
   if ('pawns' in view) return step(view, view.players[seat]!);
   if ('bar' in view) return roam(view, view.players[seat]!);
@@ -322,8 +363,13 @@ export class Engine {
   }
 }
 
-export function cardFacts(state: CardState, action: CardAction) {
-  return needsShuffle(state, action) ? shuffle() : null;
+/** A fresh order if this move needs one. Only for a move that the rules have accepted. */
+export function dealFacts(state: State, action: Action) {
+  if (isTileState(state))
+    return needsDeal(action as OkeyAction) ? shuffle('okey') : null;
+  return needsShuffle(state as CardState, action as CardAction)
+    ? shuffle('color-cards')
+    : null;
 }
 export async function fleetFacts(
   state: FleetState,

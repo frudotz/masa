@@ -27,6 +27,7 @@ class Deal {
       game: 'color-cards',
       me,
       order,
+      bots: [],
       first: 0,
       storage: new Storage(new IDBFactory()),
       start: {

@@ -14,12 +14,15 @@ import {
 import { Runtime } from './index';
 import type { GameId, Snapshot, Action } from './index';
 import { readPair, unpack } from '../../../../packages/network/src/packet';
+import { okey } from '@masa/game-okey';
+import type { OkeyView } from '@masa/game-okey';
 import { placeFleet, vessels } from '@masa/game-fleet';
 import { parseWire, sealAction } from '@masa/protocol';
 import { expandProposal } from '../../../../packages/network/src/proposal';
 import * as rules from './rules';
 import { choose, random, sha } from './rules';
 
+const deck = Array.from({ length: 106 }, (_, tile) => tile);
 let lab: Lab;
 beforeAll(async () => {
   lab = await startLab();
@@ -67,6 +70,11 @@ function until(
     });
   });
 }
+const bots = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({
+    name: String.fromCharCode(65 + i),
+    bot: true,
+  }));
 const games: GameId[] = [
   'chess',
   'checkers',
@@ -75,16 +83,13 @@ const games: GameId[] = [
   'race-board',
   'backgammon',
 ];
-test.each(games)(
+test.each([...games, 'okey'] as const)(
   'local %s finishes with only projected bot inputs',
   async (game) => {
     const storage = new Storage(new IDBFactory());
     const client = new Runtime({ storage, thinkMs: 0 });
     clients.add(client);
-    await client.startLocal(game, [
-      { name: 'A', bot: true },
-      { name: 'B', bot: true },
-    ]);
+    await client.startLocal(game, bots(game === 'okey' ? 4 : 2));
     const end = await until(client, (s) => !!s.result, 'bots finish');
     expect(end.revision).toBeGreaterThan(1);
     expect(end.room).toBeNull();
@@ -152,6 +157,75 @@ test('hotseat cards close between hands and after reload', async () => {
   expect(restored.getSnapshot().handoff).toBe(true);
   await restored.leave();
   expect(await restored.restoreLocal()).toBe(false);
+});
+
+test('Okey on one device covers the tiles at every change, and a person deals', async () => {
+  const storage = new Storage(new IDBFactory());
+  const client = new Runtime({ storage, thinkMs: 0 });
+  clients.add(client);
+  await expect(client.startLocal('okey', bots(3))).rejects.toThrow();
+  const people = [
+    { name: 'A' },
+    { name: 'B', bot: true },
+    { name: 'C' },
+    { name: 'D', bot: true },
+  ];
+  await client.startLocal('okey', people);
+  const asked = (s: Snapshot) =>
+    !!s.result || s.handoff || (!s.busy && s.legal.length > 1);
+  let covers = 0;
+  let hands = 0;
+  for (;;) {
+    const s = await until(client, asked, 'a person');
+    if (s.result) break;
+    if (s.handoff) {
+      covers++;
+      expect(s.view).toMatchObject({ seat: null, hand: [] });
+      expect(s.legal).toEqual([]);
+      client.reveal();
+      expect(client.getSnapshot().seat).toBe(s.turn);
+      continue;
+    }
+    expect([0, 2]).toContain(s.seat);
+    const action = choose(s.view!, s.seat!)!;
+    if (action.type === 'deal') {
+      hands++;
+      expect(s.seat).toBe(0);
+    }
+    expect(await client.act(action)).toBe('accepted');
+  }
+  expect(hands).toBeGreaterThan(0);
+  expect(covers).toBeGreaterThan(2 * hands);
+}, 30000);
+
+test('a win may be laid out in another way than the solver found', async () => {
+  const table = okey.create({ players: ['a', 'b', 'c', 'd'] }, deck).table;
+  // Three red, blue and black runs of 1 to 3 are three groups as well, and twice 1 to 3 in yellow.
+  const runs = [
+    [0, 1, 2],
+    [26, 27, 28],
+    [39, 40, 41],
+    [13, 14, 15, 16, 17],
+  ];
+  const groups = [
+    [0, 26, 39],
+    [1, 27, 40],
+    [2, 28, 41],
+    [13, 14, 15, 16, 17],
+  ];
+  const tile = 60;
+  const hand = [...runs.flat(), tile].sort((a, b) => a - b);
+  const view: OkeyView = {
+    kind: 'view',
+    seat: 0,
+    hand,
+    table: { ...table, indicator: 24 },
+  };
+  for (const sets of [runs, groups])
+    expect(rules.variant(view, 0, { type: 'finish', tile, sets })).toBe(true);
+  expect(
+    rules.variant(view, 0, { type: 'finish', tile, sets: [runs.flat()] }),
+  ).toBe(false);
 });
 
 test('local results and tallies follow the seats shown after a rematch', async () => {
@@ -346,6 +420,118 @@ test.each([
   },
   120000,
 );
+
+/** Until somebody at the table can move, or the match is over. Bots move by themselves. */
+const asksPeople = (s: Snapshot) =>
+  !!s.result || (stable(s) && s.due.some((seat) => !s.bots[seat]));
+async function settled(players: Browser[]) {
+  const [host] = players as [Browser];
+  const { revision } = await host.until(asksPeople, 'people');
+  await Promise.all(
+    players.map((p) =>
+      p.until((s) => s.revision >= revision && stable(s), 'same table'),
+    ),
+  );
+}
+async function moveTiles(players: Browser[], action?: Action) {
+  await settled(players);
+  const [host] = players as [Browser];
+  const { revision, due } = host.now;
+  const actor = players.find((p) => due.includes(p.now.seat!))!;
+  const choice = action ?? choose(actor.now.view!, actor.now.seat!)!;
+  expect(await actor.client.act(choice)).toBe('accepted');
+  await host.until((s) => s.revision > revision, 'commit ' + choice.type);
+  await settled(players);
+  return choice.type;
+}
+test.each([2, 3, 4])(
+  'workerd okey %i',
+  async (n) => {
+    const players = await table('okey', n);
+    const [host] = players as [Browser];
+    const stats = meter(players);
+    const people = new Array<boolean>(4).fill(false);
+    expect(host.now.bots).toEqual(
+      n === 2 ? [false, true, false, true] : people.map((_, seat) => seat >= n),
+    );
+    let count = 0;
+    while (!host.now.result) {
+      if (count % 12 === 11) {
+        await lab.advance(61000);
+        for (const p of players) p.clock.skip(61000);
+      }
+      await moveTiles(players);
+      count++;
+    }
+    for (const p of players) {
+      expect(p.now.result).toEqual(host.now.result);
+      expect(p.net.state.errors.filter((code) => code !== 'offline')).toEqual(
+        [],
+      );
+    }
+    const frames = players.reduce(
+      (sum, p) => sum + p.net.state.frames.length,
+      0,
+    );
+    expect(frames).toBeLessThan(40 * 300);
+    if (process.env['MEASURE'])
+      console.log({
+        game: 'okey',
+        people: n,
+        decisions: count,
+        entries: host.now.revision,
+        hands: (host.now.view as OkeyView).table.hand,
+        frames,
+        kinds: stats.counts,
+      });
+  },
+  120000,
+);
+
+test('Okey with two people and two bots survives reloads and starts again', async () => {
+  const players = await table('okey');
+  const [host, guest] = players as [Browser, Browser];
+  expect(host.now.names).toEqual(['A', 'Masa Bot 1', 'P2', 'Masa Bot 2']);
+  for (let i = 0; i < 5; i++) await moveTiles(players);
+  for (const p of players) {
+    const before = p.now;
+    await p.reload();
+    for (const other of players)
+      await other.until(
+        (s) => stable(s) && s.revision === before.revision,
+        'resume',
+      );
+    expect(p.now.view).toEqual(before.view);
+  }
+  await moveTiles(players);
+  expect(await guest.client.act({ type: 'resign' })).toBe('accepted');
+  await Promise.all(players.map((p) => p.until((s) => !!s.result, 'end')));
+  expect(host.now.result!.winners).not.toContain(guest.now.seat);
+  expect(await host.client.rematch()).toBeNull();
+  await begin(players, 'okey');
+  await settled(players);
+  // The first of the two bots begins this time.
+  expect((host.now.view as OkeyView).table.first).toBe(1);
+}, 60000);
+
+test('Okey does not go on with three, and ends without a result', async () => {
+  const players = await table('okey', 3);
+  const [host, guest, lost] = players as [Browser, Browser, Browser];
+  await moveTiles(players);
+  await lost.client.leave();
+  for (const p of [host, guest]) {
+    await p.until((s) => s.room?.matchStatus === 'paused', 'paused');
+    expect(p.client.continueWithoutSeat()).toBe(false);
+  }
+  const before = host.now.revision;
+  await lab.advance(125000);
+  for (const p of [host, guest]) p.clock.skip(125000);
+  for (const p of [host, guest]) {
+    const end = await p.until((s) => !!s.room?.match?.ended, 'ended');
+    expect(end.revision).toBe(before);
+    expect(end.result).toBeNull();
+  }
+}, 60000);
 
 test('a Tavla pair and a turn in its own order survive a reload', async () => {
   const players = await table('backgammon');

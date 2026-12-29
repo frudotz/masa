@@ -19,6 +19,7 @@ test('two members leave before the first removal is committed, then the dice go 
         me,
         order,
         first: 0,
+        bots: [],
         storage: new Storage(new IDBFactory()),
         start: {
           ...terms('race-board'),

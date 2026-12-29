@@ -10,13 +10,16 @@ import type {
 } from '@masa/network';
 import { Storage } from '@masa/storage';
 import { Cards } from './cards';
+import { Tiles } from './tiles';
 import { Replay } from './replay';
 import { Port, tableOf } from './port';
 import { Local, localKey } from './local';
 import type { Person } from './local';
 import {
   canPlace,
+  chairs,
   commitFleet,
+  isTiles,
   legal,
   supports,
   terms,
@@ -180,9 +183,8 @@ export class Runtime {
       game: (start, me, seats) => {
         const table = tableOf(start, me, seats, this.store);
         if (!table) return null;
-        return start.game === 'color-cards'
-          ? new Cards(table)
-          : new Replay(table);
+        if (table.game === 'color-cards') return new Cards(table);
+        return table.game === 'okey' ? new Tiles(table) : new Replay(table);
       },
     }));
     session.subscribe((room) => this.changed(room));
@@ -219,6 +221,8 @@ export class Runtime {
     this.session?.removeSeat(seat);
   }
   continueWithoutSeat() {
+    // Okey needs all four: the match then ends at its deadline.
+    if (this.snapshot.game === 'okey') return false;
     return this.session?.continueWithoutSeat() ?? false;
   }
   /** Also after a storage error: a bot's or an automatic move is tried again. */
@@ -233,9 +237,10 @@ export class Runtime {
       return 'not-ready';
     const { first } = (room.settings ?? {}) as { first?: unknown };
     if (typeof first !== 'number') return 'not-ready';
-    if (first >= room.seats.length) {
+    const count = chairs(room.gameId, room.seats.length);
+    if (first >= count) {
       // Somebody left after the turn moved on. Everybody has to agree to the new first seat.
-      const next = terms(room.gameId, first % room.seats.length);
+      const next = terms(room.gameId, first % count);
       return this.session!.nextGame(next) ?? 'not-ready';
     }
     return this.session!.startMatch();
@@ -260,7 +265,10 @@ export class Runtime {
     const count = this.snapshot.room?.seats.length;
     if (!port || !count) return 'not-ready';
     return this.session!.nextGame(
-      terms(port.table.game, (port.table.first + 1) % count),
+      terms(
+        port.table.game,
+        (port.table.first + 1) % chairs(port.table.game, count),
+      ),
     );
   }
   async leave() {
@@ -442,9 +450,12 @@ export class Runtime {
     const viewer = local?.viewer;
     const seat = viewer != null ? order.indexOf(viewer) : (port?.seat ?? null);
     const due = view ? turns(view) : [];
-    const names = order.map(
-      (id) => local?.record.people[id]?.name ?? this.names.get(id) ?? '',
-    );
+    const machines = port?.table.bots ?? [];
+    const names = order.map((id) => {
+      const bot = machines.indexOf(id);
+      if (bot !== -1) return `Masa Bot ${bot + 1}`;
+      return local?.record.people[id]?.name ?? this.names.get(id) ?? '';
+    });
     const outcome = local?.result ?? match?.result;
     const result = outcome
       ? { winners: outcome.winners.map((s) => order.indexOf(s)) }
@@ -498,7 +509,9 @@ export class Runtime {
       game,
       view,
       names,
-      bots: order.map((id) => !!local?.record.people[id]?.bot),
+      bots: order.map(
+        (id) => machines.includes(id) || !!local?.record.people[id]?.bot,
+      ),
       due,
       turn: due[0] ?? null,
       result,
@@ -526,7 +539,11 @@ export class Runtime {
         (!this.options.paced || this.seen >= this.snapshot.revision)
       ) {
         // A person gets time to call a missed card before a bot moves on.
-        const open = !!view && 'table' in view && view.table.catchable !== null;
+        const open =
+          !!view &&
+          'table' in view &&
+          !isTiles(view) &&
+          view.table.catchable !== null;
         this.cancel = (this.options.clock ?? systemClock).after(
           (this.options.thinkMs ?? 350) * (open ? 4 : 1),
           () => void this.send(),

@@ -1,10 +1,13 @@
 import type { Storage } from '@masa/storage';
 import type { Json } from '@masa/game-sdk';
 import {
-  cardFacts,
   commitFleet,
+  chairs,
+  dealFacts,
   Engine,
   fleetFacts,
+  isDealt,
+  isTiles,
   layout,
   legal,
   name,
@@ -53,16 +56,19 @@ export class Local {
     first = 0,
     tally = people.map(() => 0) as readonly number[],
   ) {
-    if (!supports(game, people.length))
+    if (
+      !supports(game, people.length) ||
+      chairs(game, people.length) !== people.length
+    )
       throw new RangeError('Unsupported seat count');
     const seats = people.map((_, i) => i);
-    const order = game === 'color-cards' ? seats : rotate(seats, first);
+    const order = isDealt(game) ? seats : rotate(seats, first);
     const engine = await Engine.create(
       game,
       salt(),
       order,
       first,
-      game === 'color-cards' ? shuffle() : null,
+      isDealt(game) ? shuffle(game) : null,
     );
     const record = {
       game,
@@ -98,8 +104,16 @@ export class Local {
   get result() {
     return this.engine.result();
   }
+  /** A hand is over and the next one waits for somebody to deal. */
+  private get between() {
+    const view = this.engine.project(null);
+    return isTiles(view) && view.table.phase === 'over' && !view.table.end;
+  }
   get actor() {
-    const { order } = this.record;
+    const { order, people } = this.record;
+    // Anybody may deal; it is a person who does, if there is one.
+    if (this.between)
+      return order.find((id) => !people[id]!.bot) ?? order[0] ?? -1;
     return order[turns(this.engine.project(null))[0] ?? -1] ?? -1;
   }
   get bot() {
@@ -112,6 +126,7 @@ export class Local {
     const humans = this.record.people.flatMap((p, i) => (p.bot ? [] : [i]));
     if (humans.length === 1) return humans[0]!;
     if (this.bot || this.result) return null;
+    if (this.between) return this.actor;
     return !this.hidden || this.shown === this.actor ? this.actor : null;
   }
   get handoff() {
@@ -175,10 +190,7 @@ export class Local {
         actor: name(actor),
       });
       if (!checked.ok) return false;
-      facts = cardFacts(
-        state,
-        checked.value as Parameters<typeof cardFacts>[1],
-      );
+      facts = dealFacts(state, checked.value as Action);
     } else if (action.type === 'roll') facts = rollFacts(state);
     const entry = await this.engine.prepare(
       actor,
@@ -210,7 +222,7 @@ export class Local {
     });
     this.record = next;
     this.engine = candidate;
-    if (this.actor !== actor) this.shown = null;
+    if (this.actor !== actor || action.type === 'deal') this.shown = null;
     this.event = candidate.rules.projectEvent(
       entry.event,
       this.viewer === null ? spectator : player(this.viewer),
