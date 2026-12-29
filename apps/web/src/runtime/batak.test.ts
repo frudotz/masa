@@ -37,7 +37,10 @@ async function next(game: Game) {
     view: Partial<BatakView> = {},
     who = intent,
   ) => {
-    const forged = { ...honest.view.table, ...table };
+    // As it would arrive: what is undefined is not sent.
+    const forged = JSON.parse(
+      JSON.stringify({ ...honest.view.table, ...table }),
+    ) as BatakView['table'];
     const happened = honest.event && {
       ...honest.event,
       table: forged,
@@ -357,10 +360,7 @@ test('a guest checks the open hand: its own exactly, another one against all it 
     }
     for (const cards of forged)
       expect(await named.check({ open: cards }), String(people)).toBe(false);
-    const { open: _, ...closed } = table;
-    expect(await named.check({ ...closed, open: undefined } as never)).toBe(
-      false,
-    );
+    expect(await named.check({ open: undefined } as never)).toBe(false);
     expect(await named.check({ from: (table.from! + 1) % 4 })).toBe(false);
     await named.commit();
 
