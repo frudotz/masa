@@ -206,6 +206,9 @@ export const en: Record<keyof typeof tr, string> = {
   aboutPrivacyHeading: 'Privacy',
   aboutPrivacyBody:
     'No account, no ads, no tracking. Your settings stay on your device. The key in an invitation link goes to the room service only when you join, and is removed from the address bar once read. Online, the room service sees your network address. In a direct connection the other players and Cloudflare’s STUN service see it too.',
+  framedBody:
+    'Another page shows masa inside itself. So that nobody can lead your clicks astray, the games run only in a tab of their own.',
+  framedOpen: 'Open masa in its own tab',
   aboutFontsHeading: 'Typefaces',
   aboutFontsBody:
     'Asap (Omnibus-Type) and Patrick Hand (Patrick Wagesreiter), SIL Open Font License 1.1.',
