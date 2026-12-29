@@ -1,7 +1,13 @@
 import { canonical } from '@masa/game-engine';
-import { cards, colorCards, needsShuffle } from '@masa/game-color-cards';
+import {
+  cards,
+  colorCards,
+  drawCount,
+  needsShuffle,
+} from '@masa/game-color-cards';
 import type {
   CardAction,
+  ColorCardsOptions,
   CardFacts,
   CardState,
   CardView,
@@ -29,7 +35,19 @@ function follows(
     recipient === null
       ? 0
       : event.table.sizes[recipient]! - table.sizes[recipient]!;
-  if (!Number.isInteger(drawn) || drawn < 0 || drawn > 4) return false;
+  if (!Number.isInteger(drawn) || drawn < 0 || drawn > deck.length)
+    return false;
+  if (
+    table.options?.stack === 'yes' &&
+    ((action.type === 'draw' && table.pendingDraw) ||
+      (action.type === 'play' && table.sizes[actor] === 1))
+  ) {
+    const available =
+      deck.length -
+      table.sizes.reduce((sum, size) => sum + size, 0) -
+      (action.type === 'draw' ? 1 : 0);
+    if (drawn !== Math.min(drawCount(table, action), available)) return false;
+  }
   const other = cards.find(
     ({ colour }) => colour !== null && colour !== table.colour,
   )!.id;
@@ -117,7 +135,11 @@ export class Cards extends Dealer<CardView, CardViewEvent> {
       canonical(table) ===
         canonical({
           ...colorCards.create(
-            { players: table.players, first: this.table.first },
+            {
+              players: table.players,
+              first: this.table.first,
+              options: this.table.options as ColorCardsOptions,
+            },
             deck,
           ).table,
           top: table.top,
@@ -133,9 +155,10 @@ export class Cards extends Dealer<CardView, CardViewEvent> {
     event: CardViewEvent,
     removed: number | null,
   ) {
+    const options = this.table.options as ColorCardsOptions;
     return (
       (event.recipient === this.seat || event.drawn.length === 0) &&
-      follows(view, event, removed)
+      follows({ ...view, table: { ...view.table, options } }, event, removed)
     );
   }
 }
