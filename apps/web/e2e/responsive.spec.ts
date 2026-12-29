@@ -3,6 +3,7 @@ import { SCREENS } from './screens';
 
 const VIEWPORTS = [
   { width: 320, height: 640 },
+  { width: 360, height: 640 },
   { width: 390, height: 844 },
   { width: 740, height: 360 },
   { width: 820, height: 1180 },
@@ -13,6 +14,7 @@ const VIEWPORTS = [
 /** A match fits the screen without scrolling: the board and what has to be pressed. */
 const ON_SCREEN: Readonly<Record<string, readonly string[]>> = {
   'race-board': ['race-board', 'race-die', 'turn'],
+  backgammon: ['tavla-board', 'turn', 'tavla-roll', 'tavla-pips-1'],
   checkers: ['checkers-board', 'turn'],
   chess: ['chess-board', 'turn'],
   fleet: ['fleet-turn', 'fleet-shuffle', 'fleet-ready'],

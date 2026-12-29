@@ -186,14 +186,20 @@ export async function moveOnce(
   throw new Error('Nobody can move');
 }
 
+const TAVLA_OFFERS =
+  '[data-testid="tavla-roll"], [data-target], [data-testid="tavla-board"]:not(:has([data-target])) [data-from]';
+
 /** Both play in turns until the score paper lies on both tables. */
-export async function playMatch(players: readonly Page[]): Promise<void> {
+export async function playMatch(
+  players: readonly Page[],
+  offered = OFFERS,
+): Promise<void> {
   const over = (page: Page) => page.getByTestId('screen-result').count();
   for (let turn = 0; turn < 3000; turn++) {
     if ((await Promise.all(players.map(over))).every(Boolean)) return;
     let pressed = false;
     for (const page of players) {
-      const offers = page.locator(OFFERS);
+      const offers = page.locator(offered);
       const count = await offers.count();
       if (count === 0) continue;
       pressed = true;
@@ -207,3 +213,15 @@ export async function playMatch(players: readonly Page[]): Promise<void> {
   }
   throw new Error('The match did not end');
 }
+
+export const playTavla = (players: readonly Page[]): Promise<void> =>
+  playMatch(players, TAVLA_OFFERS);
+
+/** What a screen reader hears of all points, the bar and the troughs. */
+export const tavlaSpots = (page: Page): Promise<string[]> =>
+  page
+    .getByTestId('tavla-board')
+    .locator('[role="img"], [role="button"]')
+    .evaluateAll((all) =>
+      all.map((spot) => spot.getAttribute('aria-label') ?? ''),
+    );

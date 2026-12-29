@@ -42,10 +42,8 @@ export function parseRules(source: string, file: string): RulesText {
 }
 
 const locales = ['tr', 'en'] as const;
-// These rule texts are ready ahead of their game's web release.
-const unpublished = new Set(['backgammon']);
 
-/** Validate all texts and return only those for published games. */
+/** Validates and returns the texts of all games. */
 export function readRules(
   folder: string,
   locale: (typeof locales)[number],
@@ -57,10 +55,9 @@ export function readRules(
   );
   // A game that is there in one language only fails here, because the other file cannot be read.
   return Object.fromEntries(
-    [...games].sort().flatMap((game) => {
+    [...games].sort().map((game) => {
       const file = `${game}.${locale}.md`;
-      const rules = parseRules(readFileSync(join(folder, file), 'utf8'), file);
-      return unpublished.has(game) ? [] : [[game, rules]];
+      return [game, parseRules(readFileSync(join(folder, file), 'utf8'), file)];
     }),
   );
 }

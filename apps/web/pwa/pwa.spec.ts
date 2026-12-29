@@ -19,6 +19,7 @@ const games = [
   ['chess', 'chess-board'],
   ['color-cards', 'cards-hand'],
   ['checkers', 'checkers-board'],
+  ['backgammon', 'tavla-board'],
 ] as const;
 type Game = (typeof games)[number];
 type Site = Awaited<ReturnType<typeof startSite>>;
@@ -78,6 +79,10 @@ async function move(page: Page, game: Game) {
   switch (game[0]) {
     case 'race-board':
       await page.getByTestId('race-die').click();
+      await expect(page.locator('.log li').first()).toBeVisible();
+      break;
+    case 'backgammon':
+      await page.getByTestId('tavla-roll').click();
       await expect(page.locator('.log li').first()).toBeVisible();
       break;
     case 'fleet':
@@ -249,7 +254,7 @@ for (const base of ['/', '/masa/'] as const satisfies readonly Base[]) {
       await expect(fresh.getByTestId('screen-settings')).toBeVisible();
     });
 
-    test('one visit warms five bot games and rules, with a fixed network footprint', async ({
+    test('one visit warms six bot games and rules, with a fixed network footprint', async ({
       page: old,
       browser,
     }) => {

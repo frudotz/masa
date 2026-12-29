@@ -6,6 +6,8 @@
   import { openNotebook } from '../art/notebook';
   import RaceBoard, { type Pawn } from '../art/RaceBoard.svelte';
   import { piecesOf } from '../art/squares';
+  import { checkersOf } from '../art/tavla';
+  import TavlaBoard from '../art/TavlaBoard.svelte';
 
   interface Props {
     gameId: string;
@@ -47,6 +49,28 @@
         : 'R.BQR.K.PP...PP..BPP.NNP...........np...p.n.b..pbpp..pp.r..qr.k.',
     ),
   );
+  /* From point 1 to 24, the cream player's checkers positive. */
+  const tavla = $derived(
+    checkersOf(
+      fresh
+        ? {
+            board: [
+              -2, 0, 0, 0, 0, 5, 0, 3, 0, 0, 0, -5, 5, 0, 0, 0, -3, 0, -5, 0, 0,
+              0, 0, 2,
+            ],
+            bar: [0, 0],
+            off: [0, 0],
+          }
+        : {
+            board: [
+              0, -1, 0, 2, 2, 4, 2, 2, 0, 0, 0, -3, 2, 0, 0, -2, -3, -2, -3, 0,
+              -1, 0, 0, 1,
+            ],
+            bar: [0, 0],
+            off: [0, 0],
+          },
+    ),
+  );
   const fan: readonly CardFace[] = [
     { colour: 'red', rank: 7 },
     { colour: 'green', rank: 'draw-two' },
@@ -69,6 +93,8 @@
       <span class="card" style:rotate="{(i - 2) * 11}deg"><Card {face} /></span>
     {/each}
   </span>
+{:else if gameId === 'backgammon'}
+  <TavlaBoard checkers={tavla} detail={620} />
 {:else}
   <CheckersBoard pieces={checkers} detail={420} />
 {/if}

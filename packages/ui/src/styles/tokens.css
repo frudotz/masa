@@ -37,6 +37,9 @@
 :root[data-surface='checkers'] {
   --ground: #d3d6d1; /* coffeehouse marble */
 }
+:root[data-surface='backgammon'] {
+  --ground: #8fb2bb; /* painted planks of a tea garden */
+}
 :root[data-surface='chess'] {
   --ground: #51665c; /* club table */
   --text: #eef0e6;

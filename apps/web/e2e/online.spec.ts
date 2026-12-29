@@ -10,7 +10,9 @@ import {
   pieces,
   player,
   playMatch,
+  playTavla,
   startProduct,
+  tavlaSpots,
   type Product,
 } from './online';
 
@@ -124,6 +126,52 @@ test('a guest reloads in the middle of a match and keeps the seat', async ({
   expect(guest.problems).toEqual([]);
   await guest.close();
   await host.close();
+});
+
+test('two players throw, reload and finish a match of Tavla', async ({
+  browser,
+}) => {
+  const host = await player(browser);
+  const guest = await player(browser, 390);
+  await guest.page.goto(await openRoom(host.page, product.site, 'backgammon'));
+  await enter(guest.page, 'Derya');
+  await expect(host.page.getByTestId('room-seats')).toContainText('Derya');
+  await begin(host.page, guest.page, 'tavla-board');
+  const tables = [host.page, guest.page];
+  // Everybody sees the own home at the lower right, so both hear the same start.
+  for (const [page, own] of [
+    [host.page, 'Oyuncu'],
+    [guest.page, 'Derya'],
+  ] as const)
+    expect(await tavlaSpots(page)).toContain(`6. hane: ${own}, 5 pul`);
+
+  // The opening, then the winner throws a pair.
+  await host.page.getByTestId('tavla-roll').click(CONNECT);
+  await guest.page.getByTestId('tavla-roll').click(CONNECT);
+  for (let i = 0; i < 40; i++) {
+    const rolled = async (page: Page) =>
+      (await page.locator('[data-from], [data-target]').count()) > 0;
+    if ((await rolled(host.page)) || (await rolled(guest.page))) break;
+    for (const page of tables) {
+      const roll = page.getByTestId('tavla-roll');
+      if (await roll.isVisible()) await roll.click().catch(() => undefined);
+    }
+    await host.page.waitForTimeout(250);
+  }
+  const before = await tavlaSpots(guest.page);
+  const hint = await guest.page.getByTestId('tavla-hint').innerText();
+  await guest.page.reload();
+  await expect(guest.page.getByTestId('tavla-board')).toBeVisible(CONNECT);
+  await expect.poll(() => tavlaSpots(guest.page), CONNECT).toEqual(before);
+  await expect(guest.page.getByTestId('tavla-hint')).toHaveText(hint);
+
+  await playTavla(tables);
+  for (const page of tables)
+    await expect(page.getByTestId('result-reason')).toHaveText(/ sayı/);
+  for (const p of [guest, host]) {
+    expect(p.problems).toEqual([]);
+    await p.close();
+  }
 });
 
 test('a knock by code is let in or turned away', async ({ browser }) => {

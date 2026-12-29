@@ -135,6 +135,7 @@ console.table([
   const matches = [
     ['chess', 2, 250], ['checkers', 2, 61], ['fleet', 2, 387],
     ['color-cards', 2, 427], ['color-cards', 3, 163], ['color-cards', 4, 544],
+    ['backgammon', 2, 405],
     ['race-board', 2, 733], ['race-board', 3, 1776], ['race-board', 4, 3751],
   ]
   console.log('P-06 measured relay traffic and additional budget costs, excluding room signaling')
