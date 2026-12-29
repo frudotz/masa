@@ -171,10 +171,14 @@ test('Pişti seats two, or two pairs who win together', async () => {
   await client.startLocal('pisti', bots(4));
   const end = await until(client, (s) => !!s.result, 'bots finish');
   const { winners } = end.result!;
-  expect(winners).toHaveLength(2);
-  expect(winners[1]! - winners[0]!).toBe(2);
+  // Now and then both pairs end level. Then they share it, and nobody's wins go up.
+  const isShared = winners.length === 4;
+  if (!isShared) {
+    expect(winners).toHaveLength(2);
+    expect(winners[1]! - winners[0]!).toBe(2);
+  }
   expect(end.wins).toEqual(
-    [0, 1, 2, 3].map((seat) => Number(winners.includes(seat))),
+    [0, 1, 2, 3].map((seat) => Number(!isShared && winners.includes(seat))),
   );
 }, 30000);
 
