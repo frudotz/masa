@@ -68,6 +68,7 @@ import {
   sha256,
 } from './secrets';
 import {
+  countEntry,
   countResume,
   expiry,
   freeSeat,
@@ -318,17 +319,22 @@ export class Room extends DurableObject<Env> {
     return this.used(seat) > SEAT_SHARE ? this.usedUp('seat') : null;
   }
 
+  /** An owner pays nothing, so a seat that hands the room on starts its share at that moment. */
   private used(seat: number): number {
     const known = this.seat(seat);
     if (!known || seat === this.state!.owner) return 0;
     return this.counts(seat).used + known.entries * REQUEST_POINTS;
   }
 
+  private spend(seat: number, points: number): void {
+    if (seat !== this.state!.owner) this.counts(seat).used += points;
+  }
+
   /** For commands a seat can repeat as often as it likes. False if it did that too often. */
   private mayWrite(link: Link): boolean {
     const counts = this.counts(link.seat);
     const within = tick(counts.writes, this.now(), WRITES);
-    if (within) counts.used += WRITE_POINTS;
+    if (within) this.spend(link.seat, WRITE_POINTS);
     this.checkpoint();
     if (!within) this.fail(link, 'rate');
     return within;
@@ -383,6 +389,7 @@ export class Room extends DurableObject<Env> {
     if (!answer.ok) return answer;
     if (this.state) return refused;
     const owner = newSeat(0, name, resume, now);
+    owner.entries = 0;
     owner.ticket = newTicket(ticketHash!, now);
     this.ctx.storage.sql.exec(
       'CREATE TABLE IF NOT EXISTS room (id INTEGER PRIMARY KEY, body TEXT NOT NULL)',
@@ -465,7 +472,7 @@ export class Room extends DurableObject<Env> {
       let entry = draft.seats.find((item) => item.seat === seat);
       if (entry) {
         countResume(entry, now);
-        entry.entries++;
+        countEntry(draft, entry);
       } else {
         draft.entries++;
         entry = newSeat(seat, name, resume, now);
@@ -538,7 +545,7 @@ export class Room extends DurableObject<Env> {
     return this.update((draft) => {
       const seat = draft.seats.find((item) => item.seat === found.seat)!;
       countResume(seat, now);
-      seat.entries++;
+      countEntry(draft, seat);
       if (found.step === 'rotate') {
         seat.previous = seat.resume;
         seat.resume = next;
@@ -571,7 +578,7 @@ export class Room extends DurableObject<Env> {
       const connection = this.update((draft) => {
         const entry = draft.seats.find((item) => item.seat === seat.seat)!;
         entry.ticket = null;
-        entry.entries++;
+        countEntry(draft, entry);
         draft.emptySince = null;
         draft.traffic = null;
         draft.allowance.requests++;
@@ -837,7 +844,7 @@ export class Room extends DurableObject<Env> {
 
   private countMessage(link: Link): void {
     this.traffic.messages++;
-    this.counts(link.seat).used++;
+    this.spend(link.seat, 1);
   }
 
   private async text(link: Link, data: string): Promise<void> {

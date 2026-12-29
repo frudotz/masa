@@ -516,7 +516,8 @@ export class RoomClient {
           current: record.current,
           next: await hashOf(record.next),
         },
-        deps.clock.now(),
+        // The clock of the room, as in every answer of the service that names a time.
+        deps.clock.now() + this.offset,
       );
       await this.save({
         ...record,
