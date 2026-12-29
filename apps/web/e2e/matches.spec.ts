@@ -9,6 +9,7 @@ import {
   playPisti,
   playRace,
   playTavla,
+  seedRandom,
 } from './matches';
 
 const GAMES: readonly {
@@ -42,6 +43,8 @@ test.describe('Complete matches against bots through the interface', () => {
       const problems: string[] = [];
       page.on('pageerror', (error) => problems.push(error.message));
 
+      // The same deals every time: the tally stays away after a shared win.
+      await seedRandom(page, 7);
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.clock.install();
       await page.goto('./');
