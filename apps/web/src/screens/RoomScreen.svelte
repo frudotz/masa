@@ -506,7 +506,7 @@
       {:else}
         <RuleNote questions={current.questions} {rules} {changed} />
       {/if}
-    {:else if current && !rules}
+    {:else if mine && room!.gameId && !rules}
       <p role="alert" data-testid="rules-unknown">{t('rulesUnknown')}</p>
     {/if}
 

@@ -659,7 +659,7 @@ export const en: Record<keyof typeof tr, string> = {
   batakFormPairs: 'Pairs',
   batakFormPairsHint:
     'Partners sit opposite. The top bidder also plays the partner’s open hand.',
-  batakFormSpades: 'Spades always trump',
+  batakFormSpades: 'Spades',
   batakFormSpadesHint:
     'No auction. Everybody says how many tricks they will take.',
   batakHandsAsk: 'How many hands?',
