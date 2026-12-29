@@ -82,9 +82,15 @@ export type Link = {
   /** The absent seat this one wants to go on without. Lost with the socket. */
   asks: Ask | null;
 };
-export type Attachment =
+export type Attachment = (
   | (Omit<Link, 'socket'> & { readonly traffic: Traffic })
-  | { readonly knock: string };
+  | { readonly knock: string }
+  /** Its seat was given up and may belong to somebody else by now. */
+  | { readonly gone: true }
+) & {
+  /** Messages after the close. */
+  readonly late?: number;
+};
 
 export type Failure = {
   readonly type: 'error';

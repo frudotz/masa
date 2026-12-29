@@ -28,9 +28,11 @@ import { BLOCK, dayOf, denied, LEASE_FRAMES } from './ledger';
 import type { Denied, Reservation } from './ledger';
 import {
   CLOSE,
+  FLOOD_ENTRIES,
   KNOCK_MS,
   INVITE_ENTRIES,
   KNOCK_TICKETS,
+  LATE_MESSAGES,
   OPEN_KNOCKS,
   REQUEST_POINTS,
   ROOM_BLOCKS,
@@ -145,6 +147,7 @@ export class Room extends DurableObject<Env> {
   private signer: Promise<CryptoKey> | null = null;
   private start: VerifiedStart | null = null;
   private rosterTurn = 0;
+  private restarting = false;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -163,11 +166,13 @@ export class Room extends DurableObject<Env> {
     this.traffic = state.traffic ?? this.traffic;
     for (const socket of ctx.getWebSockets()) {
       const saved = socket.deserializeAttachment() as Attachment | null;
-      if (!saved || socket.readyState !== WebSocket.OPEN) continue;
+      if (!saved || 'gone' in saved || socket.readyState !== WebSocket.OPEN)
+        continue;
       if ('knock' in saved) {
         this.knocks.set(saved.knock, socket);
       } else if (this.seat(saved.seat)?.connection === saved.connection) {
-        const { traffic, ...link } = saved;
+        const { traffic, late, ...link } = saved;
+        void late;
         this.links.set(saved.seat, { ...link, socket });
         this.traffic = traffic;
       }
@@ -292,7 +297,10 @@ export class Room extends DurableObject<Env> {
     if (this.state.allowance.total >= ROOM_BLOCKS) return this.usedUp('room');
     const closed = this.closedLane('room');
     if (closed) return closed;
-    const answer = await this.reserve((budget) => budget.reserve('extend'));
+    const { network } = this.state;
+    const answer = await this.reserve((budget) =>
+      budget.reserve('extend', network),
+    );
     if (!answer.ok) {
       this.closeLane('room', answer);
       return answer;
@@ -363,6 +371,7 @@ export class Room extends DurableObject<Env> {
   async create(
     room: string,
     { name, resume }: Guest,
+    network: number,
   ): Promise<Created | Refused | Denied> {
     if (this.state) return refused;
     const secret = randomSecret();
@@ -385,7 +394,7 @@ export class Room extends DurableObject<Env> {
     )) as ArrayBuffer;
     const now = this.now();
     const answer = await this.reserve((budget) =>
-      budget.reserve('room', {
+      budget.reserve('room', network, {
         code: codeHash!,
         room,
         until: now + ROOM_LIFE_MS,
@@ -402,6 +411,7 @@ export class Room extends DurableObject<Env> {
     this.state = {
       id: room,
       created: now,
+      network,
       emptySince: now,
       signingKey,
       publicKey: bytesToHex(new Uint8Array(publicKey)),
@@ -823,7 +833,7 @@ export class Room extends DurableObject<Env> {
       (item) => item.socket === socket,
     );
     // An old socket, or a knock: neither may say anything.
-    if (!link || !this.live()) return close(socket, CLOSE.removed, 'removed');
+    if (!link || !this.live()) return this.ignore(socket);
     const now = this.now();
     rollOver(this.traffic, now);
     const withinRate = tick(this.counts(link.seat).messages, now, SEAT_RATE);
@@ -845,6 +855,50 @@ export class Room extends DurableObject<Env> {
       // For example a write the platform refused. Nothing changed, so the sender may try again.
       this.fail(link, 'unavailable');
     }
+  }
+
+  private ignore(socket: WebSocket): Promise<void> | void {
+    close(socket, CLOSE.removed, 'removed');
+    const saved = (socket.deserializeAttachment() as Attachment | null) ?? {
+      gone: true,
+    };
+    const late = (saved.late ?? 0) + 1;
+    quietly(() =>
+      socket.serializeAttachment({ ...saved, late } satisfies Attachment),
+    );
+    if (late > LATE_MESSAGES) return this.cutOff(saved);
+  }
+
+  /**
+   * A client that never answers the close can send for ever, and every message costs quota. Only a
+   * restart of the object ends such a connection. The others lose theirs too and resume, so the
+   * sender loses its seat, and its invite pays.
+   */
+  private async cutOff(from: Attachment): Promise<void> {
+    // More of its messages arrive before the restart.
+    if (this.restarting) return;
+    this.restarting = true;
+    try {
+      if (this.state) await this.punish(from);
+      await this.ctx.storage.sync();
+    } finally {
+      // Also if nothing can be written any more.
+      this.ctx.abort('A closed socket went on sending');
+    }
+  }
+
+  private async punish(from: Attachment): Promise<void> {
+    const seat = 'seat' in from ? from.seat : null;
+    this.update((draft) => {
+      if (!('gone' in from)) draft.entries += FLOOD_ENTRIES;
+      if (seat !== null) this.giveUp(draft, seat);
+    });
+    if (seat !== null) delete this.traffic.seats[seat];
+    if (this.state!.seats.length === 0)
+      return this.destroy(CLOSE.expired, 'expired');
+    // Nobody is connected after the restart.
+    if (this.state!.emptySince === null) this.rest();
+    await this.wakeBy(expiry(this.state!));
   }
 
   private countMessage(link: Link): void {
@@ -1036,6 +1090,17 @@ export class Room extends DurableObject<Env> {
     this.knocks.clear();
   }
 
+  private giveUp(draft: RoomState, seat: number): void {
+    // Its invite pays, so that leaving and joining again is no way to a new share.
+    draft.entries += Math.floor(
+      (this.used(seat) * INVITE_ENTRIES) / SEAT_SHARE,
+    );
+    draft.seats = draft.seats.filter((item) => item.seat !== seat);
+    if (draft.owner === seat)
+      draft.owner = heirOf(draft, (item) => this.links.has(item));
+    loseForGood(draft.match, seat, this.now());
+  }
+
   /**
    * A seat leaves for good. One write ends its credentials and, after a kick, also the link, the
    * code and the open knocks. Only then anybody hears of it.
@@ -1047,17 +1112,22 @@ export class Room extends DurableObject<Env> {
     kicked = false,
   ): Promise<void> {
     const link = this.links.get(seat);
-    // Its invite pays, so that leaving and joining again is no way to a new share.
-    const entries = Math.floor((this.used(seat) * INVITE_ENTRIES) / SEAT_SHARE);
     this.update((draft) => {
-      draft.entries += entries;
-      draft.seats = draft.seats.filter((item) => item.seat !== seat);
-      if (draft.owner === seat)
-        draft.owner = heirOf(draft, (item) => this.links.has(item));
-      loseForGood(draft.match, seat, this.now());
+      this.giveUp(draft, seat);
       if (kicked) this.revoke(draft);
     });
     if (kicked) this.dropKnocks();
+    // Its sockets no longer speak for the seat, which somebody else may get.
+    for (const socket of this.ctx.getWebSockets()) {
+      const saved = socket.deserializeAttachment() as Attachment | null;
+      if (saved && 'seat' in saved && saved.seat === seat)
+        quietly(() =>
+          socket.serializeAttachment({
+            gone: true,
+            late: saved.late ?? 0,
+          } satisfies Attachment),
+        );
+    }
     this.links.delete(seat);
     // The next player on this seat starts fresh.
     delete this.traffic.seats[seat];
@@ -1446,7 +1516,7 @@ export class Room extends DurableObject<Env> {
 
   private async lease(link: Link): Promise<boolean> {
     const now = this.now();
-    const { match, leases } = this.state!;
+    const { match, leases, network } = this.state!;
     const closed = this.closedLane('relay');
     if (closed) {
       // Frames may still be on their way. Each socket is told once, the rest is dropped.
@@ -1463,7 +1533,7 @@ export class Room extends DurableObject<Env> {
       leases.used >= ROOM_LEASES
         ? this.usedUp('room')
         : await this.ctx.blockConcurrencyWhile(() =>
-            this.reserve((budget) => budget.reserve(kind)),
+            this.reserve((budget) => budget.reserve(kind, network)),
           );
     if (!answer.ok) {
       this.closeLane('relay', answer);

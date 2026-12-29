@@ -2,10 +2,19 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { consentOf, hashOf, openingOf, startLab, token } from '../test/lab';
+import {
+  consentOf,
+  hashOf,
+  openingOf,
+  ORIGIN,
+  startLab,
+  token,
+} from '../test/lab';
 import type { Client, Lab, Mutation } from '../test/lab';
+import { rawSocket } from '../test/raw';
+import type { Raw } from '../test/raw';
 import { askRemoval, frameTo, guest, lose, seen } from '../test/rules';
-import { COST } from './ledger';
+import { COST, networkLimit } from './ledger';
 import { OPEN_KNOCKS, ROOM_BLOCKS, ROOM_LEASES, STRIKES } from './limits';
 import { canConsent, newMatch } from './match';
 
@@ -153,9 +162,9 @@ describe('one room cannot use up the day', () => {
         mutations: [
           {
             file: 'budget.ts',
-            find: '  reserve(kind: Kind, entry?: CodeEntry): Reservation {',
+            find: '  reserve(kind: Kind, network: number, entry?: CodeEntry): Reservation {',
             replace:
-              '  async reserve(kind: Kind, entry?: CodeEntry): Promise<Reservation> { await new Promise((r) => setTimeout(r, 25));',
+              '  async reserve(kind: Kind, network: number, entry?: CodeEntry): Promise<Reservation> { await new Promise((r) => setTimeout(r, 25));',
           },
         ],
       },
@@ -219,6 +228,33 @@ describe('addresses', () => {
       expect(await create('2001:db8::9')).toBe(429);
       expect(await create('2001:db8:0:1::9')).toBe(200);
     }));
+
+  test('one network cannot take the rooms of a day', () =>
+    inLab(
+      async (lab) => {
+        const create = (address: string) =>
+          lab.post('/v1/create', guest().body, { 'CF-Connecting-IP': address });
+        const most = networkLimit('room', 0.5);
+        expect(most).toBe(45);
+        for (let index = 0; index < most; index++)
+          // Another /64 each time, as one customer with a /48 can do.
+          expect((await create(`2001:db8:7:${index.toString(16)}::1`)).status) //
+            .toBe(200);
+        const { status, body } = await create('2001:db8:7:ffff::1');
+        expect(status).toBe(503);
+        expect(body).toMatchObject({ error: 'quota', reason: 'daily' });
+        // One of 64 others shares the group. Never all five.
+        const others = await Promise.all(
+          [1, 2, 3, 4, 5].map((last) => create(`192.0.2.${last}`)),
+        );
+        expect(others.map((reply) => reply.status)).toContain(200);
+        // What is kept names no address: a few counters, each for many networks.
+        expect((await lab.budget()).rows[0]).not.toContain('2001');
+        await lab.advance(DAY);
+        expect((await create('2001:db8:7::1')).status).toBe(200);
+      },
+      { rate: 10_000 },
+    ));
 
   test('all ways into a room share one limit', () =>
     inLab(async (lab) => {
@@ -367,6 +403,47 @@ describe('seats', () => {
       { mutations: [slowRoster] },
     ));
 
+  test('nothing that a kicked player or a refused visitor prepared works later', () =>
+    inLab(async (lab) => {
+      const { room, secret, code, seats } = await lab.table(3);
+      const statusOf = async (reply: Promise<{ status: number }>) =>
+        (await reply).status;
+      const resume = (current: string) =>
+        lab.post('/v1/resume', { room, current, next: hashOf(token()) });
+      const current = token();
+      const spare = await lab.post('/v1/resume', {
+        room,
+        current: seats[2]!.resume,
+        next: hashOf(current),
+      });
+      const invite = await seats[0]!.ask({ type: 'kick', seat: 2 }, 'invite');
+      const again = { name: 'Again', resume: hashOf(current) };
+      for (const attempt of [
+        lab.upgrade(room, spare.body.ticket),
+        resume(seats[2]!.resume),
+        resume(current),
+        lab.post('/v1/join', { room, secret, ...again }),
+        lab.post('/v1/join', { code, ...again }),
+      ])
+        expect(await statusOf(attempt)).toBe(403);
+
+      const { resume: own, body } = guest('Visitor');
+      const knock = () => lab.post('/v1/join', { code: invite.code, ...body });
+      const first = await knock();
+      const visitor = await lab.connect(room, first.body.ticket, own);
+      const second = await knock();
+      const { knocks } = await seats[0]!.until((v) => v.knocks?.length === 1);
+      const id = knocks![0]!.id;
+      seats[0]!.send({ type: 'admit', knock: id, accept: false });
+      expect((await visitor.closed).code).toBe(4003);
+      expect(await statusOf(lab.upgrade(room, second.body.ticket))).toBe(403);
+      expect(await statusOf(resume(own))).toBe(403);
+      expect(
+        await seats[0]!.refusal({ type: 'admit', knock: id, accept: true }),
+      ).toBe('refused');
+      expect(seats[0]!.view.seats).toHaveLength(2);
+    }));
+
   test('one hostile seat cannot close the way back of another', () =>
     inLab(async (lab) => {
       const { room, seats } = await lab.match(4);
@@ -473,6 +550,39 @@ describe('seats', () => {
       expect(await seats[1]!.refusal(bad)).toBe('format');
     }));
 
+  test('minus zero is no seat, so it cannot hold back a GRANT', () =>
+    inLab(async (lab) => {
+      const { seats } = await lab.match(3);
+      const others = await lose(lab, seats, seats[0]!);
+      others[0]!.send({ type: 'remove', seat: 0 });
+      expect(await others[1]!.refusal('{"type":"remove","seat":-0}')).toBe(
+        'format',
+      );
+      others[1]!.send({ type: 'remove', seat: 0 });
+      await seen(others, ({ view }) => view.match.removal?.seat === 0);
+    }));
+
+  test('a name has something to see and nothing hidden', () =>
+    inLab(async (lab) => {
+      const status = async (name: string) => (await lab.create(name)).status;
+      for (const name of [
+        '\u3164',
+        '\u2800',
+        '\u115f',
+        '\u200d',
+        '\ufe0f',
+        '\u0301',
+        'Ali\u00ad',
+        'Ali\u061c',
+        'Ali\u034f',
+        'Ali\u180e',
+        '\ufff9Ali',
+      ])
+        expect(await status(name), JSON.stringify(name)).toBe(400);
+      for (const name of ['Ayşe', 'İğ', '👩‍👩‍👧', '❤️', '7', '-_-', 'محمد', 'नमस्ते'])
+        expect(await status(name), name).toBe(200);
+    }));
+
   test('a seat that did not register gets no relay lease', () =>
     inLab(async (lab) => {
       const { room, seats } = await lab.table(2);
@@ -517,6 +627,156 @@ describe('seats', () => {
       ),
     30_000,
   );
+});
+
+describe('sockets that do not close', () => {
+  const vars = { ALLOWED_ORIGINS: ORIGIN };
+  const pause = (ms: number) =>
+    new Promise((resolve) => setTimeout(resolve, ms));
+  /** Sends in steps, so that a client that is cut off can notice it. */
+  async function flood(lab: Lab, raw: Raw, count: number) {
+    await lab.counts();
+    for (let sent = 0; sent < count && !raw.ended(); sent += 50) {
+      await raw.send('x', 50);
+      await pause(5);
+    }
+    return (await lab.counts()).messages;
+  }
+
+  test('a seat that goes on after its close loses the seat and the connection', () =>
+    inLab(
+      async (lab) => {
+        const { room, secret, seats } = await lab.table(2);
+        const { resume, body } = guest();
+        const joined = await lab.post('/v1/join', { room, secret, ...body });
+        const raw = await rawSocket(lab, room, joined.body.ticket);
+        await seats[0]!.until((view) => view.seats.length === 3);
+        expect(await flood(lab, raw, 3_000)).toBeLessThan(500);
+        await expect.poll(raw.ended).toBe(true);
+        // The others are cut off with it once, and their seats are still there.
+        for (const seat of seats) expect((await seat.closed).code).toBe(1006);
+        const back = await seats[0]!.reconnect();
+        expect(back.view.seats.map(({ seat }) => seat)).toEqual([0, 1]);
+        expect(back.view.owner).toBe(0);
+        const { status } = await lab.post('/v1/resume', {
+          room,
+          current: resume,
+          next: hashOf(token()),
+        });
+        expect(status).toBe(403);
+      },
+      { vars },
+    ));
+
+  test('hibernation does not start the count again', () =>
+    inLab(
+      async (lab) => {
+        const { room, secret } = await lab.table(2);
+        const joined = await lab.post('/v1/join', {
+          room,
+          secret,
+          ...guest().body,
+        });
+        const raw = await rawSocket(lab, room, joined.body.ticket);
+        let messages = 0;
+        for (let round = 0; round < 10 && !raw.ended(); round++) {
+          messages += await flood(lab, raw, 100);
+          if (!raw.ended()) await lab.evict(room);
+        }
+        expect(raw.ended()).toBe(true);
+        expect(messages).toBeLessThan(500);
+      },
+      { vars },
+    ));
+
+  test('an owner alone ends the room with it', () =>
+    inLab(
+      async (lab) => {
+        const { room, ticket } = (await lab.create()).body;
+        const raw = await rawSocket(lab, room, ticket);
+        expect(await flood(lab, raw, 3_000)).toBeLessThan(500);
+        await expect.poll(raw.ended).toBe(true);
+        expect(await lab.room(room)).toEqual({
+          rows: [],
+          attachments: [],
+          alarm: null,
+        });
+      },
+      { vars },
+    ));
+
+  test('knocks can do this twice, then their invite is used up', () =>
+    inLab(
+      async (lab) => {
+        const { room, code } = await lab.table(2);
+        let floods = 0;
+        for (; floods < 10; floods++) {
+          const { status, body } = await lab.post('/v1/join', {
+            code,
+            ...guest().body,
+          });
+          if (status !== 200) break;
+          const raw = await rawSocket(lab, room, body.ticket);
+          expect(await flood(lab, raw, 3_000)).toBeLessThan(400);
+          await expect.poll(raw.ended).toBe(true);
+          await lab.advance(60_000);
+        }
+        expect(floods).toBe(2);
+      },
+      { vars },
+    ));
+
+  test('a kicked player cannot harm who sits there next', () =>
+    inLab(
+      async (lab) => {
+        const { room, secret, seats } = await lab.table(2);
+        const joined = await lab.post('/v1/join', {
+          room,
+          secret,
+          ...guest().body,
+        });
+        const raw = await rawSocket(lab, room, joined.body.ticket);
+        await seats[0]!.until((view) => view.seats[2]?.online === true);
+        const invite = await seats[0]!.ask({ type: 'kick', seat: 2 }, 'invite');
+        const { resume, body } = guest('Next');
+        const next = await lab.post('/v1/join', {
+          room,
+          secret: invite.secret,
+          ...body,
+        });
+        const seat = await lab.connect(room, next.body.ticket, resume);
+        await seat.register();
+        await flood(lab, raw, 3_000);
+        await expect.poll(raw.ended).toBe(true);
+        const back = await seat.reconnect();
+        expect(back.view.seats.map(({ name }) => name)).toEqual([
+          'Host',
+          'Guest 1',
+          'Next',
+        ]);
+      },
+      { vars },
+    ));
+
+  test('messages that were on their way at the close are no flood', () =>
+    inLab(
+      async (lab) => {
+        const { room, secret, seats } = await lab.table(2);
+        const joined = await lab.post('/v1/join', {
+          room,
+          secret,
+          ...guest().body,
+        });
+        const raw = await rawSocket(lab, room, joined.body.ticket);
+        await seats[0]!.until((view) => view.seats[2]?.online === true);
+        await seats[0]!.ask({ type: 'kick', seat: 2 }, 'invite');
+        expect(await flood(lab, raw, 100)).toBe(100);
+        expect(raw.ended()).toBe(false);
+        expect(seats[0]!.view.seats).toHaveLength(2);
+        raw.destroy();
+      },
+      { vars },
+    ));
 });
 
 describe('sockets that throw', () => {

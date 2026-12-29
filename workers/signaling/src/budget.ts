@@ -83,7 +83,7 @@ export class Budget extends DurableObject<Env> {
     );
   }
 
-  reserve(kind: Kind, entry?: CodeEntry): Reservation {
+  reserve(kind: Kind, network: number, entry?: CodeEntry): Reservation {
     const now = this.now();
     const today = dayOf(now);
     return this.ctx.storage.transactionSync((): Reservation => {
@@ -97,7 +97,12 @@ export class Budget extends DurableObject<Env> {
         ledger = newLedger(today);
         this.ctx.storage.sql.exec('DELETE FROM codes WHERE until <= ?', now);
       }
-      const result = charge(ledger, kind, parseShare(this.env.ACCOUNT_SHARE));
+      const result = charge(
+        ledger,
+        kind,
+        parseShare(this.env.ACCOUNT_SHARE),
+        network,
+      );
       if (!result) return denied('daily', now);
       this.save(result.ledger);
       const code =

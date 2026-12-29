@@ -22,6 +22,13 @@ export const SEAT_RATE = { limit: 150, ms: MINUTE };
 export const WRITES = { limit: 20, ms: 10 * MINUTE };
 /** Messages that no correct client sends often. One more closes the socket. */
 export const STRIKES = { limit: 20, ms: 10 * MINUTE };
+/**
+ * Messages after the room closed a socket. At most the pace of a correct client, 120, can still be
+ * on its way. The platform delivers and counts them until the client answers the close.
+ */
+export const LATE_MESSAGES = SEAT_RATE.limit;
+/** What such a client costs its invite, so that it can restart the room twice at most. */
+export const FLOOD_ENTRIES = 10;
 /** New links and codes by request. A kick always gets one. */
 export const ROTATES = { limit: 5, ms: 10 * MINUTE };
 export const KNOCK_TICKETS = 3;
