@@ -213,3 +213,40 @@ export async function playMatch(players: readonly Page[]): Promise<void> {
   }
   throw new Error('The match did not end');
 }
+
+/** Both play whatever Tavla offers them until `turns` pairs have been played or passed. */
+export async function playTavla(
+  players: readonly Page[],
+  turns: number,
+): Promise<void> {
+  let whose = await players[0]!.getByTestId('turn').innerText();
+  for (let i = 0, done = 0; i < 600; i++) {
+    const now = await players[0]!.getByTestId('turn').innerText();
+    if (now !== whose && ++done === turns) return;
+    whose = now;
+    let pressed = false;
+    for (const page of players) {
+      const offers = page.locator(
+        '[data-testid="tavla-roll"], [data-target], [data-testid="tavla-board"]:not(:has([data-target])) [data-from]',
+      );
+      const count = await offers.count();
+      if (count === 0) continue;
+      pressed = true;
+      await offers
+        .nth((i * 7 + 3) % count)
+        .click({ timeout: 2_000 })
+        .catch(() => undefined);
+    }
+    if (!pressed) await players[0]!.waitForTimeout(100);
+  }
+  throw new Error('Tavla does not go on');
+}
+
+/** What a screen reader hears of all points, the bar and the troughs. */
+export const tavlaSpots = (page: Page): Promise<string[]> =>
+  page
+    .getByTestId('tavla-board')
+    .locator('[role="img"], [role="button"]')
+    .evaluateAll((all) =>
+      all.map((spot) => spot.getAttribute('aria-label') ?? ''),
+    );

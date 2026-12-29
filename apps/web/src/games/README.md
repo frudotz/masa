@@ -25,6 +25,15 @@ the score paper. `outcome(view)` is `null` while the match runs, then winners, d
 replaces "no result" where that would be wrong ("Doğrulanamadı"), and `about` is the seat that the
 reason names as `{about}`.
 
+## Tavla
+
+- The rules take a whole turn. The table keeps the steps so far, asks `nextSteps` what may follow
+  and sends one move when nothing follows. Until then steps can be taken back, and a reload starts
+  the turn again.
+- `routesFrom` in `backgammon/turn.ts` joins steps of one checker. If a point can be reached with and
+  without hitting on the way, the way without a hit is taken; to hit, go to that point first.
+- Checkers keep their identity in `art/tavla.ts`, so that they glide; the rules only know counts.
+
 ## Games with hidden cards or ships
 
 - A table only ever gets its own cards or ships in `view`. Of the others it draws a number of backs or

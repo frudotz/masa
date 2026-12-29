@@ -1,6 +1,12 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { playBoard, playCards, playFleet, playRace } from './matches';
+import {
+  playBoard,
+  playCards,
+  playFleet,
+  playRace,
+  playTavla,
+} from './matches';
 
 const GAMES: readonly {
   readonly id: string;
@@ -9,6 +15,7 @@ const GAMES: readonly {
 }[] = [
   { id: 'race-board', bots: 1, play: playRace },
   { id: 'race-board', bots: 3, play: playRace },
+  { id: 'backgammon', bots: 1, play: playTavla },
   { id: 'checkers', bots: 1, play: playBoard },
   { id: 'chess', bots: 1, play: playBoard },
   { id: 'fleet', bots: 1, play: playFleet },

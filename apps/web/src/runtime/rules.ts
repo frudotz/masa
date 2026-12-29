@@ -2,6 +2,11 @@ import { Authority, ENGINE_VERSION } from '@masa/game-engine';
 import type { AuthorityEntry, Checkpoint } from '@masa/game-engine';
 import type { GameModule, Json } from '@masa/game-sdk';
 import { webCryptoP256, fleetCommitment } from '@masa/protocol';
+import {
+  backgammon,
+  legalActions as throws,
+  chooseAction as roam,
+} from '@masa/game-backgammon';
 import { checkers, legalActions as jumps } from '@masa/game-checkers';
 import { chess, legalActions as moves } from '@masa/game-chess';
 import {
@@ -30,6 +35,7 @@ import {
 } from '@masa/game-race-board';
 
 const modules = {
+  backgammon,
   checkers,
   chess,
   fleet,
@@ -100,6 +106,14 @@ export const commitFleet =
   (start: string) => (seat: number, ships: Layout, value: string) =>
     fleetCommitment(sha, start, seat, ships, value);
 
+/** One die, or two at once in Tavla after the opening. */
+export function rollFacts(state: State | View): number | [number, number] {
+  const die = () => random(6) + 1;
+  return throwsPair(state) ? [die(), die()] : die();
+}
+export const throwsPair = (state: State | View): boolean =>
+  'bar' in state && state.opening[1] !== null;
+
 export function turns(view: View): readonly number[] {
   if ('table' in view) return view.table.end ? [] : [view.table.turn];
   if ('shots' in view) return duty(matchOf(view)).seats;
@@ -137,6 +151,7 @@ export function legal(view: View, seat: number): Action[] {
     return view.status[seat] === 'playing'
       ? [...(own ? steps(view) : []), resign]
       : [];
+  if ('bar' in view) return [...(own ? throws(view) : []), resign];
   const actions: Action[] = own
     ? 'ep' in view
       ? moves(view)
@@ -147,10 +162,24 @@ export function legal(view: View, seat: number): Action[] {
   return [...actions, resign];
 }
 
+/** Moves that `legal` cannot list in full: a named claim, or a turn in another order. */
+export function variant(view: View, seat: number, action: Action): boolean {
+  if (action.type === 'claim-draw' && 'ep' in view)
+    return chess.validate({ ...view, kind: 'full' }, action, {
+      actor: view.players[seat]!,
+    }).ok;
+  if (action.type === 'move' && 'bar' in view)
+    return backgammon.validate({ ...view, kind: 'full' }, action, {
+      actor: view.players[seat]!,
+    }).ok;
+  return false;
+}
+
 /** Bots consume exactly the same projection as a player. */
 export function choose(view: View, seat: number): Action | null {
   if ('table' in view) return play(view);
   if ('pawns' in view) return step(view, view.players[seat]!);
+  if ('bar' in view) return roam(view, view.players[seat]!);
   if ('shots' in view)
     return duty(matchOf(view)).phase === 'placing'
       ? { type: 'place' }

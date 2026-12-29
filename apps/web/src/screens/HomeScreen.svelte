@@ -29,11 +29,12 @@
       }
     >
   > = {
-    'race-board': { x: 40, y: 18, w: 522, r: -3, up: [28, 20, 496] },
-    fleet: { x: 596, y: 20, w: 384, r: 2.5, up: [30, 650, 410] },
-    chess: { x: 1020, y: 14, w: 224, r: -2, up: [558, 24, 214] },
-    'color-cards': { x: 598, y: 346, w: 372, r: 0, up: [460, 634, 330] },
-    checkers: { x: 1000, y: 344, w: 254, r: 4, up: [552, 330, 226] },
+    'race-board': { x: 44, y: 18, w: 354, r: -3, up: [30, 18, 350] },
+    backgammon: { x: 454, y: 14, w: 456, r: 1, up: [420, 18, 356] },
+    fleet: { x: 58, y: 446, w: 326, r: 2, up: [30, 700, 350] },
+    chess: { x: 966, y: 16, w: 252, r: -2, up: [96, 434, 204] },
+    'color-cards': { x: 540, y: 436, w: 284, r: 0, up: [452, 690, 290] },
+    checkers: { x: 972, y: 350, w: 254, r: 3, up: [478, 372, 236] },
   };
 
   let code = $state('');
@@ -333,13 +334,17 @@
       display: flex;
       align-items: center;
       width: 100%;
-      height: calc((100dvh - 194px) / 5);
+      height: calc((100dvh - 194px) / 6);
       min-height: 122px;
     }
     .thing {
       flex: none;
       width: 148px;
       margin-left: -20px;
+    }
+    .backgammon .thing {
+      width: 186px;
+      margin-left: -42px;
     }
     .fleet .thing {
       width: 246px;

@@ -34,6 +34,19 @@ export const playRace = (page: Page): Promise<number> =>
     (count) => count - 1,
   );
 
+/** Rolls, picks checkers and points, and bears off whenever that is offered. */
+export const playTavla = (page: Page): Promise<number> =>
+  playOn(
+    page,
+    [
+      '[data-testid="tavla-roll"]',
+      '[data-target="off"]',
+      '[data-testid="tavla-board"]:not(:has([data-target="off"])) [data-target]',
+      '[data-testid="tavla-board"]:not(:has([data-target])) [data-from]',
+    ].join(', '),
+    (count, turn) => (turn * 7 + 3) % count,
+  );
+
 /** Picks pieces and squares in a fixed but varied order. */
 export const playBoard = (page: Page): Promise<number> =>
   playOn(

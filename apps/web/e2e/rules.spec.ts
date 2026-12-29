@@ -3,7 +3,14 @@ import { resolve } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
-const GAMES = ['race-board', 'fleet', 'chess', 'color-cards', 'checkers'];
+const GAMES = [
+  'race-board',
+  'backgammon',
+  'fleet',
+  'chess',
+  'color-cards',
+  'checkers',
+];
 /** The texts come with docs/short-rules; without the folder the pages say so. */
 const texts = existsSync(resolve('docs/rules/short'));
 const body = texts ? 'rules-text' : 'rules-missing';

@@ -10,6 +10,7 @@
     "preview": "vite preview --host localhost --strictPort"
   },
   "dependencies": {
+    "@masa/game-backgammon": "workspace:*",
     "@masa/game-checkers": "workspace:*",
     "@masa/game-chess": "workspace:*",
     "@masa/game-color-cards": "workspace:*",

@@ -47,6 +47,15 @@ export const GAME_CATALOG: readonly GameManifest[] = [
     loadUi: async () => (await import('../games/race-board/ui')).ui,
   },
   {
+    ...open,
+    gameId: 'backgammon',
+    nameKey: 'gameBackgammonName',
+    minPlayers: 2,
+    maxPlayers: 2,
+    drawOffers: false,
+    loadUi: async () => (await import('../games/backgammon/ui')).ui,
+  },
+  {
     ...hidden,
     gameId: 'fleet',
     nameKey: 'gameFleetName',

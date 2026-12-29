@@ -9,6 +9,7 @@ import {
 } from './board.test-helper';
 import { backgammon, legalActions } from './game';
 import type { BackgammonEvent } from './game';
+import { nextSteps, pipCount } from './moves';
 import type { Dice, Move } from './moves';
 
 const roll = { type: 'roll' } as const;
@@ -210,6 +211,7 @@ describe('classic Tavla', () => {
     expect(act(home, move([22, 'off', 4], [24, 'off', 1])).state.end).toEqual({
       winner: 1,
       points: 1,
+      reason: 'borne-off',
     });
   });
 
@@ -248,13 +250,94 @@ describe('classic Tavla', () => {
     { right: [25, ...Array<number>(13).fill(22)], points: 1 },
   ])('scores $points when the last checker comes off', ({ right, points }) => {
     const { state } = act(fixture([1], right, [6, 6]), move([1, 'off', 6]));
-    expect(state.end).toEqual({ winner: 0, points });
+    expect(state.end).toEqual({ winner: 0, points, reason: 'borne-off' });
     expect(backgammon.result(state)).toEqual({ winners: [players[0]] });
     expect(legalActions(state)).toEqual([]);
     expect(backgammon.validate(state, roll, { actor: players[0] })).toEqual({
       ok: false,
       code: 'match-ended',
     });
+  });
+});
+
+describe('resigning', () => {
+  it.each([0, 1] as const)(
+    'ends the match for seat %i, on turn or not',
+    (seat) => {
+      const state = fixture([10], [22], [2, 3]);
+      const actor = { actor: players[seat] };
+      const checked = backgammon.validate(state, { type: 'resign' }, actor);
+      if (!checked.ok) throw new Error(checked.code);
+      const event = backgammon.decide(state, checked.value, actor, null);
+      if (!event.ok) throw new Error(event.code);
+      const next = backgammon.reduce(state, event.value, 0);
+      expect(next.end).toEqual({
+        winner: 1 - seat,
+        points: 1,
+        reason: 'resignation',
+      });
+      expect(next.rolled).toBeNull();
+      expect(backgammon.result(next)).toEqual({ winners: [players[1 - seat]] });
+      expect(
+        backgammon.reduceView(
+          backgammon.project(state, spectator),
+          event.value,
+          0,
+        ),
+      ).toEqual(backgammon.project(next, spectator));
+      expect(backgammon.validate(next, { type: 'resign' }, actor).ok).toBe(
+        false,
+      );
+    },
+  );
+
+  it('takes no other fields and no dice', () => {
+    const actor = { actor: players[0] };
+    expect(
+      backgammon.validate(begin(), { type: 'resign', seat: 1 }, actor),
+    ).toEqual({ ok: false, code: 'invalid-action' });
+    expect(backgammon.decide(begin(), { type: 'resign' }, actor, 3)).toEqual({
+      ok: false,
+      code: 'invalid-facts',
+    });
+  });
+});
+
+describe('one step after the other', () => {
+  const steps = (
+    left: number[],
+    right: number[],
+    dice: [number, number],
+    played: Move['steps'] = [],
+  ) =>
+    nextSteps(fixture(left, right, dice), 0, dice, played).map(
+      ({ from, to, die }) => [from, to, die],
+    );
+
+  it('leaves out a step that would waste a die', () => {
+    // 7-6 is a legal move, but then no checker is left that can play the 6.
+    expect(steps([7, 14], [8, 8], [6, 1])).toEqual([
+      [7, 1, 6],
+      [14, 13, 1],
+    ]);
+  });
+  it('asks for the higher die when only one can be played', () => {
+    expect(steps([10], [1, 1], [6, 3])).toEqual([[10, 4, 6]]);
+    expect(steps([10], [1, 1, 4, 4], [6, 3])).toEqual([[10, 7, 3]]);
+    expect(steps([10], [1, 1], [6, 3], move([10, 4, 6]).steps)).toEqual([]);
+  });
+  it('offers any die that takes off the last checker', () => {
+    expect(steps([3], [22], [6, 1])).toEqual([
+      [3, 'off', 6],
+      [3, 2, 1],
+    ]);
+    expect(steps([3], [22], [6, 1], move([3, 'off', 6]).steps)).toEqual([]);
+  });
+  it('counts pips from the own side', () => {
+    expect(pipCount(begin(), 0)).toBe(167);
+    expect(pipCount(begin(), 1)).toBe(167);
+    expect(pipCount(fixture([25, 3], [22, 0], null), 0)).toBe(28);
+    expect(pipCount(fixture([25, 3], [22, 25], null), 1)).toBe(28);
   });
 });
 

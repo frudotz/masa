@@ -8,6 +8,7 @@ export const SCREENS = [
     ready: 'door-form',
   },
   { name: 'race-board', path: './table/race-board', ready: 'race-die' },
+  { name: 'backgammon', path: './table/backgammon', ready: 'tavla-board' },
   { name: 'checkers', path: './table/checkers', ready: 'checkers-board' },
   { name: 'chess', path: './table/chess', ready: 'chess-board' },
   { name: 'fleet', path: './table/fleet', ready: 'fleet-ready' },

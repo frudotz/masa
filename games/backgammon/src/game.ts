@@ -9,8 +9,9 @@ import {
 } from './moves';
 import type { Dice, Move, Position, Seat, Step } from './moves';
 
-export type BackgammonAction = { readonly type: 'roll' } | Move;
-/** One authority die per seat at opening, two per playing roll, null on a move. */
+export type BackgammonAction =
+  { readonly type: 'roll' } | Move | { readonly type: 'resign' };
+/** One authority die per seat at opening, two per playing roll, null otherwise. */
 export type BackgammonFacts = number | Dice | null;
 export type BackgammonConfig = { readonly players: readonly string[] };
 export type BackgammonEvent = {
@@ -19,7 +20,11 @@ export type BackgammonEvent = {
   readonly rolled: BackgammonFacts;
 };
 
-export type BackgammonEnd = { readonly winner: Seat; readonly points: 1 | 2 };
+export type BackgammonEnd = {
+  readonly winner: Seat;
+  readonly points: 1 | 2;
+  readonly reason: 'borne-off' | 'resignation';
+};
 type Match = Position & {
   readonly players: readonly [string, string];
   readonly turn: Seat;
@@ -92,6 +97,10 @@ function check(match: Match, input: unknown, seat: number): Outcome<Checked> {
     !Object.hasOwn(input, 'type')
   )
     return invalid;
+  if (input.type === 'resign')
+    return Object.keys(input).length === 1
+      ? { ok: true, value: { seat, action: { type: 'resign' } } }
+      : invalid;
   if (seat !== match.turn) return { ok: false, code: 'not-your-turn' };
   if (input.type === 'roll') {
     if (Object.keys(input).length !== 1) return invalid;
@@ -137,7 +146,7 @@ function checkedFacts(
   action: BackgammonAction,
   facts: unknown,
 ): Outcome<BackgammonFacts> {
-  if (action.type === 'move' && facts === null)
+  if (action.type !== 'roll' && facts === null)
     return { ok: true, value: null };
   if (action.type === 'roll') {
     if (openingRoll(match) && isDie(facts)) return { ok: true, value: facts };
@@ -154,6 +163,12 @@ function apply<M extends Match>(match: M, event: BackgammonEvent): M {
   const facts = checkedFacts(match, action, event.rolled);
   if (!facts.ok) throw new Error('Invalid backgammon facts');
 
+  if (action.type === 'resign')
+    return {
+      ...match,
+      rolled: null,
+      end: { winner: other(seat), points: 1, reason: 'resignation' },
+    };
   const rolled = facts.value;
   if (typeof rolled === 'number') {
     if (seat === 0) return { ...match, turn: 1, opening: [rolled, null] };
@@ -171,7 +186,11 @@ function apply<M extends Match>(match: M, event: BackgammonEvent): M {
       ...match,
       ...position,
       rolled: null,
-      end: { winner: seat, points: position.off[other(seat)] === 0 ? 2 : 1 },
+      end: {
+        winner: seat,
+        points: position.off[other(seat)] === 0 ? 2 : 1,
+        reason: 'borne-off',
+      },
     };
   return { ...match, ...position, rolled: null, turn: other(seat) };
 }

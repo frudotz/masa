@@ -18,7 +18,7 @@ stop();
 table.close();
 ```
 
-- Use `chess`, `checkers` and `fleet` for two seats, `race-board` for two to four,
+- Use `backgammon`, `chess`, `checkers` and `fleet` for two seats, `race-board` for two to four,
   `color-cards` for two to six locally. The room service allows at most four.
 - Omit `bot` for a human. Any local combination works. Bots wait `thinkMs` (default
   350 ms) and choose from their own projection. Local games construct no Session.
@@ -31,7 +31,8 @@ table.close();
 - A game component receives `view`, `seat`, `names`, `busy`, `events` and
   `act: (a) => table.act(a)`. Wait for a non-null view. A null seat has a spectator
   projection. `legal` lists normal choices including exits. For cards the listed
-  announcement can be omitted. Chess also accepts claims naming an intended move.
+  announcement can be omitted. Tavla lists one order per end position and accepts every
+  other legal order of the same turn. Chess also accepts claims naming an intended move.
   For fleet, `{type:'place'}` chooses a layout or supply `layout` with that action.
   Use the answer and opening in `legal`. Use `matchOf(view)` before interpreting shots.
 - `act` resolves to `accepted`, `busy`, `illegal-action`, `not-playing` or `storage`.
@@ -96,7 +97,7 @@ The client cannot declare that rival's timeout. No new server timer is introduce
 
 ## Review notes
 
-- All five games use Authority. Chess and checkers replay a signed ACTION on every
+- All six games use Authority. Chess and checkers replay a signed ACTION on every
   device. Fleet also uses this single path. Each device persists its own layout and
   fresh salt before signing. It independently calls `opens` on reveals. The common
   digest covers the spectator projection. The device-specific engine hashes stay local.
@@ -117,6 +118,11 @@ The client cannot declare that rival's timeout. No new server timer is introduce
   voter checks the commitment and rejection sampling. The result stays provisional
   until unanimous certification. Stalling and the departure exception in ADR-0002
   remain possible.
+- A Tavla pair is one roll: one commitment, one nonce, one opening. `openRoll` calls the
+  protocol's `openCommittedRoll` twice with the same secret and nonce, the second time under
+  attempt 0. Real attempts are numbered by epoch, from 1, so the two dice never share a hash
+  input. Neither side can choose one die after seeing the other. The opening roll takes one die
+  per seat. Protocol and network packages are unchanged. For security review.
 - A compact proposal omits repeated position fields only when needed to fit a
   broadcast. The receiver rebuilds the canonical envelope before authentication.
   Both signatures and every vote remain required. A forced move is recomputed
@@ -154,6 +160,8 @@ MEASURED including setup and moves, 6,507 frames before (13.58 per roll, 22 leas
 and 3,751 after (7.98 per roll, 13 leases). The second game folded 200 mandatory
 moves into rolls. ASSUMED with equal turns, no loss and the 31.9% choice rate in
 the race rules, 450 rolls cost about 3,672 frames. Longer games can exceed this.
+MEASURED the same way, five relayed Tavla matches of two bots' moves took 306, 321, 405, 414
+and 509 frames for 38 to 65 rolls, about 8 per roll and move together, so one or two leases.
 The service does not publish a remaining lease count. The client conservatively
 suggests a new room after a relayed match. BLOCKED for real mobile networks and
 physical storage loss. These tests use loopback and simulated restarts.

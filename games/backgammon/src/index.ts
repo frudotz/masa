@@ -9,5 +9,5 @@ export type {
   BackgammonState,
   BackgammonView,
 } from './game';
-export { checkerCount } from './moves';
+export { checkerCount, nextSteps, pipCount, playSteps } from './moves';
 export type { Dice, Move, Position, Seat, Step } from './moves';

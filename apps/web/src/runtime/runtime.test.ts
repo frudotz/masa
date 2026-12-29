@@ -73,6 +73,7 @@ const games: GameId[] = [
   'fleet',
   'color-cards',
   'race-board',
+  'backgammon',
 ];
 test.each(games)(
   'local %s finishes with only projected bot inputs',
@@ -345,6 +346,39 @@ test.each([
   },
   120000,
 );
+
+test('a Tavla pair and a turn in its own order survive a reload', async () => {
+  const players = await table('backgammon');
+  const [host, guest] = players as [Browser, Browser];
+  const playing = () => {
+    const { view } = host.now;
+    if (!view || !('bar' in view)) throw new Error('Missing Tavla');
+    return view;
+  };
+  while (!playing().rolled || playing().rolled![0] === playing().rolled![1]) {
+    if (host.now.revision > 12) return; // Doubles all along: nothing to turn round.
+    await move(players);
+  }
+  const before = playing();
+  for (const p of players) {
+    await p.reload();
+    for (const other of players) await other.until((s) => stable(s), 'resume');
+    expect(p.now.view).toEqual(before);
+  }
+  // Two men that move apart may go in either order; only one order is listed.
+  const actor = players.find((p) => p.now.seat === p.now.turn)!;
+  const turned = actor.now.legal.flatMap((action) =>
+    action.type === 'move' && 'steps' in action && action.steps.length === 2
+      ? [{ ...action, steps: [action.steps[1]!, action.steps[0]!] }]
+      : [],
+  );
+  const choice = turned.find((action) =>
+    rules.variant(actor.now.view!, actor.now.seat!, action),
+  )!;
+  await move(players, choice);
+  for (const p of [host, guest])
+    expect(p.now.events[0]).toMatchObject({ action: choice });
+}, 60000);
 
 test('two seats reload, rematch, rotate while keeping the dealer, and switch games', async () => {
   const players = await table('color-cards');

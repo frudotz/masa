@@ -65,6 +65,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@masa/game-backgammon':
+        specifier: workspace:*
+        version: link:../../games/backgammon
       '@masa/game-checkers':
         specifier: workspace:*
         version: link:../../games/checkers

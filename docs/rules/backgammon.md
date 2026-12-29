@@ -49,16 +49,23 @@ one or two points.
   off any, the winner gets one point. Otherwise it is a mars for two points. The location of the
   opponent's remaining checkers does not change the score.
 
+- **ASSUMED (table practice)** A player may resign at any time, also out of turn, as in every other
+  game of masa. The opponent wins one point. Resigning is never a mars.
+
 ## Engine contract
 
 **ASSUMED (product scope)** One game per match. The match ends at the last bear-off. There is no
 target score or artificial turn limit.
 
-**ASSUMED (API design)** `BackgammonAction` is `{ type: 'roll' }` or `{ type: 'move', steps }`.
+**ASSUMED (API design)** `BackgammonAction` is `{ type: 'roll' }`, `{ type: 'move', steps }` or
+`{ type: 'resign' }`. `view.end.reason` is `borne-off` or `resignation`.
 Each `Step` carries `from` (point or `'bar'`), `to` (point or `'off'`), and the `die` used.
 A move submits the whole turn. `legalActions(view)` lists one deterministic path per distinct
 ending position. Validation also accepts equivalent ordered paths, preserving their actual step
-order in the event. Match results use the SDK's `winners` field and `view.end.points` carries
+order in the event. For a table that plays checker by checker, `nextSteps(position, seat, dice,
+steps)` lists what may follow the steps so far: only steps that still lead to an accepted turn. An
+empty list means that the turn is complete. `playSteps` gives the position so far and `pipCount`
+the pips to go. Match results use the SDK's `winners` field and `view.end.points` carries
 the score.
 
 **ASSUMED (API design)** `BackgammonView` exposes all state fields, with the SDK's `kind: 'view'`
@@ -79,7 +86,9 @@ must use the commitment, nonce and result rules in ADR-0002 for every roll reque
 The scenario table in `rules.test.ts` covers opening rerolls, direction, compulsory dice use,
 bar priority, hits, passes, bearing off, scoring and event validation. The separate generator in
 `match.test.ts` compares the legal positions and paths for every distinct opening pair on both
-seats and 250 seeded positions. Seeded random games check termination, conservation, projection
+seats and 250 seeded positions. It also checks that `nextSteps`, followed to the end in every
+way, gives exactly its set of ordered turns and wins, for all non-double openings and 600 seeded
+positions with few checkers. Seeded random games check termination, conservation, projection
 and replay. The SDK checkpoint replay also checks the certified engine entry path.
 
 **BLOCKED (published reference counts)** The source search found no published perft counts for

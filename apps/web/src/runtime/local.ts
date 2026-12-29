@@ -9,7 +9,7 @@ import {
   legal,
   name,
   player,
-  random,
+  rollFacts,
   rotate,
   salt,
   shuffle,
@@ -179,7 +179,7 @@ export class Local {
         state,
         checked.value as Parameters<typeof cardFacts>[1],
       );
-    } else if (action.type === 'roll') facts = random(6) + 1;
+    } else if (action.type === 'roll') facts = rollFacts(state);
     const entry = await this.engine.prepare(
       actor,
       action,

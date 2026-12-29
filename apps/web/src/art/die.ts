@@ -64,13 +64,16 @@ const up: Readonly<Record<number, Matrix>> = {
 };
 const seenFrom = turnX(-0.62);
 
-/** The die with `value` on top. `left` is the part of the roll still to come, from 1 to 0. */
-export function dieArt(value: number, left = 0): string {
+/**
+ * The die with `value` on top. `left` is the part of the roll still to come, from 1 to 0, and
+ * `rest` how it lies in the end.
+ */
+export function dieArt(value: number, left = 0, rest = 0.5): string {
   const tumbling = times(
     turnX(left * 9),
     times(turnY(left * 7), up[value] ?? up[1]!),
   );
-  const turned = times(seenFrom, times(turnZ(0.5 + left * 5), tumbling));
+  const turned = times(seenFrom, times(turnZ(rest + left * 5), tumbling));
   const at = (v: Vector) => {
     const [x, y] = apply(turned, v);
     return [round(50 + x * 30), round(50 - y * 30)] as const;

@@ -1,4 +1,5 @@
 import { wobble } from './draw';
+import { inlays, type TavlaShape } from './tavla';
 
 /* Wood drawn on a canvas once per look: long fibres, slow colour bands, a few pores. */
 
@@ -86,4 +87,79 @@ export function paintBoard(
     context.restore();
   }
   context.drawImage(wood, border, border, field, field);
+}
+
+/** The open Tavla box: walnut rails, two trays, and the points let in with two other woods. */
+export function paintTavla(
+  canvas: HTMLCanvasElement,
+  shape: TavlaShape,
+  pixels: number,
+): void {
+  const { width, height, trays, top, bottom } = shape;
+  canvas.width = pixels;
+  canvas.height = Math.round((pixels * height) / width);
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  const unit = pixels / width;
+  const deep = bottom - top;
+  const rail = grain(5, [122, 74, 42], [84, 47, 25], 760, 150, unit);
+  const tray = grain(23, [196, 124, 72], [156, 88, 46], 600, deep, unit * 0.8);
+  const veneer = {
+    light: grain(31, [240, 213, 163], [213, 175, 118], 460, 320, unit),
+    dark: grain(37, [104, 58, 36], [68, 35, 20], 460, 320, unit),
+  };
+  context.scale(unit, unit);
+
+  // Upright rails run up and down, the others lie across, mitred at the corners.
+  context.fillStyle = '#5f361d';
+  context.fillRect(0, 0, width, height);
+  const across = (y: number, h: number) =>
+    context.drawImage(rail, 0, 0, rail.width, rail.height, 0, y, width, h);
+  const along = (x: number, w: number) => {
+    context.save();
+    context.translate(x + w, 0);
+    context.rotate(Math.PI / 2);
+    context.drawImage(rail, 0, 0, rail.width, rail.height, 0, 0, height, w);
+    context.restore();
+  };
+  across(0, top);
+  across(bottom, height - bottom);
+  along(trays[1] - shape.hinge, shape.hinge);
+  if (trays[0] > 0) along(0, trays[0]);
+  const right = trays[1] + 600;
+  along(right, width - right);
+
+  for (const [i, x] of trays.entries()) {
+    context.save();
+    context.translate(i === 0 ? x : x + 600, top);
+    context.scale(i === 0 ? 1 : -1, 1);
+    context.drawImage(tray, 0, 0, 600, deep);
+    context.restore();
+  }
+  for (const [i, { x, base, tip, dark }] of inlays(shape).entries()) {
+    const wood = dark ? veneer.dark : veneer.light;
+    context.save();
+    context.beginPath();
+    context.moveTo(x + 3, base);
+    context.lineTo(x + 50, tip);
+    context.lineTo(x + 97, base);
+    context.closePath();
+    context.clip();
+    // The grain runs from the rail to the tip; every point is cut from another place.
+    context.translate(x + 100, Math.min(base, tip));
+    context.rotate(Math.PI / 2);
+    const from = (((i * 7) % 12) / 12) * 0.68 * wood.height;
+    context.drawImage(
+      wood,
+      0,
+      from,
+      wood.width,
+      wood.height * 0.32,
+      0,
+      0,
+      Math.abs(tip - base),
+      100,
+    );
+    context.restore();
+  }
 }
