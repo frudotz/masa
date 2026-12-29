@@ -12,6 +12,8 @@ const POLICY = [
   "connect-src 'self'",
   "base-uri 'none'",
   "form-action 'none'",
+  "manifest-src 'self'",
+  "worker-src 'self'",
 ].join('; ');
 
 async function expectAbout(page: Page, warranty: string): Promise<void> {
