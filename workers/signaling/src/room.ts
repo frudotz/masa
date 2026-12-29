@@ -297,7 +297,10 @@ export class Room extends DurableObject<Env> {
     if (this.state.allowance.total >= ROOM_BLOCKS) return this.usedUp('room');
     const closed = this.closedLane('room');
     if (closed) return closed;
-    const answer = await this.reserve((budget) => budget.reserve('extend'));
+    const { network } = this.state;
+    const answer = await this.reserve((budget) =>
+      budget.reserve('extend', network),
+    );
     if (!answer.ok) {
       this.closeLane('room', answer);
       return answer;
@@ -368,6 +371,7 @@ export class Room extends DurableObject<Env> {
   async create(
     room: string,
     { name, resume }: Guest,
+    network: number,
   ): Promise<Created | Refused | Denied> {
     if (this.state) return refused;
     const secret = randomSecret();
@@ -390,7 +394,7 @@ export class Room extends DurableObject<Env> {
     )) as ArrayBuffer;
     const now = this.now();
     const answer = await this.reserve((budget) =>
-      budget.reserve('room', {
+      budget.reserve('room', network, {
         code: codeHash!,
         room,
         until: now + ROOM_LIFE_MS,
@@ -407,6 +411,7 @@ export class Room extends DurableObject<Env> {
     this.state = {
       id: room,
       created: now,
+      network,
       emptySince: now,
       signingKey,
       publicKey: bytesToHex(new Uint8Array(publicKey)),
@@ -1528,7 +1533,7 @@ export class Room extends DurableObject<Env> {
       leases.used >= ROOM_LEASES
         ? this.usedUp('room')
         : await this.ctx.blockConcurrencyWhile(() =>
-            this.reserve((budget) => budget.reserve(kind)),
+            this.reserve((budget) => budget.reserve(kind, null)),
           );
     if (!answer.ok) {
       this.closeLane('relay', answer);

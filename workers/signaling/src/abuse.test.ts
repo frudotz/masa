@@ -14,9 +14,10 @@ import type { Client, Lab, Mutation } from '../test/lab';
 import { rawSocket } from '../test/raw';
 import type { Raw } from '../test/raw';
 import { askRemoval, frameTo, guest, lose, seen } from '../test/rules';
-import { COST } from './ledger';
+import { COST, dayOf, networkBlocks } from './ledger';
 import { OPEN_KNOCKS, ROOM_BLOCKS, ROOM_LEASES, STRIKES } from './limits';
 import { canConsent, newMatch } from './match';
+import { groupOf } from './network';
 
 /** What one hostile guest, visitor or address can do. Findings of the P-03 review. */
 const DAY = 86_400_000;
@@ -162,9 +163,9 @@ describe('one room cannot use up the day', () => {
         mutations: [
           {
             file: 'budget.ts',
-            find: '  reserve(kind: Kind, entry?: CodeEntry): Reservation {',
+            find: '  reserve(kind: Kind, network: number | null, entry?: CodeEntry): Reservation {',
             replace:
-              '  async reserve(kind: Kind, entry?: CodeEntry): Promise<Reservation> { await new Promise((r) => setTimeout(r, 25));',
+              '  async reserve(kind: Kind, network: number | null, entry?: CodeEntry): Promise<Reservation> { await new Promise((r) => setTimeout(r, 25));',
           },
         ],
       },
@@ -228,6 +229,35 @@ describe('addresses', () => {
       expect(await create('2001:db8::9')).toBe(429);
       expect(await create('2001:db8:0:1::9')).toBe(200);
     }));
+
+  test('one network cannot take the rooms of a day', () =>
+    inLab(
+      async (lab) => {
+        const create = (address: string) =>
+          lab.post('/v1/create', guest().body, { 'CF-Connecting-IP': address });
+        const most = networkBlocks('room', 0.5);
+        expect(most).toBe(45);
+        for (let index = 0; index < most; index++)
+          // Another /64 each time, as one customer with a /48 can do.
+          expect((await create(`2001:db8:7:${index.toString(16)}::1`)).status) //
+            .toBe(200);
+        const { status, body } = await create('2001:db8:7:ffff::1');
+        expect(status).toBe(503);
+        expect(body).toMatchObject({ error: 'quota', reason: 'daily' });
+        // The Worker has no movable clock.
+        const day = dayOf(Date.now());
+        const own = await groupOf('2001:db8:7::', day);
+        let other = '192.0.2.1';
+        for (let last = 2; (await groupOf(other, day)) === own; last++)
+          other = `192.0.2.${last}`;
+        expect((await create(other)).status).toBe(200);
+        // What is kept names no address: a few counters, each for many networks.
+        expect((await lab.budget()).rows[0]).not.toContain('2001');
+        await lab.advance(DAY);
+        expect((await create('2001:db8:7::1')).status).toBe(200);
+      },
+      { rate: 10_000 },
+    ));
 
   test('all ways into a room share one limit', () =>
     inLab(async (lab) => {

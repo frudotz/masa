@@ -71,6 +71,29 @@ test('a full relay does not touch rooms, and the reverse', () => {
   expect(fill('first', 0.5, rooms).count).toBe(fill('first', 0.5).count);
 });
 
+test('a group of networks gets a tenth of the rooms, and a fifth with their extensions', () => {
+  const spend = (kind: Kind, share: number, start: Ledger, network = 3) => {
+    let ledger = start;
+    for (let count = 0; ; count++) {
+      const result = charge(ledger, kind, share, network);
+      if (!result) return { count, ledger };
+      ledger = result.ledger;
+    }
+  };
+  const rooms = spend('room', 0.5, newLedger(1));
+  expect(rooms.count).toBe(45);
+  const more = spend('extend', 0.5, rooms.ledger);
+  expect(rooms.count + more.count).toBe(90);
+  // The others notice nothing.
+  expect(spend('room', 0.5, more.ledger, 4).count).toBe(45);
+  // The relay has its own limits, and no group.
+  expect(charge(more.ledger, 'first', 0.5, 3)?.ledger.networks).toEqual(
+    more.ledger.networks,
+  );
+  // A tiny share still leaves a table for a family.
+  expect(spend('room', 0.01, newLedger(1)).count).toBe(5);
+});
+
 test('10% of every resource is never handed out', () => {
   for (const key of ['workerRequests', 'requests', 'rows', 'activeMs'] as const)
     expect(SPLIT.rooms[key] + SPLIT.relay[key]).toBe(90);
@@ -95,6 +118,9 @@ test('only a complete ledger counts', () => {
     {},
     { ...ledger, day: 0.5 },
     { ...ledger, relay: undefined },
+    { ...ledger, networks: undefined },
+    { ...ledger, networks: [0] },
+    { ...ledger, networks: ledger.networks.map(() => -1) },
     { ...ledger, rooms: { ...ledger.rooms, rows: -1 } },
     { ...ledger, rooms: { ...ledger.rooms, rows: null } },
   ])
