@@ -161,6 +161,8 @@ export function pwa(): Plugin {
         `const config = ${JSON.stringify({ ...release, version })};`,
       );
       writeFileSync(join(out, 'sw.js'), worker);
+      // Build notes that no visitor needs.
+      writeFileSync(join(out, '.assetsignore'), '.vite\n');
       writeFileSync(
         join(out, '_headers'),
         `/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Frame-Options: DENY\n\n${base}sw.js\n  Cache-Control: no-cache\n`,
