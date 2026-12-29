@@ -5,7 +5,8 @@ if ('serviceWorker' in navigator) {
   void navigator.serviceWorker
     .register(script, { updateViaCache: 'none' })
     .then((registration) => {
-      if (navigator.connection?.saveData) return;
+      // A browser that refuses workers may answer with nothing.
+      if (!registration || navigator.connection?.saveData) return;
       const warm = () => {
         // An ancestor scope may control this page while its own worker installs.
         const worker =
