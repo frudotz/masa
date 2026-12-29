@@ -480,14 +480,17 @@ async function play(players: Browser[]) {
   return frames;
 }
 test.each([
-  ...games.map((game) => [game, 2] as const),
+  ...games.map((game) => [game, 2, undefined] as const),
+  ['color-cards', 4, { stack: 'yes' }] as const,
   ...[3, 4].flatMap((n) =>
-    (['color-cards', 'race-board'] as const).map((game) => [game, n] as const),
+    (['color-cards', 'race-board'] as const).map(
+      (game) => [game, n, undefined] as const,
+    ),
   ),
 ])(
-  'workerd %s %i',
-  async (game, n) => {
-    const players = await table(game, n);
+  'workerd %s %i %o',
+  async (game, n, options?: Rules) => {
+    const players = await table(game, n, options);
     expect(await play(players)).toBeLessThan(40 * 300);
   },
   120000,
@@ -522,6 +525,8 @@ test.each<readonly [GameId, number, Rules?]>([
   ...(['okey', 'okey-101', 'pisti', 'batak'] as const).flatMap((game) =>
     [2, 3, 4].map((n) => [game, n] as const),
   ),
+  ['okey', 4, { points: 20, colour: 'yes' }],
+  ['okey-101', 4, { hands: 9, rising: 'yes' }],
   ...[2, 3, 4].map((n) => ['batak', n, pairs] as const),
   ['batak', 2, spades],
   ['batak', 4, { ...spades, hands: 11 }],

@@ -150,9 +150,14 @@ console.table([
   // Batak house rules (P-12) MEASURED the same way, one 11-hand match per size: pairs 1942, 3536, 5125, Koz Maça
   // with 4 people 5034, and 5 hands of it with 2 people 869. The longest needs 18 of 40 leases. Changing a rule in
   // the lobby sends the table note that choosing a game sends, one per guest. No new message, request or row.
+  // P-12 cards and tiles, same command with -t 'workerd.*(stack|colour|rising)'.
+  // One four-person match per option: 220 frames for stacking, 4301 for colour at 20 points,
+  // and 3724 for rising over nine hands. All finished within the enforced room quota.
   const matches = [
     ['chess', 2, 250], ['checkers', 2, 61], ['fleet', 2, 387],
     ['color-cards', 2, 427], ['color-cards', 3, 163], ['color-cards', 4, 544],
+    ['color-cards stack', 4, 220],
+    ['okey colour', 4, 4301], ['okey-101 rising', 4, 3724],
     ['backgammon', 2, 405],
     ['okey', 2, 1557], ['okey', 3, 3667], ['okey', 4, 4495],
     ['okey-101', 2, 1387], ['okey-101', 3, 2622], ['okey-101', 4, 3837],
