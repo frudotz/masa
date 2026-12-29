@@ -223,7 +223,8 @@ export class Yuzbir extends Dealer<Okey101View, Okey101ViewEvent> {
         return false;
     } else if (hand && canonical(hand) !== canonical(next.hand)) return false;
     const { result } = next.table;
-    if (!result || result.reason === 'all-pairs')
+    // Between two hands the last result still lies there. A resignation does not count it again.
+    if (!result || result.reason === 'all-pairs' || action.type === 'resign')
       return canonical(next.table) === canonical(table);
     const own = { ...view, table, hand: hand ?? view.hand };
     const sum = counted(next.table, own, track(this.racks, event));

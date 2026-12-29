@@ -278,8 +278,13 @@ export async function okey101Do(
     case 'discard': {
       await page.locator(`[data-tile="${action.tile}"]`).click();
       await page.locator('[data-own]').click();
+      // Either the turn passes, or the table asks whether to throw a useful tile after all.
       const anyway = page.getByTestId('okey-101-anyway');
-      if (await anyway.count()) await anyway.click();
+      for (let i = 0; i < 40; i++) {
+        if (await anyway.count()) return anyway.click();
+        if ((await okey101Asks(page)) !== 'discard') return;
+        await page.waitForTimeout(50);
+      }
       return;
     }
     case 'lay':
