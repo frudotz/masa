@@ -67,7 +67,18 @@ const WAITING = { bytes: 8 * 1_048_576, item: 256, packet: 1_024 };
 /** Time for the guests to open a match that the owner could not store. */
 const REOPEN_MS = 1500;
 
-export type SessionOptions = {
+/** Without `rtc` the browser's own is used. Null never connects directly. */
+export type LinkChoice = {
+  readonly rtc?: Rtc | null;
+  /** The player's own choice, see the settings screen. */
+  readonly relay?: boolean;
+};
+const linkOf = ({ rtc, relay = true }: LinkChoice) => ({
+  rtc: rtc === undefined ? { RTCPeerConnection, iceServers: STUN } : rtc,
+  relay,
+});
+
+export type SessionOptions = LinkChoice & {
   readonly service: string;
   readonly onChat?: (line: ChatLine | null) => void;
   /** Rules of a match, or null if this browser does not know the game or its settings. */
@@ -76,10 +87,7 @@ export type SessionOptions = {
     seat: number,
     seats: readonly number[],
   ) => Game | null;
-  /** The player's own choice, see the settings screen. */
-  readonly relay?: boolean;
   /** Replaceable for tests. Everything defaults to the browser. */
-  readonly rtc?: Rtc | null;
   readonly database?: Database;
   readonly clock?: Clock;
   readonly locks?: Pick<LockManager, 'request'>;
@@ -192,7 +200,7 @@ export class Session {
   match: Match | null = null;
   private readonly deps: RoomDeps;
   private readonly clock: Clock;
-  private readonly rtc: Rtc | null;
+  private link: { readonly rtc: Rtc | null; readonly relay: boolean };
   private readonly database: Database;
   private readonly listeners = new Set<(snapshot: SessionSnapshot) => void>();
   private client: RoomClient | null = null;
@@ -243,10 +251,7 @@ export class Session {
   constructor(private readonly options: SessionOptions) {
     this.clock = options.clock ?? systemClock;
     this.database = options.database ?? new Database(indexedDB);
-    this.rtc =
-      options.rtc === undefined
-        ? { RTCPeerConnection, iceServers: STUN }
-        : options.rtc;
+    this.link = linkOf(options);
     this.deps = {
       service: options.service,
       seats: seatStore(this.database),
@@ -412,6 +417,12 @@ export class Session {
     return true;
   }
 
+  /** The player's choice of connection has changed. It holds at once, also for an open table. */
+  chooseLink(choice: LinkChoice): void {
+    this.link = linkOf(choice);
+    this.transport?.choose(this.link);
+  }
+
   retryConnection(): void {
     this.client?.retry();
     this.transport?.retry();
@@ -496,8 +507,7 @@ export class Session {
     this.client = client;
     this.transport = new Transport({
       room: client,
-      rtc: this.rtc,
-      relay: this.options.relay ?? true,
+      ...this.link,
       clock: this.clock,
       on: {
         linked: (seat) => this.linked(seat),

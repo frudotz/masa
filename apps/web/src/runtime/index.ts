@@ -5,6 +5,7 @@ import type { Options as Rules } from '@masa/game-sdk';
 import { systemClock } from '@masa/lobby';
 import { Session } from '@masa/network';
 import type {
+  LinkChoice,
   SessionOptions,
   SessionSnapshot,
   StartError,
@@ -40,8 +41,8 @@ export type Options = Partial<Omit<SessionOptions, 'game'>> & {
   thinkMs?: number;
   /** Bots wait until `shown` reaches the revision on the table. */
   paced?: boolean;
-  /** The player's choice of connection, read when an online table is set up. */
-  link?: () => Pick<SessionOptions, 'relay' | 'rtc'>;
+  /** The player's choice of connection, read when an online table is set up and in `relink`. */
+  link?: () => LinkChoice;
 };
 export type Answer =
   'accepted' | 'busy' | 'illegal-action' | 'storage' | 'not-playing';
@@ -219,6 +220,11 @@ export class Runtime {
     }));
     session.subscribe((room) => this.changed(room));
     return session;
+  }
+  /** Call when the choice behind `link` has changed. An open table follows it at once. */
+  relink() {
+    const { link } = this.options;
+    if (link) this.session?.chooseLink(link());
   }
   async createRoom(game: GameId, playerName: string, rules?: Rules) {
     const agreed = terms(game, 0, checked(game, rules));

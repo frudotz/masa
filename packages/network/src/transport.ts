@@ -132,7 +132,35 @@ export class Transport {
   private cancelRepeat = () => {};
   private over = false;
 
-  constructor(private readonly options: TransportOptions) {}
+  private rtc: Rtc | null;
+  private mayRelay: boolean;
+
+  constructor(private readonly options: TransportOptions) {
+    this.rtc = options.rtc;
+    this.mayRelay = options.relay;
+  }
+
+  /** The player's choice has changed. Without `rtc` no seat may see this address any longer. */
+  choose({ rtc, relay }: Pick<TransportOptions, 'rtc' | 'relay'>): void {
+    const isNew = this.rtc === null;
+    this.rtc = rtc;
+    this.mayRelay = relay;
+    for (const peer of this.peers.values())
+      if (!rtc) {
+        const { link } = peer;
+        peer.link = null;
+        peer.soon = false;
+        peer.relay = true;
+        peer.cancel();
+        peer.cancelOffer();
+        peer.pendingOffer = null;
+        link?.close();
+      } else if (isNew) {
+        peer.redials = 0;
+        peer.dialled = 0;
+      }
+    this.update();
+  }
 
   path(seat: number): Path {
     return this.peers.get(seat)?.path ?? 'down';
@@ -145,8 +173,7 @@ export class Transport {
     const { view, open } = this.options.room;
     if (!view || !open) return { reason: 'room-offline' };
     if (this.isBlocked()) return this.blocked;
-    if (view.relay === 'off' || !this.options.relay)
-      return { reason: 'relay-off' };
+    if (view.relay === 'off' || !this.mayRelay) return { reason: 'relay-off' };
     // Not registered yet: the others could not read a frame from here.
     if (!this.relayKey(view.you)) return { reason: 'room-offline' };
     return this.relayKey(seat) ? null : { reason: 'peer-offline' };
@@ -191,7 +218,7 @@ export class Transport {
   signal(from: number, signal: Signal): void {
     const peer = this.peers.get(from);
     const { view } = this.options.room;
-    if (!peer || !view || !this.options.rtc) return;
+    if (!peer || !view || !this.rtc) return;
     if (signal.type === 'candidates') {
       if (peer.pendingOffer && peer.pendingOffer.candidates.length < 16)
         peer.pendingOffer.candidates.push(signal);
@@ -520,7 +547,7 @@ export class Transport {
         seat,
         link: null,
         current: false,
-        relay: this.options.rtc === null,
+        relay: this.rtc === null,
         soon: false,
         path: 'down',
         ident: '',
@@ -558,13 +585,14 @@ export class Transport {
   /** Guest only. An open link is kept if the hub still has it. */
   private dial(peer: Peer, connection: number): void {
     peer.dialled = connection;
-    if (!this.options.rtc) return;
+    if (!this.rtc) return;
     if (peer.link?.open) return peer.link.probe();
     this.connect(peer, newId(), 'guest');
   }
 
   private connect(peer: Peer, id: string, role: 'guest' | 'hub'): void {
-    const { rtc, clock, room, on } = this.options;
+    const { clock, room, on } = this.options;
+    const { rtc } = this;
     if (!rtc) return;
     const old = peer.link;
     peer.link = null;

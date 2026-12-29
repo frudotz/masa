@@ -680,7 +680,10 @@ test('a seat that floods a direct link neither fills the memory nor stops the ma
 test('a seat that floods the lobby does not fill the memory', async () => {
   const [host, guest] = (await gather(lab, 2)) as [Player, Player];
   const { session } = guest;
-  const votes = vi.spyOn(session as never, 'vote');
+  const votes = vi.spyOn(
+    session as unknown as { vote(): Promise<unknown> },
+    'vote',
+  );
   const offer = canonicalBytes({ offer: { pad: 'x'.repeat(4_000) } });
   for (let i = 0; i < 1_000; i++)
     session['items'](0, Array<typeof offer>(4).fill(offer));
