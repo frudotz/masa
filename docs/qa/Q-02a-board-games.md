@@ -17,6 +17,9 @@ No engine rule defect was found.
 
 ## Open, all low
 
+Fixed by the orchestrator while merging: the fleet document, the resign text and the test helper.
+The two chess items stay open and do not block the release.
+
 - Chess: the table claims a draw only on the current position. The engine also accepts a claim that
   declares the intended move (`docs/rules/chess.md`), but the interface cannot send it.
 - Chess: the move list is empty after a reload or "continue"; the board is restored.

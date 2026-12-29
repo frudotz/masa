@@ -144,7 +144,7 @@ export const en: Record<keyof typeof tr, string> = {
   tableResume: 'Back to the game',
   tableResign: 'Resign',
   tableResignTitle: 'Resign?',
-  tableResignBody: 'You lose this match.',
+  tableResignBody: 'You give up this match and usually lose it.',
   tableOfferDraw: 'Offer a draw',
   tableDrawOffered: 'You offered a draw.',
   tableLeave: 'Leave the table',

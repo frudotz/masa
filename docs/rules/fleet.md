@@ -280,8 +280,8 @@ for i in 0 1 2 3; do node games/fleet/scripts/simulate.mjs 5000 $i & done; wait
 ## Accessibility
 
 - Miss, hit and sunk differ in shape (ring, cross, filled cross) and in text, not only in colour.
-- Keyboard: arrows move over the cells, Enter chooses, Enter again confirms, Escape cancels, R turns
-  a ship. A field for a cell name such as "F6" does the same.
+- Keyboard: arrows move over the cells, Enter chooses, Enter again confirms. Enter on the
+  chosen ship turns it.
 - Each cell has a text name: "F6, not tried", "B2, hit". A live region announces shot, answer and turn.
 - On a 360 px wide phone, ten columns and the row numbers leave about 32 px per cell, less than a comfortable
   touch target. So the first tap only chooses, and a second control confirms.
@@ -289,5 +289,5 @@ for i in 0 1 2 3; do node games/fleet/scripts/simulate.mjs 5000 $i & done; wait
 
 ## Not in version 1
 
-Other grids or fleets, several shots in a turn, another shot after a hit, special shots, clocks, bot levels, detecting lies during play, two people
+Other grids or fleets, several shots in a turn, special shots, clocks, bot levels, detecting lies during play, two people
 on one device.

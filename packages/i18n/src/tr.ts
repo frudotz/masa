@@ -147,7 +147,7 @@ export const tr = {
   tableResume: 'Oyuna devam',
   tableResign: 'Pes et',
   tableResignTitle: 'Pes ediyor musun?',
-  tableResignBody: 'Bu maçı kaybetmiş sayılırsın.',
+  tableResignBody: 'Maçtan çekilirsin ve çoğu durumda kaybetmiş sayılırsın.',
   tableOfferDraw: 'Beraberlik öner',
   tableDrawOffered: 'Beraberlik önerdin.',
   tableLeave: 'Masadan kalk',
