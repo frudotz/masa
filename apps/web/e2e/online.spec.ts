@@ -50,6 +50,16 @@ async function expectNoViolations(page: Page): Promise<void> {
   expect(violations, JSON.stringify(violations, null, 1)).toEqual([]);
 }
 
+/** Anybody may start the next hand, so the button can go away before it is pressed: then false. */
+const nextHand = (page: Page, button: string): Promise<boolean> =>
+  page
+    .getByTestId(button)
+    .click({ timeout: 5_000 })
+    .then(
+      () => true,
+      () => false,
+    );
+
 test('link, a whole match, rematch and another game', async ({ browser }) => {
   const host = await player(browser);
   const guest = await player(browser, 390);
@@ -560,8 +570,9 @@ test('two people and two bots play Okey, through a reload, until one leaves for 
       for (const page of tables) {
         const asks = await okeyAsks(page);
         if (!asks) continue;
-        if (asks === 'deal') await page.getByTestId('okey-next').click();
-        else await okeyDo(page, await okeyAdvice(page));
+        if (asks === 'deal') {
+          if (!(await nextHand(page, 'okey-next'))) continue;
+        } else await okeyDo(page, await okeyAdvice(page));
         await expect.poll(() => okeyAsks(page)).not.toBe(asks);
         made++;
       }
@@ -652,8 +663,9 @@ test('two people and two bots play 101 with sets on the cloth, through a reload,
         const asks = await okey101Asks(page);
         if (!asks) continue;
         const before = await seen(page);
-        if (asks === 'deal') await page.getByTestId('okey-101-next').click();
-        else await okey101Do(page, await okey101Advice(page));
+        if (asks === 'deal') {
+          if (!(await nextHand(page, 'okey-101-next'))) continue;
+        } else await okey101Do(page, await okey101Advice(page));
         await expect.poll(() => seen(page)).not.toBe(before);
         made++;
       }
@@ -742,8 +754,9 @@ async function playPistiOnline(
     for (const page of tables) {
       const asks = await pistiAsks(page);
       if (!asks) continue;
-      if (asks === 'deal') await page.getByTestId('pisti-next').click();
-      else
+      if (asks === 'deal') {
+        if (!(await nextHand(page, 'pisti-next'))) continue;
+      } else
         await page.locator(`[data-card="${await pistiAdvice(page)}"]`).click();
       await expect.poll(() => pistiAsks(page)).not.toBe(asks);
       made++;
