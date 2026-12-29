@@ -593,7 +593,14 @@ test('101 with two people and two bots survives reloads and starts again', async
   const [host, guest] = players as [Browser, Browser];
   expect(host.now.names).toEqual(['A', 'Masa Bot 1', 'P2', 'Masa Bot 2']);
   // Long enough for sets on the table and an okey that somebody may have taken from them.
-  for (let i = 0; i < 24; i++) await moveTiles(players);
+  for (let i = 0; i < 24; i++) {
+    // A seat sends at most 120 messages a minute, and only the test moves the clock.
+    if (i % 12 === 11) {
+      await lab.advance(61000);
+      for (const p of players) p.clock.skip(61000);
+    }
+    await moveTiles(players);
+  }
   for (const p of players) {
     const before = p.now;
     await p.reload();

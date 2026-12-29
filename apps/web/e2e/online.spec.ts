@@ -700,14 +700,16 @@ test('two people and two bots play 101 with sets on the cloth, through a reload,
       await host.page.waitForTimeout(20);
     }
   };
-  // Until somebody has opened, whoever it is.
-  await play(
-    async (made) =>
-      made > 5 && (await host.page.locator('[data-row]').count()) > 2,
-  );
-  await expect
-    .poll(async () => (await Promise.all(tables.map(okey101Asks))).join(''))
-    .not.toBe('');
+  // Until somebody has opened, whoever it is. A hand can be over right then: on with the next one.
+  const asked = async () =>
+    (await Promise.all(tables.map(okey101Asks))).join('');
+  do {
+    await play(
+      async (made) =>
+        made > 5 && (await host.page.locator('[data-row]').count()) > 2,
+    );
+    await expect.poll(asked).not.toBe('');
+  } while ((await asked()).includes('deal'));
   // One table may still be showing the last move of a bot, so both are read anew each time.
   await expect
     .poll(async () => {
