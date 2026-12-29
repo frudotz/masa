@@ -9,6 +9,7 @@ All accessed 2026-12-29. There is no official federation rulebook that we found,
 - **SOURCED (Pagat)** [Okey](https://www.pagat.com/rummy/okey.html)
 - **SOURCED (EN)** [Okey, English Wikipedia](https://en.wikipedia.org/wiki/Okey)
 - **SOURCED (TR)** [Okey, Turkish Wikipedia](https://tr.wikipedia.org/wiki/Okey)
+- **SOURCED (colour)** [Kahve Oyun](https://www.kahveoyun.com/nasiloynanir.html), [Okey Karagül](https://www.okeykaragul.com.tr/renkli-okey-nasil-oynanir.html), [MiniOkey](https://www.miniokey.com/nasil-oynanir/okey)
 - **SOURCED (COM)** [Okey Kuralları, com.com.tr](https://com.com.tr/okey/kurallar)
 
 ## In one minute
@@ -42,6 +43,7 @@ Be the first to arrange fourteen tiles into runs and groups, or into seven pairs
 
 - **SOURCED (Pagat, EN, COM)** Everyone starts with 20. A short game with 10 is a choice at the table (read on 2026-12-29, see `docs/research/P-12-rule-options.md`). The winner takes points from each of the other three: 2 for an ordinary finish, 4 for finishing by discarding the okey, 4 for seven pairs.
 - **ASSUMED** Seven pairs finished by discarding the okey takes 8: the okey doubles whatever the finish is worth. TR states the doubling but uses other base values (1 for an ordinary finish, 2 or 3 for pairs).
+- **SOURCED (colour)** With `colour=yes`, a red or black indicator doubles the finish penalties, including the pairs and okey multipliers. That moves 2/4/4/8 to 4/8/8/16. Yellow and blue indicators use the plain scale. **ASSUMED** The indicator-show bonus is still one point per opponent because it is a separate action. The default is `colour=no`.
 - **ASSUMED** Throwing a false joker is an ordinary discard.
 - **SOURCED (Pagat, EN, COM)** Whoever holds the tile matching the indicator may show it for one point from each of the others, before first receiving a tile. **ASSUMED** It is shown during one's own first turn. Only one player can hold it, because the other copy lies face up.
 - **SOURCED (Pagat, EN, COM)** Play continues hand after hand until somebody has zero or less. **ASSUMED** This is checked when a hand ends, also a drawn one. The highest score wins and equal scores share the win. The starter moves one seat on every hand.
@@ -49,18 +51,18 @@ Be the first to arrange fourteen tiles into runs and groups, or into seven pairs
 
 ## Left out
 
-**ASSUMED (scope)** None of these variants is included: partners, the double for a hand in one colour (Pagat, EN), the colour-dependent scoring of TR, the indicator counting as a pair (TR), drawing the indicator as the last tile, and Okey 101.
+**ASSUMED (scope)** None of these variants is included: partners, the double for a hand in one colour (Pagat, EN), the indicator counting as a pair (TR), drawing the indicator as the last tile, and Okey 101.
 
 Two and three players are mentioned as possible (Pagat, EN) but no source describes how, so there are always four seats.
 
 ## Engine contract
 
-- `okey` is a hidden GameModule. `create(config, order)` takes a fresh permutation of the ids 0 to 105 from the authority. `config` is `players` (four), optional `first` and optional `options` (`points`: 20, the default, or 10). `points` beside them sets another number for tests. As with color-cards, the dealer is a `TrustedDealer`: it can see hands and bias a shuffle.
+- `okey` is a hidden GameModule. `create(config, order)` takes a fresh permutation of the ids 0 to 105 from the authority. `config` is `players` (four), optional `first` and optional `options` (`points`: 20, the default, or 10, and `colour`: `no`, the default, or `yes`). `points` beside them sets another number for tests. As with color-cards, the dealer is a `TrustedDealer`: it can see hands and bias a shuffle.
 - One match is the whole countdown. After a hand, `view.table.phase` is `over` and anybody may submit `{ type: 'deal' }`; `needsShuffle(action)` is true for it, and the authority then supplies a new permutation as facts. All other facts are null. Never accept a shuffle from a player.
 - Ids 0 to 103 have face `id % 52`, being `colour * 13 + number - 1`; 104 and 105 are the false jokers. Helpers: `okeyFace`, `playsAs`, `isOkey`, `isSet`, `isPair`, `isWinningLayout`, `solveSets`, `solvePairs`.
 - Intents: `draw`, `take`, `pass` (only with an empty pile), `show`, `deal`, `resign`, `{ type: 'discard', tile }` and `{ type: 'finish', tile, sets }`. `tile` is thrown; `sets` lays out the other fourteen as ids, and the layout is what is validated. Arranging the rack is local to the client and never sent.
 - `legalActions(view)` holds at most one `finish` per tile, with a layout the solver found, plus at most fifteen discards, a `show`, and two of `draw`/`pass`/`take`. It omits `resign`.
-- Public: the whole `table`, including every discard pile, which tiles each seat took, scores, hand sizes, and the winning layout. A view adds only the viewer's seat and hand, sorted. The stock order and other hands are never projected, and the losers' tiles are not revealed when a hand ends. A drawn id reaches its owner only; after a deal each player's projected event carries only their own new hand.
+- Public: the whole `table`, with the signed options when provided, including every discard pile, which tiles each seat took, scores, hand sizes, and the winning layout. A view adds only the viewer's seat and hand, sorted. The stock order and other hands are never projected, and the losers' tiles are not revealed when a hand ends. A drawn id reaches its owner only; after a deal each player's projected event carries only their own new hand.
 - **ASSUMED** Discard piles are public in full. Each tile was thrown face up. Pagat limits looking through the two piles that are not next to you, which a client can follow by showing only their top tiles.
 - **ASSUMED (engine bounds)** A hand ends without a winner after 500 discards (only reachable when players keep taking discards), and a match ends after 100 hands on the current score.
 - **ASSUMED (table practice)** Anyone may resign, also out of turn. The match ends at once and the highest score among the other three wins.

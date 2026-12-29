@@ -1,13 +1,13 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { expect, test } from 'vitest';
-import { okey } from '@masa/game-okey';
+import { faceOf, okey, tiles } from '@masa/game-okey';
 import type { OkeyAction, OkeyView, OkeyViewEvent } from '@masa/game-okey';
 import type { Start } from '@masa/lobby';
 import { Storage } from '@masa/storage';
 import { Deal, deal, forge } from './dealer.test-helper';
 import { tableOf } from './port';
-import type { Proposal } from './port';
+import type { Intent, Proposal } from './port';
 import { terms } from './rules';
 
 test('empty chairs get bots, and two people sit opposite each other', () => {
@@ -212,4 +212,59 @@ test('a bot cannot show or finish with a tile that the guest holds', async () =>
     act({ type: 'finish', tile, sets: pairs.slice(0, 7) }, view);
   expect(await finish(pairs[7]![0]!)).toBe(true);
   expect(await finish(view.hand[0]!)).toBe(false);
+});
+
+test('a guest checks the colour multiplier on a finish', async () => {
+  const game = new Deal('okey', 2, 0, { points: 20, colour: 'yes' });
+  const guest = game.ports[1]!;
+  const sets = [
+    [0, 1, 2, 3],
+    [17, 18, 19, 20],
+    [9, 22, 35],
+    [11, 24, 37],
+  ];
+  const tile = 40;
+  const indicator = faceOf('black', 8);
+  const hand = [...sets.flat(), tile];
+  const rest = tiles.filter((id) => id !== indicator && !hand.includes(id));
+  const order = [...hand, ...rest.slice(0, 42), indicator, ...rest.slice(42)];
+  const players = guest.table.order.map((seat) => 'seat-' + seat);
+  const before = okey.create(
+    { players, options: { points: 20, colour: 'yes' } },
+    order,
+  );
+  const viewer = { kind: 'player', playerId: players[2]! } as const;
+  guest.view = okey.project(before, viewer);
+  const at = { ...game.at, revision: 2 };
+  for (const colour of ['yes', 'no'] as const) {
+    const state = {
+      ...before,
+      table: { ...before.table, options: { points: 20 as const, colour } },
+    };
+    const result = okey.decide(
+      state,
+      { type: 'finish', sets, tile },
+      { actor: players[0]! },
+      null,
+    );
+    if (!result.ok) throw new Error(result.code);
+    const event = okey.projectEvent(
+      {
+        ...result.value,
+        table: { ...result.value.table, options: before.table.options! },
+      },
+      viewer,
+    );
+    const view = okey.reduceView(guest.view, event, 0);
+    const sent = await forge(
+      'okey',
+      at,
+      { event: '', result: null } as Proposal,
+      view,
+      event,
+    );
+    expect(
+      await guest.check(at, sent.entry, { seat: 0 } as Intent, sent.detail),
+    ).toBe(colour === 'yes');
+  }
 });

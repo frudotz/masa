@@ -8,7 +8,7 @@ Goal: arrange your 14 tiles in sets, finish the hand with your last tile and bri
 - A run is at least three tiles of one colour in a row. 12, 13, 1 is a run, 13, 1, 2 is not.
 - A group is three or four tiles of the same number in different colours.
 - To finish, arrange 14 tiles in runs and groups or in seven pairs, and put the last tile on the indicator.
-- Everyone starts with 20 points, or 10 if the table chose so. The winner takes 2 from each of the others, 4 for throwing the okey or finishing with pairs, and 8 for both.
+- Everyone starts with 20 points, or 10 if the table chose so. The winner takes 2 from each of the others, 4 for throwing the okey or finishing with pairs, and 8 for both. At a colour table, red and black indicators double those finish penalties. Showing the indicator still costs opponents one point each.
 - The match ends when somebody has no points left. The highest score wins.
 
 ## Often mixed up

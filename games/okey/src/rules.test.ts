@@ -300,3 +300,37 @@ it('never lets the bot throw the okey away, and it keeps six pairs', () => {
   if (thrown.type === 'discard')
     expect(pairs.slice(0, 5).flat()).not.toContain(thrown.tile);
 });
+
+it.each(['red', 'black', 'yellow', 'blue'] as const)(
+  'colour doubling on a %s indicator multiplies each finish',
+  (colour) => {
+    const indicator = id(colour, 13);
+    const lastWild = id(colour, 1, 1);
+    const seven = [2, 3, 4, 5, 6, 7, 8].map((n) => [
+      id('red', n),
+      id('red', n, 1),
+    ]);
+    for (const [layout, tile, points] of [
+      [sets, loose, 2],
+      [seven, loose, 4],
+      [sets, lastWild, 4],
+      [seven, lastWild, 8],
+    ] as const) {
+      const base = position({ hands: [[...layout.flat(), tile]], indicator });
+      for (const option of ['yes', 'no'] as const) {
+        const state = {
+          ...base,
+          table: {
+            ...base.table,
+            options: { points: 20 as const, colour: option },
+          },
+        };
+        const factor =
+          option === 'yes' && (colour === 'red' || colour === 'black') ? 2 : 1;
+        expect(act(state, finish(tile, layout)).table.result?.points).toBe(
+          points * factor,
+        );
+      }
+    }
+  },
+);
