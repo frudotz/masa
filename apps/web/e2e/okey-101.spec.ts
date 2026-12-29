@@ -360,3 +360,70 @@ test.describe('101', () => {
     expect(again.filter((tile) => one.includes(tile))).toHaveLength(21);
   });
 });
+
+for (const [width, height] of [
+  [320, 700],
+  [390, 844],
+  [1280, 800],
+] as const)
+  test(`101 with partners says who plays with whom and adds their points at ${width}px`, async ({
+    page,
+  }) => {
+    test.setTimeout(150_000);
+    const directory = process.env['PAIRS_SHOTS'];
+    const shot = async (name: string) => {
+      if (directory && width !== 320)
+        await page.screenshot({
+          path: `${directory}/d-pairs-${name}-${width}.png`,
+          fullPage: name === 'choice',
+        });
+    };
+    const fitsAcross = () =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      );
+    await seedRandom(page, 7);
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.clock.install();
+    await page.goto('./');
+    await page.getByTestId('home-game-okey-101').click();
+    await page.getByTestId('rule-form-pairs').check();
+    await page.getByTestId('rule-hands-3').check();
+    const partners = page.getByTestId('partners');
+    await expect(partners).toContainText('Bot 2');
+    expect(await fitsAcross()).toBe(true);
+    await shot('choice');
+    await expectNoViolations(page);
+    await page.getByTestId('room-start').click();
+
+    await until(page, 'discard');
+    const mate = page.getByTestId('okey-101-partner');
+    await expect(mate).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('okey-101-ours')).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(page.getByTestId('okey-101-theirs')).toBeInViewport({
+      ratio: 1,
+    });
+    await shot('table');
+    await expectNoViolations(page);
+
+    // A hand that everybody opens with pairs is dealt again and adds nothing.
+    const sides = page.locator('[data-testid="okey-101-sides"] li');
+    await playOkey101(page, Infinity, async () => (await sides.count()) > 0);
+    await expect(sides).toHaveCount(2);
+    await expect(page.getByTestId('okey-101-side-0')).toBeVisible();
+    await expect(page.locator('[data-tile]')).toHaveCount(0);
+    expect(await fitsAcross()).toBe(true);
+    await shot('hand');
+    await expectNoViolations(page);
+    await page.getByTestId('okey-101-next').click();
+
+    await playOkey101(page);
+    await expect(page.getByTestId('result-reason')).toContainText('Bot');
+    await expect(page.getByTestId('okey-101-side-1')).toBeVisible();
+    expect(await fitsAcross()).toBe(true);
+    await shot('result');
+    await expectNoViolations(page);
+  });

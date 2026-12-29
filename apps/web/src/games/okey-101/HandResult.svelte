@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Okey101View } from '@masa/game-okey-101';
+  import { formOf, partnerOf, type Okey101View } from '@masa/game-okey-101';
   import type { MessageKey } from '@masa/i18n';
   import { Button } from '@masa/ui/components';
   import { tLocale } from '../../lib/i18n';
@@ -10,12 +10,14 @@
   interface Props {
     table: Okey101View['table'];
     names: readonly string[];
+    /** Whose side is told first where partners play. */
+    me: number;
     busy: boolean;
     ondeal: () => void;
   }
 
   /* When a hand is over: what everybody writes down, and why. */
-  let { table, names, busy, ondeal }: Props = $props();
+  let { table, names, me, busy, ondeal }: Props = $props();
 
   const t = (
     key: MessageKey,
@@ -45,6 +47,16 @@
             : 'okey101Single',
     ),
   );
+  const paired = $derived(formOf(table) === 'pairs');
+  /** Both sides, the own one first: what the hand brought them and where they stand. */
+  const sides = $derived(
+    [me, (me + 1) % 4].map((seat) => ({
+      seat,
+      name: `${names[seat]}, ${names[partnerOf(seat)]}`,
+      points: result.points[seat]! + result.points[partnerOf(seat)]!,
+      total: table.scores[seat]! + table.scores[partnerOf(seat)]!,
+    })),
+  );
   function why(seat: number): string {
     if (seat === result.winner) {
       const key = result.pairs
@@ -54,6 +66,8 @@
           : 'okey101Won';
       return t(result.okey ? `${key}Okey` : key);
     }
+    if (paired && result.winner !== null && seat === partnerOf(result.winner))
+      return t('okey101PartnerWon');
     const mode = table.modes[seat];
     if (!mode) return t('okey101Unopened');
     return t(mode === 'pairs' ? 'okey101LeftPairs' : 'okey101Left', {
@@ -79,19 +93,34 @@
     <p data-testid="okey-101-over-note">{note}</p>
   </div>
   {#if !again}
-    <ol class="why" data-testid="okey-101-why">
-      {#each rows as { name, seat, fine, points } (seat)}
-        <li data-seat={seat}>
-          <span class="name">{name}</span>
-          <span class="reason">
-            {why(seat)}{#if fine}, <b>
-                {t('okey101FineShort', { count: fine })}
-              </b>{/if}
-          </span>
-          <span class="points">{signed(points)}</span>
-        </li>
-      {/each}
-    </ol>
+    <div class="table">
+      {#if paired}
+        <ul class="sides" data-testid="okey-101-sides">
+          {#each sides as { seat, name, points, total } (seat)}
+            <li data-side={seat % 2}>
+              <span class="name">{name}</span>
+              <span class="reason">
+                {t('okey101SideTotal', { total: signed(total) })}
+              </span>
+              <span class="points">{signed(points)}</span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      <ol class="why" data-testid="okey-101-why">
+        {#each rows as { name, seat, fine, points } (seat)}
+          <li data-seat={seat}>
+            <span class="name">{name}</span>
+            <span class="reason">
+              {why(seat)}{#if fine}, <b>
+                  {t('okey101FineShort', { count: fine })}
+                </b>{/if}
+            </span>
+            <span class="points">{signed(points)}</span>
+          </li>
+        {/each}
+      </ol>
+    </div>
   {/if}
   <div class="sheet"><Sheet {table} {names} /></div>
   <div class="next">
@@ -136,8 +165,12 @@
     margin-top: 6px;
     font-size: clamp(16px, 2.6dvh, 21px);
   }
-  .why {
+  .table {
     grid-area: why;
+  }
+  .sides {
+    margin-bottom: clamp(6px, 1.6dvh, 16px);
+    border-bottom: 3px double #174536;
   }
   li {
     display: grid;

@@ -300,7 +300,7 @@ it.each(['no', 'yes'] as const)(
       ...base,
       table: {
         ...base.table,
-        options: { hands: 9, rising },
+        options: { form: 'solo', hands: 9, rising },
         ...(rising === 'yes' ? { openings: { sets: 101, pairs: 5 } } : {}),
       },
     };
@@ -357,7 +357,7 @@ it('raises pairs separately, ignores later lays and resets on the next hand', ()
     ...base,
     table: {
       ...base.table,
-      options: { hands: 9, rising: 'yes' },
+      options: { form: 'solo', hands: 9, rising: 'yes' },
       openings: { sets: 101, pairs: 5 },
     },
   };

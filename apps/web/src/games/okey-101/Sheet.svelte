@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Okey101View } from '@masa/game-okey-101';
+  import { formOf, partnerOf, type Okey101View } from '@masa/game-okey-101';
   import type { MessageKey } from '@masa/i18n';
   import { tLocale } from '../../lib/i18n';
   import { preferences } from '../../lib/preferences/preferences';
@@ -9,28 +9,40 @@
   interface Props {
     table: Okey101View['table'];
     names: readonly string[];
+    /** Whose side stands first where partners play. */
+    me?: number | undefined;
   }
 
   /* Squared paper: a column for everybody, a line for every hand, fines in red. */
-  let { table, names }: Props = $props();
+  let { table, names, me = 0 }: Props = $props();
 
   const t = (
     key: MessageKey,
     params?: Readonly<Record<string, string | number>>,
   ): string => tLocale($preferences.locale, key, params);
   const lines = $derived(readSheet(names, table));
+  const paired = $derived(formOf(table) === 'pairs');
+  /** The columns by seat. Partners stand side by side. */
+  const order = $derived(
+    paired
+      ? [me, partnerOf(me), (me + 1) % 4, partnerOf((me + 1) % 4)]
+      : [0, 1, 2, 3],
+  );
   const open = $derived(!table.result && table.fines.some((fine) => fine > 0));
 </script>
 
 <table data-testid="okey-101-sheet">
   <caption>
-    {t('okey101SheetNote', { hand: table.hand, hands: table.handLimit })}
+    {t(paired ? 'okey101SheetPairsNote' : 'okey101SheetNote', {
+      hand: table.hand,
+      hands: table.handLimit,
+    })}
   </caption>
   <thead>
     <tr>
       <td></td>
-      {#each names as name, seat (seat)}
-        <th scope="col">{briefName(name, 8)}</th>
+      {#each order as seat (seat)}
+        <th scope="col">{briefName(names[seat]!, 8)}</th>
       {/each}
     </tr>
   </thead>
@@ -42,9 +54,9 @@
             ? t('okey101SheetBefore')
             : t('okey101SheetHand', { hand })}
         </th>
-        {#each points as count, seat (seat)}
+        {#each order as seat (seat)}
           <td>
-            {signed(count)}
+            {signed(points[seat]!)}
             {#if fines[seat]}
               <small>
                 <span class="sr-only">
@@ -60,8 +72,8 @@
     {#if open}
       <tr class="fines">
         <th scope="row">{t('okey101SheetFines')}</th>
-        {#each table.fines as fine, seat (seat)}
-          <td>{fine || ''}</td>
+        {#each order as seat (seat)}
+          <td>{table.fines[seat] || ''}</td>
         {/each}
       </tr>
     {/if}
@@ -69,10 +81,22 @@
   <tfoot>
     <tr>
       <th scope="row">{t('okey101SheetTotal')}</th>
-      {#each table.scores as score, seat (seat)}
-        <td data-testid="okey-101-total-{seat}">{signed(score)}</td>
+      {#each order as seat (seat)}
+        <td data-testid="okey-101-total-{seat}">
+          {signed(table.scores[seat]!)}
+        </td>
       {/each}
     </tr>
+    {#if paired}
+      <tr class="sides">
+        <th scope="row">{t('okey101SheetSides')}</th>
+        {#each [order[0]!, order[2]!] as seat (seat)}
+          <td colspan="2" data-testid="okey-101-side-{seat % 2}">
+            {signed(table.scores[seat]! + table.scores[partnerOf(seat)]!)}
+          </td>
+        {/each}
+      </tr>
+    {/if}
   </tfoot>
 </table>
 
@@ -139,5 +163,8 @@
   }
   tfoot th {
     font-size: 21px;
+  }
+  .sides td {
+    text-align: center;
   }
 </style>

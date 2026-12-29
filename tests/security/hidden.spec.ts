@@ -343,21 +343,25 @@ const withoutPlaces = (text: string): string =>
     .replace(/faces(\\*"):\[[\d,]*\]/g, 'faces$1:[]')
     .replace(/data-faces=(\\*)"[\d,]*\\*"/g, '');
 
-for (const [game, option] of [
-  ['okey', 'colour'],
-  ['okey-101', 'rising'],
+for (const [game, option, answers] of [
+  ['okey', 'colour', ['no', 'yes']],
+  ['okey-101', 'rising', ['no', 'yes']],
+  ['okey-101', 'form', ['pairs']],
 ] as const)
-  for (const value of ['no', 'yes'])
+  for (const value of answers)
     test(`${game} ${option}=${value}: no guest can find the rack of another one, or how somebody arranges it`, async ({
       browser,
     }) => {
+      // With partners a fourth person, who sits opposite the one whose rack is searched for.
+      const partnered = value === 'pairs';
       const players = await sitDown(
         browser,
         game,
-        ['Derya', 'Nazlı'],
+        partnered ? ['Derya', 'Nazlı', 'Ozan'] : ['Derya', 'Nazlı'],
         `rule-${option}-${value}`,
       );
-      const [host, rival, observer] = players as [Seen, Seen, Seen];
+      const [host, rival] = players as [Seen, Seen];
+      const observer = players[partnered ? 3 : 2]!;
       let before = '';
       for (const round of ['first match', 'rematch']) {
         await start(players, `${game}-rack`);
@@ -372,7 +376,7 @@ for (const [game, option] of [
           }
           const where = `${round}, ${moment}`;
           const [dealer, owner, other] = (
-            await Promise.all(players.map(everything))
+            await Promise.all([host, rival, observer].map(everything))
           ).map(withoutPlaces);
           expect(own.length, where).toBeGreaterThan(5);
           for (const text of [dealer!, owner!])

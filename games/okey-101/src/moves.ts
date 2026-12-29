@@ -31,7 +31,7 @@ export const fixedOpening: Openings = { sets: 101, pairs: 5 };
 export const openingMinimums = ({
   openings,
 }: {
-  readonly openings?: Openings;
+  readonly openings?: Openings | undefined;
 }) => openings ?? fixedOpening;
 
 export function canOpenSets(

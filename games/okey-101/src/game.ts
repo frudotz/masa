@@ -58,7 +58,10 @@ export type Table = {
   readonly sizes: readonly number[];
   readonly rows: readonly Row[];
   readonly modes: readonly (Mode | null)[];
+  /** What the next opening needs where it rises, for everybody alike. */
   readonly openings?: Openings;
+  /** The same in pairs, by side (seat % 2): only the other side's openings raise it. */
+  readonly teamOpenings?: readonly [Openings, Openings];
   readonly mustDiscard: boolean;
   readonly firstOpening: boolean;
   readonly fines: readonly number[];
@@ -125,7 +128,11 @@ function opening(
       modes: hands.map(() => null),
       mustDiscard: true,
       firstOpening: false,
-      ...(options?.rising === 'yes' ? { openings: fixedOpening } : {}),
+      ...(options?.rising !== 'yes'
+        ? {}
+        : options.form === 'pairs'
+          ? { teamOpenings: [fixedOpening, fixedOpening] as const }
+          : { openings: fixedOpening }),
       fines: hands.map(() => 0),
       result: null,
       end: null,
@@ -137,16 +144,26 @@ function audience(table: Table, viewer: Viewer) {
     viewer.kind === 'spectator' ? -1 : table.players.indexOf(viewer.playerId);
   return i < 0 ? null : i;
 }
+export const formOf = ({ options }: Pick<Table, 'options'>) =>
+  options?.form ?? defaultOptions.form;
+/** In pairs the one opposite. */
+export const partnerOf = (seat: number) => (seat + 2) % seats;
+/** What the next opening of this seat needs, or nothing where the minimum is fixed. */
+export const openingsFor = (
+  { openings, teamOpenings }: Pick<Table, 'openings' | 'teamOpenings'>,
+  seat: number,
+) => (teamOpenings ? teamOpenings[seat % 2] : openings);
 export function offered(table: Table) {
   return table.discards[(table.turn + 3) % 4]!.at(-1);
 }
 export function rackOf({ table, hand }: Okey101View, take = false): Rack {
+  const openings = openingsFor(table, table.turn);
   return {
     hand: take ? [...hand, offered(table)!] : hand,
     mode: table.modes[table.turn]!,
     rows: table.rows,
     mustDiscard: table.mustDiscard,
-    ...(table.openings ? { openings: table.openings } : {}),
+    ...(openings ? { openings } : {}),
   };
 }
 export function fine(rows: readonly Row[], tile: number, wild: number) {
@@ -155,10 +172,23 @@ export function fine(rows: readonly Row[], tile: number, wild: number) {
     ? 101
     : 0;
 }
-function leaders(scores: readonly number[], out = -1) {
-  const seats = scores.map((_, i) => i).filter((i) => i !== out);
-  const best = Math.min(...seats.map((i) => scores[i]!));
-  return seats.filter((i) => scores[i] === best);
+/**
+ * The seats that lead. In pairs the side with the lower sum, both sides if the sums are equal.
+ * `out` has given up: in pairs their partner loses with them.
+ */
+export function winnersOf(
+  table: Pick<Table, 'options'>,
+  scores: readonly number[],
+  out = -1,
+) {
+  const paired = formOf(table) === 'pairs';
+  const total = (i: number) =>
+    paired ? scores[i]! + scores[partnerOf(i)]! : scores[i]!;
+  const left = scores
+    .map((_, i) => i)
+    .filter((i) => i !== out && !(paired && out >= 0 && i === partnerOf(out)));
+  const best = Math.min(...left.map(total));
+  return left.filter((i) => total(i) === best);
 }
 function close(
   table: Table,
@@ -174,6 +204,9 @@ function close(
   const points = hands.map((hand, i) => {
     const extra = table.fines[i]!;
     if (i === winner) return extra - 101 * factor;
+    // The finisher's partner is not charged for the rack. Fines for throws stay.
+    if (formOf(table) === 'pairs' && winner !== null && i === partnerOf(winner))
+      return extra;
     if (!table.modes[i]) return extra + 202 * factor;
     const multiplier = factor * (table.modes[i] === 'pairs' ? 2 : 1);
     return hand.reduce((sum, t) => {
@@ -196,7 +229,7 @@ function close(
     },
     end:
       table.hand === table.handLimit
-        ? { reason: 'hand-limit', winners: leaders(scores) }
+        ? { reason: 'hand-limit', winners: winnersOf(table, scores) }
         : null,
   };
 }
@@ -270,7 +303,10 @@ function transition(
     table = {
       ...table,
       phase: 'over',
-      end: { reason: 'resignation', winners: leaders(table.scores, actor) },
+      end: {
+        reason: 'resignation',
+        winners: winnersOf(table, table.scores, actor),
+      },
     };
   } else if (table.phase === 'over') return illegal;
   else if (actor !== table.turn) return { ok: false, code: 'not-your-turn' };
@@ -318,19 +354,29 @@ function transition(
     if (take && top === undefined) return illegal;
     let rack = rackOf({ table, hand, seat: actor, kind: 'view' }, take);
     const moves = action.type === 'take' ? action.moves : [action];
-    let openings = table.openings;
+    let { openings, teamOpenings } = table;
     for (const move of moves) {
       if (move.type !== 'lay' && move.type !== 'add' && move.type !== 'swap')
         return illegal;
       const next = applyMove(rack, move, actor, wild);
       if (!next) return illegal;
-      if (openings && !rack.mode && move.type === 'lay' && next.mode) {
+      if (rack.openings && !rack.mode && move.type === 'lay' && next.mode) {
         const mode = next.mode;
         const value =
           mode === 'pairs'
             ? move.melds.length
             : move.melds.reduce((sum, meld) => sum + points(meld), 0);
-        openings = { ...openings, [mode]: Math.max(openings[mode], value + 1) };
+        const raised = (bar: Openings) => ({
+          ...bar,
+          [mode]: Math.max(bar[mode], value + 1),
+        });
+        if (openings) openings = raised(openings);
+        else {
+          const other = 1 - (actor % 2);
+          teamOpenings = [teamOpenings![0], teamOpenings![1]].map(
+            (bar, side) => (side === other ? raised(bar) : bar),
+          ) as [Openings, Openings];
+        }
       }
       rack = next;
     }
@@ -348,6 +394,7 @@ function transition(
       phase: 'discard',
       rows: rack.rows,
       ...(openings ? { openings } : {}),
+      ...(teamOpenings ? { teamOpenings } : {}),
       modes: table.modes.with(actor, rack.mode),
       mustDiscard: rack.mustDiscard,
       firstOpening: table.firstOpening || !table.rows.length,

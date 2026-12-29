@@ -12,6 +12,7 @@
   import GameChooser from '../components/GameChooser.svelte';
   import NetworkChoice from '../components/NetworkChoice.svelte';
   import RoomLayout from '../components/RoomLayout.svelte';
+  import Partners from '../components/Partners.svelte';
   import RuleChoice from '../components/RuleChoice.svelte';
   import RulesLink from '../components/RulesLink.svelte';
   import type { TableSeat } from '../components/RoomTable.svelte';
@@ -156,6 +157,7 @@
       onchange={(next) => (chosen = next)}
     />
   {/if}
+  <Partners gameId={game.gameId} {rules} {seats} />
 
   {#if !ROOM_SERVICE}
     <p class="state" data-testid="online-off">{t('onlineOff')}</p>

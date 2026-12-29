@@ -1,7 +1,10 @@
 <script lang="ts">
   import {
     applyMove,
+    formOf,
     openingMinimums,
+    openingsFor,
+    partnerOf,
     fine,
     okey101,
     okeyFace,
@@ -158,6 +161,7 @@
 
   const before = (owner: number) => (owner + 3) % 4;
   const me = $derived(seat ?? 0);
+  const paired = $derived(formOf(view.table) === 'pairs');
   const middleOf = (selector: string) => {
     const box = root?.querySelector(selector)?.getBoundingClientRect();
     const own = root?.getBoundingClientRect();
@@ -396,7 +400,7 @@
           hand: stage.hand,
           mode: table.modes[me]!,
           mustDiscard: table.mustDiscard,
-          openings: openingMinimums(table),
+          openings: openingMinimums({ openings: openingsFor(table, me) }),
         }
       : null;
   });
@@ -425,7 +429,7 @@
     hand: [...stage.hand, tile],
     mode: stage.table.modes[me]!,
     mustDiscard: false,
-    openings: openingMinimums(stage.table),
+    openings: openingMinimums({ openings: openingsFor(stage.table, me) }),
   });
   const target = $derived(asking ?? picked);
   const hands = (tile: number | null) =>
@@ -497,7 +501,7 @@
     const melds = kind === 'sets' ? reading.sets : reading.pairs;
     if (canLay(melds)) return void perform({ type: 'lay', melds });
     const used = melds.reduce((sum, { tiles }) => sum + tiles.length, 0);
-    const minimum = openingMinimums(table);
+    const minimum = openingMinimums({ openings: openingsFor(table, me) });
     problem =
       used > 0 && used === now?.hand.length
         ? t('okey101KeepOne')
@@ -845,6 +849,9 @@
     return t(mode ? 'okey101Opened' : 'okey101Closed');
   });
   /* The way round is that of the coffee house: the next player sits to the right. */
+  /** What the next opening of the own seat needs, where it rises. */
+  const bar = $derived(openingsFor(table, me));
+  const sum = (a: number) => table.scores[a]! + table.scores[partnerOf(a)]!;
   const rivals = $derived(
     (['right', 'far', 'left'] as const).map((side, i) => ({
       side,
@@ -1006,6 +1013,11 @@
     data-testid="okey-101-rival-{owner}"
   >
     <span class="name">{briefName(names[owner]!, long)}</span>
+    {#if paired && seat !== null && owner === partnerOf(me)}
+      <span class="mate" data-testid="okey-101-partner">
+        {t('okey101Partner')}
+      </span>
+    {/if}
     <span>
       {table.sizes[owner] === 1
         ? t('okey101OneTile')
@@ -1036,13 +1048,9 @@
           ? 'deal'
           : null}
   data-mode={mode}
-  data-opening-sets={table.openings?.sets}
-  data-opening-pairs={table.openings?.pairs}
-  class={[
-    'yuzbir',
-    space.kind,
-    { held: lifting !== null, rising: !!table.openings },
-  ]}
+  data-opening-sets={bar?.sets}
+  data-opening-pairs={bar?.pairs}
+  class={['yuzbir', space.kind, { held: lifting !== null, rising: !!bar }]}
   style:--t="{space.tile}px"
   style:--s="{space.near}px"
 >
@@ -1050,6 +1058,7 @@
     <HandResult
       {table}
       {names}
+      {me}
       busy={busy || play.moving || sending}
       ondeal={() => send({ type: 'deal' })}
     />
@@ -1147,9 +1156,9 @@
       <div class="words">
         <p class="headline" data-testid="turn">{headline}</p>
         <p class="line" data-testid="okey-101-line">{line}</p>
-        {#if table.openings && !problem && asking === null && !held}
+        {#if bar && !problem && asking === null && !held}
           <p class="line" data-testid="okey-101-opening-minimums">
-            {t('okey101OpeningMinimums', table.openings)}
+            {t('okey101OpeningMinimums', bar)}
           </p>
         {/if}
       </div>
@@ -1303,7 +1312,18 @@
       onclick={() => (sheet = true)}
     >
       <span class="sr-only">{t('okey101SheetOpen')}</span>
-      <span>{signed(table.scores[me]!)}</span>
+      {#if paired}
+        <span class="side">
+          <small>{t('okey101OurTotal')}</small>
+          <span data-testid="okey-101-ours">{signed(sum(me))}</span>
+        </span>
+        <span class="side">
+          <small>{t('okey101TheirTotal')}</small>
+          <span data-testid="okey-101-theirs">{signed(sum((me + 1) % 4))}</span>
+        </span>
+      {:else}
+        <span>{signed(table.scores[me]!)}</span>
+      {/if}
       {#if table.fines[me]}
         <span class="sr-only">{t('okey101SheetFine')}</span>
         <span class="red">+{table.fines[me]}</span>
@@ -1347,7 +1367,7 @@
   testId="okey-101-sheet-dialog"
   onclose={() => (sheet = false)}
 >
-  <Sheet table={stage.table} {names} />
+  <Sheet table={stage.table} {names} {me} />
 </Dialog>
 
 <style>
@@ -1404,6 +1424,33 @@
   }
   .score {
     font-weight: 700;
+  }
+  .mate {
+    padding: 0 5px;
+    border-radius: 4px;
+    background: #ffe9b0;
+    color: #123c30;
+    font-weight: 700;
+  }
+  .side {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    line-height: 1.1;
+  }
+  .side small {
+    font-size: 0.65em;
+  }
+  /* A narrow slip: the label stands over its number. */
+  :not(.wide) > .slip .side {
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    font-size: 14px;
+    line-height: 0.95;
+  }
+  :not(.wide) > .slip .side small {
+    font-size: 10px;
   }
   .fine {
     padding: 0 5px;
@@ -1626,6 +1673,9 @@
   .red {
     color: #b3261c;
     font-size: 19px;
+  }
+  :not(.wide) > .slip .side ~ .red {
+    font-size: 12px;
   }
   ul {
     position: absolute;

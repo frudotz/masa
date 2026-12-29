@@ -297,6 +297,49 @@ test('101 with two people and two bots survives reloads and starts again', async
   expect((host.now.view as Okey101View).table.first).toBe(1);
 }, 60000);
 
+test.each([2, 3])(
+  '101 with partners, %i people: a reload and a rematch keep the rules',
+  async (people) => {
+    const options = { form: 'pairs', hands: 3, rising: 'yes' };
+    const players = await table('okey-101', people, options);
+    const [host, guest] = players as [Browser, Browser];
+    // Two people sit opposite each other. Of three, the second sits next to the host.
+    expect(host.now.names).toEqual(
+      people === 2
+        ? ['A', 'Masa Bot 1', 'P2', 'Masa Bot 2']
+        : ['A', 'P2', 'P3', 'Masa Bot 1'],
+    );
+    for (let i = 0; i < 6; i++) await moveTiles(players);
+    const before = guest.now;
+    await guest.reload();
+    for (const other of players)
+      await other.until(
+        (s) => stable(s) && s.revision === before.revision,
+        'resume',
+      );
+    expect(guest.now.view).toEqual(before.view);
+    expect(guest.now.rules).toEqual(options);
+    await moveTiles(players);
+    expect(await guest.client.act({ type: 'resign' })).toBe('accepted');
+    await Promise.all(players.map((p) => p.until((s) => !!s.result, 'end')));
+    const me = guest.now.seat!;
+    const other = [(me + 1) % 4, (me + 3) % 4].sort((a, b) => a - b);
+    expect([...host.now.result!.winners].sort()).toEqual(other);
+    expect(host.now.wins).toEqual(
+      [0, 1, 2, 3].map((seat) => Number(other.includes(seat))),
+    );
+    expect(await host.client.rematch()).toBeNull();
+    await begin(players, 'okey-101');
+    await settled(players);
+    for (const p of players)
+      expect((p.now.view as Okey101View).table).toMatchObject({
+        options,
+        first: 1,
+      });
+  },
+  60000,
+);
+
 test('Pişti with three people and a bot survives reloads and starts again', async () => {
   const players = await table('pisti', 3);
   const [host, guest] = players as [Browser, Browser];

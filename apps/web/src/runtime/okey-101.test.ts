@@ -111,22 +111,91 @@ test.each([2, 3, 4])(
   120000,
 );
 
-test('nobody gets another rack, the pile or a drawn tile', async () => {
-  const game = await deal('okey-101', 3);
-  for (let i = 0; i < 80 && !game.table.result; i++) {
-    const before = game.ports.map(({ view }) => view!.hand);
-    const { actor } = await game.step();
-    for (const port of game.ports) {
-      const event = port.events[0] as Okey101ViewEvent;
-      expect(Object.keys(port.view!).sort()).toEqual(
-        ['hand', 'kind', 'seat', 'table'].sort(),
-      );
-      if (actor === port.seat) continue;
-      expect(event.hand).toBeNull();
-      expect(port.view!.hand).toEqual(before[port.table.me]);
+test.each(['solo', 'pairs'])(
+  'nobody gets another rack, a partner’s neither, the pile or a drawn tile (%s)',
+  async (form) => {
+    const game = await deal('okey-101', 3, 0, { form, hands: 9, rising: 'no' });
+    for (let i = 0; i < 80 && !game.table.result; i++) {
+      const before = game.ports.map(({ view }) => view!.hand);
+      const { actor } = await game.step();
+      for (const port of game.ports) {
+        const event = port.events[0] as Okey101ViewEvent;
+        expect(Object.keys(port.view!).sort()).toEqual(
+          ['hand', 'kind', 'seat', 'table'].sort(),
+        );
+        if (actor === port.seat) continue;
+        expect(event.hand).toBeNull();
+        expect(port.view!.hand).toEqual(before[port.table.me]);
+      }
+    }
+  },
+  60000,
+);
+
+const partners = { form: 'pairs', hands: 3, rising: 'no' };
+
+test.each([
+  [2, 'no'],
+  [3, 'yes'],
+  [4, 'yes'],
+] as const)(
+  'honest matches of partners with %i people, rising %s',
+  async (people, rising) => {
+    const game = await deal('okey-101', people, people - 1, {
+      ...partners,
+      rising,
+    });
+    while (!game.table.end) await game.step();
+    const tables = game.ports.map(({ view }) => JSON.stringify(view!.table));
+    expect(new Set(tables).size).toBe(1);
+    const { winners } = game.table.end as Okey101View['table']['end'] & object;
+    const side = (seat: number) =>
+      game.table.scores[seat]! + game.table.scores[(seat + 2) % 4]!;
+    expect(winners).toEqual(
+      side(0) === side(1) ? [0, 1, 2, 3] : side(0) < side(1) ? [0, 2] : [1, 3],
+    );
+  },
+  120000,
+);
+
+test('a guest of partners refuses a charged partner and one winner alone', async () => {
+  let checked = false;
+  for (let i = 0; i < 12 && !checked; i++) {
+    const game = await deal('okey-101', 2, i % 4, partners);
+    while (!game.table.end && !checked) {
+      const next = await game.propose();
+      const { table } = next.detail(1).view;
+      const { result, scores, end } = table;
+      if (result?.winner != null && !game.table.result) {
+        const spared = (result.winner + 2) % 4;
+        expect(result.points[spared]).toBe(table.fines[spared]);
+        for (const by of [-101, 1, 202]) {
+          const points = result.points.with(
+            spared,
+            result.points[spared]! + by,
+          );
+          const sum = scores.with(spared, scores[spared]! + by);
+          expect(
+            await judge(game, next, {
+              result: { ...result, points },
+              scores: sum,
+            }),
+          ).toBe(false);
+        }
+        if (end) {
+          const lowest = scores.indexOf(Math.min(...scores));
+          expect(
+            await judge(game, next, { end: { ...end, winners: [lowest] } }),
+          ).toBe(false);
+          checked = true;
+        }
+      }
+      expect(next.answers).toEqual([true]);
+      await next.commit();
     }
   }
-});
+  expect(checked).toBe(true);
+}, 120000);
 
 test('a guest refuses what does not follow from the move', async () => {
   const game = await deal('okey-101', 2);
@@ -426,7 +495,11 @@ test('the snapshot lists the short moves, and the rules judge what is laid', asy
 }, 60000);
 
 test('a guest rejects a later opening below the signed rising minimum', async () => {
-  const game = new Deal('okey-101', 2, 0, { hands: 9, rising: 'yes' });
+  const game = new Deal('okey-101', 2, 0, {
+    form: 'solo',
+    hands: 9,
+    rising: 'yes',
+  });
   const guest = game.ports[1]!;
   const melds = [
     [10, 11, 12],
@@ -448,7 +521,7 @@ test('a guest rejects a later opening below the signed rising minimum', async ()
     ...tiles.filter((tile) => !claimed.includes(tile)),
   ];
   const created = okey101.create(
-    { players, options: { hands: 9, rising: 'yes' } },
+    { players, options: { form: 'solo', hands: 9, rising: 'yes' } },
     order,
   );
   const seen = new Set([

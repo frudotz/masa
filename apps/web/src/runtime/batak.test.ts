@@ -347,20 +347,18 @@ test('a guest checks the open hand: its own exactly, another one against all it 
     const { open } = table;
     expect(open).toHaveLength(13);
     expect(await named.check({})).toBe(true);
-    const own = hand.find((c) => !open!.includes(c)) ?? 0;
     const forged = [
       open!.slice(1),
-      [own, ...open!.slice(1)],
       [open![1]!, ...open!.slice(1)],
       [52, ...open!.slice(1)],
     ];
-    // Whoever holds the open hand also notices a card that nobody else could miss.
-    if (canonical(open) === canonical(hand)) {
-      const other = Array.from({ length: 52 }, (_, c) => c).find(
-        (c) => !hand.includes(c),
-      )!;
-      forged.push([other, ...open!.slice(1)]);
-    }
+    // Whoever holds the open hand also notices a card that nobody else could miss. Another guest
+    // notices one of its own.
+    const isOwn = canonical(open) === canonical(hand);
+    const wrong = isOwn
+      ? Array.from({ length: 52 }, (_, c) => c).find((c) => !hand.includes(c))
+      : hand[0];
+    forged.push([wrong!, ...open!.slice(1)]);
     for (const cards of forged)
       expect(await named.check({ open: cards }), String(people)).toBe(false);
     expect(await named.check({ open: undefined } as never)).toBe(false);

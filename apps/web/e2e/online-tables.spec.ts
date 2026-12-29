@@ -320,6 +320,32 @@ test('resigning right after a reload still counts', async ({ browser }) => {
   }
 });
 
+test('resigning while the table is still opening counts', async ({
+  browser,
+}) => {
+  const host = await player(browser);
+  const guest = await player(browser, 390, 'block');
+  await guest.page.goto(await openRoom(host.page, product.site, 'pisti'));
+  await enter(guest.page, 'Derya');
+  await begin(host.page, guest.page, 'pisti-hand');
+  // A slow phone: the menu is there well before the match.
+  await guest.page.route(/assets\/runtime.*\.js/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    await route.continue();
+  });
+  await guest.page.reload();
+  await guest.page.getByTestId('table-menu').click();
+  await guest.page.getByTestId('menu-resign').click();
+  await guest.page.getByTestId('confirm-yes').click();
+  await expect(guest.page.getByTestId('pisti-hand')).toBeHidden();
+  for (const { page } of [host, guest])
+    await expect(page.getByTestId('screen-result')).toBeVisible(CONNECT);
+  for (const { problems, close } of [host, guest]) {
+    expect(problems).toEqual([]);
+    await close();
+  }
+});
+
 test('two people play Pişti by themselves, through a hand and a reload', async ({
   browser,
 }) => {

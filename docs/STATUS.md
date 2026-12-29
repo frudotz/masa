@@ -23,7 +23,11 @@ Phase 1, wave 2; started 2026-12-28 under the binding zero-cost constraint (mast
 | P-07 security and quota drill | merged; found on the way: WebKit pages opened during the first activation never stored the games offline (fixed) |
 | P-11 room chat | merged; real phones not tested |
 | G-06 Tavla | merged: rules, bot and table; the owner has seen the screenshots but not commented yet |
-| G-07 Okey | rules, bot and table done, online with bots in the empty chairs (ADR-0002, section 5b); the owner's answer on house rules, look and leaving players is open |
+| G-07 Okey | merged: rules, bot and table, online with bots in the empty chairs; the independent security review found two ways for a modified dealer to cheat, both closed (ADR-0002, sections 1 and 5b); the owner's answer on house rules, look and leaving players is open |
+| G-08 101 Okey | merged (PR #34, CI green). Fixed on the way: a resignation between two hands by the leader stopped the match |
+| G-10 Pişti | merged: rules, bot, partners and table; look and house rules wait for the owner |
+| G-10 Batak | merged (PR #33, CI green) |
+| P-12 Rule options | merged with PR #35: Batak, Pişti, Okey, 101 Okey, Kızma Birader and Amiral Battı ask for confirmed house rules in the room. Two independent reviews, all findings fixed; saves from before the options are not read, because nothing was ever deployed. PR #36 added Tavla matches to 3 or 5, triple mars, two-pawn blocks, stacked draw cards, Okey colours and rising 101 (written by Codex, reviewed by the orchestrator; 11 of 11 checks green on `58341c0`). Large ones left: 101 in pairs, jumping in, chess clock |
 | Q-01 independent QA | done, no blocking finding; small findings fixed (`docs/qa/Q-01-report.md`) |
 | R-07 WebSocket Relay and budget guard | merged; 12/12 tests re-run by the orchestrator, constants corrected in ADR-0007 |
 | R-08 manual connection | merged; ADR-0008 amended after a re-run found that a stock Firefox guest gives up in 5 to 11 s. Default browser settings failed between two contexts on this Mac, so real phones are the release gate |
@@ -32,3 +36,5 @@ Phase 1, wave 2; started 2026-12-28 under the binding zero-cost constraint (mast
 The owner confirmed that the Cloudflare account is on Workers Free (2026-12-28). A deploy still needs explicit approval.
 
 Local Firefox on macOS needs a disposable HOME, see `docs/research/R-03-addendum.md`.
+
+Open test question: Firefox on the CI runner has twice failed for a reason not found: once a click that removes a player had no effect within 5 s (2026-12-28), once `load` never came for a page that was drawn completely (2026-12-29, run 52451139437). Neither happened again locally in 60 and 360 repeats. If one returns, look into it before merging. Two Okey tests that failed on Firefox on 2026-12-29 are explained and fixed in #36: the test clock ran out before the game's files had loaded (reproduced with delayed files).
