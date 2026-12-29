@@ -1,5 +1,6 @@
 import type { GameOption, Options, OptionValue } from '@masa/game-sdk';
 import type { MessageKey } from '@masa/i18n';
+import type { backgammonOptions } from '@masa/game-backgammon/options';
 import type { batakOptions } from '@masa/game-batak/options';
 import type { fleetOptions } from '@masa/game-fleet/options';
 import type { okeyOptions } from '@masa/game-okey/options';
@@ -51,6 +52,26 @@ export const batakQuestions: readonly RuleQuestion[] = [
   ),
 ];
 
+export const backgammonQuestions: readonly RuleQuestion[] = [
+  ask<(typeof backgammonOptions)[0]>(
+    { id: 'target', values: [1, 3, 5], default: 1 },
+    'tavlaTargetAsk',
+    {
+      1: { label: 'tavlaTarget1' },
+      3: { label: 'tavlaTarget3' },
+      5: { label: 'tavlaTarget5' },
+    },
+  ),
+  ask<(typeof backgammonOptions)[1]>(
+    { id: 'mars', values: [2, 3], default: 2 },
+    'tavlaMarsAsk',
+    {
+      2: { label: 'ruleNo', rule: 'tavlaMars2Rule', hint: 'tavlaMars2Hint' },
+      3: { label: 'ruleYes', rule: 'tavlaMars3Rule', hint: 'tavlaMars3Hint' },
+    },
+  ),
+];
+
 export const fleetQuestions: readonly RuleQuestion[] = [
   ask<(typeof fleetOptions)[0]>(
     { id: 'hit', values: ['pass', 'again'], default: 'pass' },
@@ -80,6 +101,18 @@ export const raceQuestions: readonly RuleQuestion[] = [
     {
       pass: { label: 'ruleNo', rule: 'raceHitPassRule' },
       again: { label: 'ruleYes', rule: 'raceHitAgainRule' },
+    },
+  ),
+  ask<(typeof raceOptions)[2]>(
+    { id: 'block', values: ['no', 'yes'], default: 'no' },
+    'raceBlockAsk',
+    {
+      no: { label: 'ruleNo', rule: 'raceBlockNoRule' },
+      yes: {
+        label: 'ruleYes',
+        rule: 'raceBlockYesRule',
+        hint: 'raceBlockHint',
+      },
     },
   ),
 ];

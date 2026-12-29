@@ -151,16 +151,22 @@ console.table([
   // with 4 people 5034, and 5 hands of it with 2 people 869. The longest needs 18 of 40 leases. Changing a rule in
   // the lobby sends the table note that choosing a game sends, one per guest, and every guest who was ready takes it back: 2 frames with 2 people and 4 with 4,
   // if all were ready. No new message, request or row.
+  // P-12 board options, MEASURED on macOS arm64, Node 24.24.0, local workerd, two samples per row except race with another roll after a hit (one).
+  // MEASURE=1 corepack pnpm exec vitest run apps/web/src/runtime/runtime.test.ts -t 'resumes between games|race-board blocks' --disableConsoleIntercept
+  // Tavla to 5, with a guest reload between games: mars 2 used 2035/266 and 3144/409 frames/rolls,
+  // and mars 3 used 2830/372 and 3398/440. Race with blocks and three tries: no new roll after a hit
+  // used 2802/340 and 4319/494, and another roll after a hit used 4128/488. No extra message type.
+  // Largest observed sample in each case below.
   const matches = [
     ['chess', 2, 250], ['checkers', 2, 61], ['fleet', 2, 387],
     ['color-cards', 2, 427], ['color-cards', 3, 163], ['color-cards', 4, 544],
-    ['backgammon', 2, 405],
+    ['backgammon', 2, 405], ['backgammon 5 / mars 2', 2, 3144], ['backgammon 5 / mars 3', 2, 3398],
     ['okey', 2, 1557], ['okey', 3, 3667], ['okey', 4, 4495],
     ['okey-101', 2, 1387], ['okey-101', 3, 2622], ['okey-101', 4, 3837],
     ['batak', 2, 1888], ['batak', 3, 3503], ['batak', 4, 5093],
     ['batak pairs', 2, 1942], ['batak pairs', 3, 3536], ['batak pairs', 4, 5125], ['batak spades', 4, 5034],
     ['pisti', 2, 1890], ['pisti', 3, 2587], ['pisti', 4, 3818],
-    ['race-board', 2, 733], ['race-board', 3, 1776], ['race-board', 4, 3751],
+    ['race-board', 2, 733], ['race-board', 3, 1776], ['race-board', 4, 3751], ['race-board blocks', 4, 4319], ['race-board blocks and roll again', 4, 4128],
   ]
   console.log('P-06 measured relay traffic and additional budget costs, excluding room signaling')
   console.table(matches.map(([game, seats, frames]) => {

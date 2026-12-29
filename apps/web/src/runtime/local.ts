@@ -14,12 +14,14 @@ import {
   name,
   optionsFor,
   player,
+  readSavedSettings,
   rollFacts,
   rotate,
   salt,
   shuffle,
   spectator,
   supports,
+  tavlaBreak,
   turns,
 } from './rules';
 import type { Action, GameId, Projection, Result, Save } from './rules';
@@ -97,7 +99,15 @@ export class Local {
     const record = await store.update<RecordOfPlay>(localKey);
     if (!record) return null;
     const { game, save, order, first } = record;
-    const options = optionsFor(game, record.options);
+    const legacy = readSavedSettings(
+      game,
+      record.options && Reflect.ownKeys(record.options).length > 0
+        ? { first, options: record.options }
+        : { first },
+    );
+    const options =
+      optionsFor(game, record.options) ??
+      (legacy && { ...optionsFor(game), ...legacy.options });
     if (!options) return null;
     return new Local(
       store,
@@ -143,7 +153,7 @@ export class Local {
     return order[turns(this.engine.project(null))[0] ?? -1] ?? -1;
   }
   get bot() {
-    return !!this.record.people[this.actor]?.bot;
+    return !this.canAdvanceTavla && !!this.record.people[this.actor]?.bot;
   }
   get hidden() {
     return this.engine.rules.manifest.information === 'hidden';
@@ -151,7 +161,9 @@ export class Local {
   get viewer() {
     const humans = this.record.people.flatMap((p, i) => (p.bot ? [] : [i]));
     if (humans.length === 1) return humans[0]!;
-    if (this.bot || this.result) return null;
+    if (this.result) return null;
+    if (this.canAdvanceTavla) return humans[0] ?? null;
+    if (this.bot) return null;
     if (this.between) return this.actor;
     return !this.hidden || this.shown === this.actor ? this.actor : null;
   }
@@ -181,6 +193,10 @@ export class Local {
       ) ?? -1
     );
   }
+  /** A person confirms that the device can throw the opening die for the next game. */
+  get canAdvanceTavla() {
+    return !!tavlaBreak(this.engine.project(null));
+  }
   /** The bot that moves next, or -1 while only people can do something. */
   get mover() {
     const catcher = this.catcher;
@@ -190,7 +206,12 @@ export class Local {
   /** Without an input the next bot moves. Whoever looks at the board may act for their seat. */
   async move(input?: Action) {
     const { game, save, order, tally } = this.record;
-    const actor = input ? this.viewer : this.mover,
+    const actor =
+        input?.type === 'roll' && this.canAdvanceTavla
+          ? this.actor
+          : input
+            ? this.viewer
+            : this.mover,
       seat = actor === null ? -1 : order.indexOf(actor);
     if (this.result || actor === null || actor === -1) return false;
     let action = input ?? (await think(this.engine.project(actor), seat));

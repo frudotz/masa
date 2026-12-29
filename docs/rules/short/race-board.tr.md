@@ -6,7 +6,8 @@ Amaç: dört taşını da evine ilk sokan olmak.
 - Avludan taş çıkarmak için 6 gerekir. 6 oynayınca bir daha atarsın.
 - Yolda hiç taşın yoksa oynanacak bir sayı gelene kadar en fazla üç kez atarsın. Masa isterse tek hak verilir.
 - Rakibin taşının üstüne gelirsen onu avlusuna geri yollarsın.
-- Yolda bütün taşların üstünden geçebilirsin. Kendi iki taşın aynı karede duramaz.
+- Kale kapalıysa yolda bütün taşların üstünden geçebilirsin. Kendi iki taşın aynı karede duramaz.
+- Kale açıksa iki taşın aynı karede kale kurabilir. Rakip kaleye inemez, üstünden de geçemez. Kendi kalenin üstünden geçebilirsin.
 - Eve tam sayıyla girilir. Evdeki taşa kimse dokunamaz, ama sen de onun üstünden geçemezsin.
 
 ## Karıştırılanlar

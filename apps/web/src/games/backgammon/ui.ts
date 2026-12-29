@@ -3,7 +3,7 @@ import type { GameUi, Outcome } from '../types';
 import Final from './Final.svelte';
 import Table from './Table.svelte';
 
-function outcome({ end }: BackgammonView): Outcome | null {
+function outcome({ end, series }: BackgammonView): Outcome | null {
   return (
     end && {
       winners: [end.winner],
@@ -11,9 +11,11 @@ function outcome({ end }: BackgammonView): Outcome | null {
       reason:
         end.reason === 'resignation'
           ? 'endByResignation'
-          : end.points === 2
-            ? 'tavlaEndMars'
-            : 'tavlaEndSingle',
+          : series
+            ? 'tavlaMatchWon'
+            : end.points === 2
+              ? 'tavlaEndMars'
+              : 'tavlaEndSingle',
     }
   );
 }

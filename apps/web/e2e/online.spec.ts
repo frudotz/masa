@@ -20,6 +20,7 @@ import {
   okey101Asks,
   okey101Do,
   BATAK_OFFERS,
+  TAVLA_OFFERS,
   okeyAdvice,
   okeyAsks,
   okeyDo,
@@ -212,6 +213,83 @@ test('two players throw and move in Tavla, through a reload to the end', async (
   for (const p of [guest, host]) {
     expect(p.problems).toEqual([]);
     await p.close();
+  }
+});
+
+test('a scored Tavla match finishes after the guest reloads between games', async ({
+  browser,
+  browserName,
+}) => {
+  test.setTimeout(240_000);
+  const host = await player(browser);
+  const guest = await player(browser, 390);
+  const pages = [host.page, guest.page];
+  let relayAdvance = 0;
+  try {
+    const invite = await openRoom(host.page, product.site, 'backgammon');
+    await host.page.getByTestId('rule-target-5').check();
+    await host.page.getByTestId('rule-mars-3').check();
+    await guest.page.goto(invite);
+    await enter(guest.page, 'Derya');
+    await expect(host.page.getByTestId('room-seats')).toContainText('Derya');
+    await begin(host.page, guest.page, 'tavla-board');
+    await Promise.all(pages.map((page) => page.clock.install()));
+
+    let games = 0;
+    let presses = 0;
+    const next = host.page.getByTestId('tavla-next');
+    const finished = host.page.getByTestId('screen-result');
+    while (!(await finished.isVisible()) && presses < 2500) {
+      if (await next.isVisible()) {
+        games++;
+        if (games === 1) {
+          await expect(guest.page.getByTestId('turn')).toHaveText(
+            'Oyun bitti',
+            CONNECT,
+          );
+          const before = await guest.page
+            .getByTestId('tavla-score')
+            .innerText();
+          await guest.page.reload();
+          await expect(guest.page.getByTestId('turn')).toHaveText(
+            'Oyun bitti',
+            CONNECT,
+          );
+          await expect(guest.page.getByTestId('tavla-score')).toHaveText(
+            before,
+          );
+        }
+        await next.click(CONNECT);
+        await expect(next).toBeHidden(CONNECT);
+      } else {
+        const ready = pages.map((page) => page.locator(TAVLA_OFFERS));
+        const counts = await Promise.all(ready.map((offers) => offers.count()));
+        const index = counts.findIndex((count) => count > 0);
+        if (index >= 0)
+          await ready[index]!.nth((presses * 7 + 3) % counts[index]!)
+            .click({ timeout: 2_000 })
+            .catch(() => undefined);
+      }
+      presses++;
+      await Promise.all(pages.map((page) => page.clock.runFor(1000)));
+      // On this host WebKit plays through the relay. Advance the test clocks at
+      // the same pace as the workerd match tests so a real minute need not pass.
+      if (browserName === 'webkit' && presses % 24 === 0) {
+        relayAdvance += 61_000;
+        await product.lab.advance(61_000);
+        await Promise.all(pages.map((page) => page.clock.fastForward(61_000)));
+      }
+    }
+
+    expect(games).toBeGreaterThanOrEqual(1);
+    for (const page of pages)
+      await expect(page.getByTestId('tavla-final-score')).toBeVisible(CONNECT);
+    expect(host.problems).toEqual([]);
+    expect(guest.problems).toEqual([]);
+  } finally {
+    await guest.close();
+    await host.close();
+    if (relayAdvance) await product.lab.advance(-relayAdvance);
   }
 });
 

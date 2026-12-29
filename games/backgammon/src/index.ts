@@ -1,5 +1,12 @@
 export { chooseAction } from './bot';
-export { backgammon, legalActions } from './game';
+export {
+  backgammon,
+  betweenGames,
+  gameRollLimit,
+  legalActions,
+  optionsOf,
+  throwsPair,
+} from './game';
 export type {
   BackgammonAction,
   BackgammonConfig,

@@ -200,8 +200,8 @@ export class Runtime {
       ...options,
       ...link?.(),
       service,
-      game: (start, me, seats) => {
-        const table = tableOf(start, me, seats, this.store);
+      game: (start, me, seats, saved) => {
+        const table = tableOf(start, me, seats, this.store, saved);
         if (!table) return null;
         if (table.game === 'color-cards') return new Cards(table);
         if (table.game === 'batak') return new Batak(table);
@@ -585,7 +585,15 @@ export class Runtime {
       events: watchingCards ? [] : (local?.events ?? port?.events ?? []),
       handoff: !!local?.handoff,
       verdict: view && 'shots' in view ? (view.verdict ?? this.timedOut) : null,
-      legal: view && seat !== null && !busy ? legal(view, seat) : [],
+      legal:
+        view && seat !== null && !busy
+          ? [
+              ...legal(view, seat),
+              ...(local?.canAdvanceTavla && due[0] !== seat
+                ? [{ type: 'roll' } as const]
+                : []),
+            ]
+          : [],
       wins: order.map(
         (id) => local?.record.tally[id] ?? this.score.wins[id] ?? 0,
       ),

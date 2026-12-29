@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { expect, test } from 'vitest';
 import { Deal, deal } from './dealer.test-helper';
+import { tableOf, type Table } from './port';
 import { readSettings, terms } from './rules';
 
 /* The length of a match is chosen at the table and signed in START. */
@@ -75,6 +76,12 @@ test.each([
   ['okey-101', { hands: '9' }],
   ['race-board', { tries: 2, hit: 'pass' }],
   ['race-board', { tries: 3 }],
+  ['race-board', { tries: 3, hit: 'pass' }],
+  ['race-board', { tries: 3, hit: 'pass', block: true }],
+  ['backgammon', {}],
+  ['backgammon', { target: 3 }],
+  ['backgammon', { target: 2, mars: 2 }],
+  ['backgammon', { target: 5, mars: 4 }],
   ['fleet', { hit: 'often' }],
   ['pisti', { target: 1 }],
   ['pisti', { target: 101, points: 20 }],
@@ -82,3 +89,26 @@ test.each([
   expect(readSettings(game, { first: 0, options })).toBeNull();
   expect(readSettings(game, terms(game).settings)).not.toBeNull();
 });
+
+test.each([
+  ['backgammon', { first: 0 }, {}],
+  ['race-board', { first: 0 }, {}],
+  [
+    'race-board',
+    { first: 0, options: { tries: 1, hit: 'again' } },
+    { tries: 1, hit: 'again' },
+  ],
+] as const)(
+  '%s can reopen a certificate with earlier settings',
+  (game, settings, options) => {
+    const start = {
+      ...terms(game),
+      settings,
+      authority: 0,
+    } as unknown as Table['start'];
+    expect(tableOf(start, 0, [0, 1], null as never)).toBeNull();
+    expect(tableOf(start, 0, [0, 1], null as never, true)?.options).toEqual(
+      options,
+    );
+  },
+);
