@@ -223,3 +223,7 @@ export const seedRandom = (page: Page, seed: number): Promise<unknown> =>
       return into;
     };
   }, seed);
+
+export const BATAK_OFFERS =
+  '[data-ask] :is([data-testid="batak-pass"],[data-testid="batak-trump"],[data-card][aria-disabled=false],[data-testid="batak-next"])';
+export const playBatak = (page: Page) => playOn(page, BATAK_OFFERS, () => 0);

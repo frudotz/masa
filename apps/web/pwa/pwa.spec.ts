@@ -21,6 +21,7 @@ const games = [
   ['checkers', 'checkers-board'],
   ['backgammon', 'tavla-board'],
   ['okey', 'okey-rack'],
+  ['batak', 'batak-hand'],
   ['pisti', 'pisti-hand'],
 ] as const;
 type Game = (typeof games)[number];
@@ -95,6 +96,10 @@ async function move(page: Page, game: Game) {
       ).toHaveCount(1);
       break;
     }
+    case 'batak':
+      await page.getByTestId('batak-pass').click();
+      await expect(page.getByTestId('batak-pass')).toHaveCount(0);
+      break;
     case 'pisti':
       await expect(
         page.locator('[data-testid="pisti-table"][data-ask="play"]'),
@@ -271,7 +276,7 @@ for (const base of ['/', '/masa/'] as const satisfies readonly Base[]) {
       await expect(fresh.getByTestId('screen-settings')).toBeVisible();
     });
 
-    test('one visit warms six bot games and rules, with a fixed network footprint', async ({
+    test('one visit warms all bot games and rules, with a fixed network footprint', async ({
       page: old,
       browser,
     }) => {
