@@ -399,7 +399,10 @@ test('what a closed rack can cost', () => {
 
 test('a counted hand: what a guest checks, and what stays the word of the dealer', async () => {
   const checked = new Set<string>();
-  const wanted = ['winner', 'own', 'closed', 'opened', 'last hand'];
+  const wanted = [
+    ...['winner', 'own', 'closed', 'opened', 'last hand'],
+    'another sum',
+  ];
   for (let i = 0; i < 12 && checked.size < wanted.length; i++) {
     const game = await deal('okey-101', 2, i % 4);
     while (!game.table.end) {
@@ -455,7 +458,8 @@ test('a counted hand: what a guest checks, and what stays the word of the dealer
               const near = await Promise.all(
                 [-4, -2, 2, 4].map((by) => say(seat, by)),
               );
-              expect(near).toContain(true);
+              // Late in a hand so few tiles are unseen that there may be no other sum.
+              if (near.includes(true)) checked.add('another sum');
             }
           }
           checked.add(kind);
