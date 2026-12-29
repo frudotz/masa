@@ -105,9 +105,11 @@ async function everything({ page, wire, messages }: Seen): Promise<string> {
     .replaceAll('\\', '');
 }
 
+/** Public numbers per seat. By chance they can be the same as the ids of three cards of a hand. */
+const PUBLIC = /"(?:sizes|members)":\[\d+,\d+,\d+\]/g;
 /** Every place in a text that names cards: lists of numbers, and single cards. */
 const mentions = (text: string): string[] =>
-  text.match(/\[\d+(?:,\d+)*\]|"(?:card|top)":\d+/g) ?? [];
+  text.replace(PUBLIC, '').match(/\[\d+(?:,\d+)*\]|"(?:card|top)":\d+/g) ?? [];
 /** What `text` has more often than `before`. Each match has a new deck with the same card ids. */
 function fresh(text: string, before: string): number[][] {
   const old = new Map<string, number>();
@@ -231,7 +233,7 @@ test('cards: no guest can find the hand of another one, now, at the end or in a 
     );
     const seen = fresh(other!, before);
     expect(seen.length, moment).toBeGreaterThan(2);
-    // The table also has lists of small numbers, such as the sizes of the hands.
+    // The table also has short lists of small numbers, such as who is ready.
     const cards = seen.filter((place) => place.some((id) => id > 20));
     const own = hand.filter((id) => id > 20);
     expect(own.length, moment).toBeGreaterThan(0);
