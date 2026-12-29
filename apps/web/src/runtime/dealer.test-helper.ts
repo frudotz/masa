@@ -1,7 +1,7 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { expect } from 'vitest';
 import { hash } from '@masa/game-engine';
-import type { Json } from '@masa/game-sdk';
+import type { Json, Options } from '@masa/game-sdk';
 import type { Position } from '@masa/network';
 import type { Start } from '@masa/lobby';
 import { Storage } from '@masa/storage';
@@ -58,10 +58,11 @@ export class Deal<G extends Game> {
     readonly game: G,
     readonly people: number,
     first = 0,
+    options?: Options,
   ) {
     const seats = Array.from({ length: people }, (_, seat) => seat);
     const signed = {
-      ...terms(game, first),
+      ...terms(game, first, options),
       match: 'm',
       room: 'r',
       authority: 0,
@@ -145,8 +146,13 @@ export class Deal<G extends Game> {
     return this.ports[0]!.events[0] as unknown as EventOf<G>;
   }
 }
-export async function deal<G extends Game>(kind: G, people: number, first = 0) {
-  const game = new Deal(kind, people, first);
+export async function deal<G extends Game>(
+  kind: G,
+  people: number,
+  first = 0,
+  options?: Options,
+) {
+  const game = new Deal(kind, people, first, options);
   const entry = (await game.entry())!;
   expect(entry.answers.every(Boolean)).toBe(true);
   await entry.commit();

@@ -143,7 +143,7 @@ export abstract class Dealer<V extends Seen, E extends Happened> extends Port {
     action: Intent,
     opening?: Json,
   ): Promise<Decision | null> {
-    const { game, order, first, start } = this.table;
+    const { game, order, first, options, start } = this.table;
     let entry: Entry | null = null;
     let deal: number[] | null = null;
     let engine = this.dealer;
@@ -151,7 +151,14 @@ export abstract class Dealer<V extends Seen, E extends Happened> extends Port {
     if (!engine) {
       if (action || at.revision !== 1) return null;
       deal = shuffle(game);
-      engine = await Engine.create(game, start.match, order, first, deal);
+      engine = await Engine.create(
+        game,
+        start.match,
+        order,
+        first,
+        options,
+        deal,
+      );
     } else if (removed !== null) {
       if (action || opening !== undefined) return null;
       entry = await engine.prepare(
@@ -302,7 +309,7 @@ export abstract class Dealer<V extends Seen, E extends Happened> extends Port {
     }
   }
   async apply(at: Position, _entry: Proposal, _action: Intent, secret: Json) {
-    const { game, order, first, start, me } = this.table;
+    const { game, order, first, options, start, me } = this.table;
     let detail = secret;
     if (me === start.authority) {
       const { deal, entry } = secret as unknown as Private<V, E>;
@@ -312,6 +319,7 @@ export abstract class Dealer<V extends Seen, E extends Happened> extends Port {
           start.match,
           order,
           first,
+          options,
           deal,
         );
       else await this.dealer!.apply(entry!);

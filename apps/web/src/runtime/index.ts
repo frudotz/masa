@@ -1,6 +1,7 @@
 import { canonical } from '@masa/game-engine';
 import { matchOf, verifyMatch } from '@masa/game-fleet';
 import type { Verdict } from '@masa/game-fleet';
+import type { Options as Rules } from '@masa/game-sdk';
 import { systemClock } from '@masa/lobby';
 import { Session } from '@masa/network';
 import type {
@@ -24,6 +25,8 @@ import {
   commitFleet,
   isWon,
   legal,
+  optionsFor,
+  readSettings,
   supports,
   terms,
   turns,
@@ -31,7 +34,7 @@ import {
 } from './rules';
 import type { GameId, Action, View, Projection, Result } from './rules';
 
-export type { GameId, Action, View, Person };
+export type { GameId, Action, View, Person, Rules };
 export type Options = Partial<Omit<SessionOptions, 'game'>> & {
   storage?: Storage;
   thinkMs?: number;
@@ -45,6 +48,8 @@ export type Answer =
 export type Snapshot = {
   readonly room: SessionSnapshot | null;
   readonly game: GameId | null;
+  /** The house rules of the match, or in a lobby those that the table shows. Null if unknown. */
+  readonly rules: Rules | null;
   readonly mode: SessionSnapshot['mode'] | 'local' | 'idle';
   readonly revision: number;
   readonly view: View | null;
@@ -84,6 +89,7 @@ const empty = (): Score => ({ wins: {}, completed: [], relayed: false });
 const idle: Snapshot = {
   room: null,
   game: null,
+  rules: null,
   mode: 'idle',
   revision: 0,
   view: null,
@@ -103,6 +109,12 @@ const idle: Snapshot = {
   waiting: [],
   suggestNewRoom: false,
 };
+/** A screen only offers what the game declares, so anything else is a mistake of this page. */
+function checked(game: GameId, rules?: Rules): Rules {
+  const options = optionsFor(game, rules);
+  if (!options) throw new RangeError('Unknown rules');
+  return options;
+}
 type Listener = (snapshot: Snapshot) => void;
 
 /** One table per runtime. No Session or browser networking is constructed for local games. */
@@ -153,9 +165,14 @@ export class Runtime {
     this.seen = -1;
     this.snapshot = idle;
   }
-  async startLocal(game: GameId, people: readonly Person[]) {
+  async startLocal(game: GameId, people: readonly Person[], rules?: Rules) {
     this.reset();
-    this.local = await Local.start(this.store, game, people);
+    this.local = await Local.start(
+      this.store,
+      game,
+      people,
+      checked(game, rules),
+    );
     this.publish();
   }
   async restoreLocal() {
@@ -196,8 +213,9 @@ export class Runtime {
     session.subscribe((room) => this.changed(room));
     return session;
   }
-  createRoom(game: GameId, playerName: string) {
-    return this.online().createRoom({ ...terms(game), playerName });
+  async createRoom(game: GameId, playerName: string, rules?: Rules) {
+    const agreed = terms(game, 0, checked(game, rules));
+    return this.online().createRoom({ ...agreed, playerName });
   }
   joinByInvite(input: Parameters<Session['joinByInvite']>[0]) {
     return this.online().joinByInvite(input);
@@ -211,8 +229,29 @@ export class Runtime {
   say(text: string) {
     return this.session?.say(text) ?? false;
   }
+  /**
+   * Yes to the game and rules on the table. Nobody can say yes to rules that this page does not
+   * know, because it could not show them.
+   */
   setReady(ready = true) {
+    if (ready && !this.agreed) return;
     this.session?.setReady(ready);
+  }
+  /** Game, first seat and rules that the table shows, if this page understands them. */
+  private get agreed() {
+    const room = this.session?.getSnapshot();
+    if (!room?.gameId || !supports(room.gameId, 2)) return null;
+    const settings = readSettings(room.gameId, room.settings);
+    return settings && { game: room.gameId, ...settings };
+  }
+  /** Other rules for the next match. Everybody has to say again that they are ready. */
+  changeRules(rules: Rules): StartError | null {
+    const { agreed } = this;
+    if (!this.session || !agreed) return 'not-ready';
+    const { game, first, options } = agreed;
+    const next = checked(game, rules);
+    if (canonical(next) === canonical(options)) return null;
+    return this.session.nextGame(terms(game, first, next));
   }
   admit(knock: string, yes: boolean) {
     this.session?.admit(knock, yes);
@@ -244,12 +283,13 @@ export class Runtime {
     const room = this.session?.getSnapshot();
     if (!room?.gameId || !supports(room.gameId, room.seats.length))
       return 'not-ready';
-    const { first } = (room.settings ?? {}) as { first?: unknown };
-    if (typeof first !== 'number') return 'not-ready';
+    const { agreed } = this;
+    if (!agreed) return 'not-ready';
+    const { first, options } = agreed;
     const count = chairs(room.gameId, room.seats.length);
     if (first >= count) {
       // Somebody left after the turn moved on. Everybody has to agree to the new first seat.
-      const next = terms(room.gameId, first % count);
+      const next = terms(room.gameId, first % count, options);
       return this.session!.nextGame(next) ?? 'not-ready';
     }
     return this.session!.startMatch();
@@ -263,7 +303,10 @@ export class Runtime {
       this.publish();
       return null;
     }
-    return this.session ? this.session.nextGame(terms(game)) : 'not-owner';
+    if (!this.session) return 'not-owner';
+    const { game: now, rules } = this.snapshot;
+    const kept = game === now && rules ? rules : undefined;
+    return this.session.nextGame(terms(game, 0, kept));
   }
   async rematch(): Promise<StartError | null> {
     if (this.local) {
@@ -277,6 +320,7 @@ export class Runtime {
       terms(
         port.table.game,
         (port.table.first + 1) % chairs(port.table.game, count),
+        port.table.options,
       ),
     );
   }
@@ -392,7 +436,7 @@ export class Runtime {
         if (
           table &&
           match.result &&
-          isWon(table.game, table.order.length, match.result)
+          isWon(table.game, table.order.length, match.result, table.options)
         )
           for (const seat of match.result.winners)
             wins[seat] = (wins[seat] ?? 0) + 1;
@@ -521,6 +565,8 @@ export class Runtime {
       seat,
       order,
       game,
+      rules:
+        local?.options ?? port?.table.options ?? this.agreed?.options ?? null,
       view,
       names,
       bots: order.map(

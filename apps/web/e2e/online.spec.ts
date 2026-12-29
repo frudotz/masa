@@ -708,7 +708,8 @@ test('two people and two bots play 101 with sets on the cloth, through a reload,
       async (made) =>
         made > 5 && (await host.page.locator('[data-row]').count()) > 2,
     );
-    await expect.poll(asked).not.toBe('');
+    // Two bots with much to lay need more than 5 s: they show every move.
+    await expect.poll(asked, { timeout: 20_000 }).not.toBe('');
   } while ((await asked()).includes('deal'));
   // One table may still be showing the last move of a bot, so both are read anew each time.
   await expect
@@ -805,6 +806,24 @@ const pistiHand = (page: Page) =>
   page
     .getByTestId('pisti-card')
     .evaluateAll((all) => all.map((card) => card.getAttribute('data-card')));
+
+test('resigning right after a reload still counts', async ({ browser }) => {
+  const host = await player(browser);
+  const guest = await player(browser, 390);
+  await guest.page.goto(await openRoom(host.page, product.site, 'pisti'));
+  await enter(guest.page, 'Derya');
+  await begin(host.page, guest.page, 'pisti-hand');
+  await guest.page.reload();
+  await guest.page.getByTestId('table-menu').click();
+  await guest.page.getByTestId('menu-resign').click();
+  await guest.page.getByTestId('confirm-yes').click();
+  for (const { page } of [host, guest])
+    await expect(page.getByTestId('screen-result')).toBeVisible(CONNECT);
+  for (const { problems, close } of [host, guest]) {
+    expect(problems).toEqual([]);
+    await close();
+  }
+});
 
 test('two people play Pişti by themselves, through a hand and a reload', async ({
   browser,

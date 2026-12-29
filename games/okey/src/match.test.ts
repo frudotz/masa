@@ -12,7 +12,6 @@ import {
   legalActions,
   needsShuffle,
   okey as game,
-  startingPoints,
   tiles,
   turnLimit,
 } from './index';
@@ -140,7 +139,7 @@ it('ends a match of nothing but drawn hands at the hand limit', () => {
     state = act(state, { type: 'discard', tile: last });
   }
   expect(state.table.hand).toBe(handLimit);
-  expect(state.table.scores).toEqual(Array(4).fill(startingPoints));
+  expect(state.table.scores).toEqual(Array(4).fill(20));
 });
 
 type Step = {

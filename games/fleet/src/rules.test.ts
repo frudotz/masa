@@ -193,6 +193,108 @@ describe('play', () => {
     });
   });
 
+  describe('where a hit brings another shot', () => {
+    const again = () => placed(both, { hit: 'again' });
+    const shooter = (state: FleetState) => duty(state).seats[0];
+    const fire = (state: FleetState, targets: readonly number[]) =>
+      targets.reduce((now, target) => shoot(now, target, both), state);
+
+    it('passes the turn after a miss only', async () => {
+      let state = await again();
+      state = shoot(state, cell('A1'), both);
+      expect(shooter(state)).toBe(0);
+      state = shoot(state, cell('B1'), both, 'sunk');
+      expect(shooter(state)).toBe(0);
+      state = shoot(state, cell('C1'), both);
+      expect(shooter(state)).toBe(1);
+      expect(code(state, 0, { type: 'fire', cell: 50 })).toBe('not-your-turn');
+      state = shoot(state, cell('J10'), both);
+      expect(shooter(state)).toBe(0);
+    });
+
+    it('gives the second seat its turn after the whole first fleet went down', async () => {
+      let state = fire(await again(), eastCells);
+      expect([state.end, shooter(state)]).toEqual([null, 1]);
+      const lost = await revealBoth(shoot(state, cell('J10'), both));
+      expect(lost.verdict).toMatchObject({ status: 'confirmed', winners: [0] });
+      state = await revealBoth(fire(state, westCells));
+      expect(state.verdict).toMatchObject({
+        status: 'confirmed',
+        winners: [0, 1],
+      });
+    });
+
+    it('ends at once when the second seat sinks everything', async () => {
+      let state = shoot(await again(), cell('J1'), both);
+      state = fire(state, westCells);
+      expect(state.end).toEqual({ reason: 'sunk', seat: null });
+      expect((await revealBoth(state)).verdict).toMatchObject({ winners: [1] });
+    });
+
+    it('stays finite when every answer is a false hit, or a false miss', async () => {
+      for (const claim of ['hit', 'miss'] as const) {
+        let state = await again();
+        let shots = 0;
+        while (!state.end) {
+          const seat = shooter(state)!;
+          state = shoot(state, targets(state, seat)[0]!, both, claim);
+          shots++;
+        }
+        expect([state.end.reason, shots]).toEqual(['no-targets', 200]);
+      }
+    });
+
+    it('takes no win from a player whose hit was denied to end the turn', async () => {
+      let state = shoot(await again(), eastCells[0]!, both, 'miss');
+      expect(shooter(state)).toBe(1);
+      state = fire(state, westCells);
+      state = await revealBoth(state);
+      expect(state.verdict).toMatchObject({
+        status: 'no-result',
+        winners: [],
+        faults: [{ seat: 1, kind: 'false-answer', shot: 0 }],
+      });
+    });
+
+    it('proves no win with shots that a false hit gave away', async () => {
+      // J1 is water, but the rival says hit. Without it the turn had ended there.
+      let state = shoot(await again(), cell('J1'), both, 'hit');
+      for (const target of eastCells) state = shoot(state, target, both);
+      if (!state.end) state = shoot(state, cell('J10'), both);
+      expect((await revealBoth(state)).verdict).toMatchObject({
+        status: 'no-result',
+        winners: [],
+        faults: [{ seat: 1, kind: 'false-answer' }],
+      });
+      // The next turn is its own again and proves the win.
+      state = shoot(await again(), cell('J1'), both, 'hit');
+      state = shoot(state, cell('J2'), both);
+      state = shoot(state, cell('J10'), both);
+      for (const target of eastCells) state = shoot(state, target, both);
+      if (!state.end) state = shoot(state, cell('J9'), both);
+      expect((await revealBoth(state)).verdict).toMatchObject({
+        status: 'awarded',
+        winners: [0],
+      });
+      // One that comes when everything is found takes nothing away.
+      state = await again();
+      for (const target of eastCells.slice(0, -1))
+        state = shoot(state, target, both);
+      state = shoot(state, eastCells.at(-1)!, both, 'hit');
+      state = act(state, 0, { type: 'fire', cell: cell('J1') });
+      state = act(state, 1, { type: 'answer', claim: 'sunk' });
+      if (!state.end) state = shoot(state, cell('J10'), both);
+      expect((await revealBoth(state)).verdict).toMatchObject({
+        status: 'awarded',
+        winners: [0],
+      });
+    });
+
+    it('refuses other settings', () => {
+      expect(() => begin({ hit: 'often' } as never)).toThrow();
+    });
+  });
+
   it('gives a resigned match to the other player after the check', async () => {
     let state = shoot(await placed(), cell('C1'), both);
     state = act(state, 0, { type: 'resign' });

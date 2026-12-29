@@ -1,5 +1,14 @@
 import type { MessageKey } from '@masa/i18n';
 import type { GameUi } from '../games/types';
+import {
+  batakQuestions,
+  okey101Questions,
+  fleetQuestions,
+  okeyQuestions,
+  pistiQuestions,
+  raceQuestions,
+  type RuleQuestion,
+} from './questions';
 
 export type HiddenInfoModel = 'open' | 'per-player-commit' | 'trusted-dealer';
 
@@ -23,6 +32,8 @@ export interface GameManifest {
    * Without it everybody who comes gets a chair.
    */
   readonly chairs?: readonly number[];
+  /** What players can choose before a match. Most games are played in one way only. */
+  readonly questions?: readonly RuleQuestion[];
   /** Whether the rules know `offer-draw`. Every game knows `resign`. */
   readonly drawOffers: boolean;
   /** Board, rules and texts of one game, in a chunk of their own. */
@@ -49,6 +60,7 @@ export const GAME_CATALOG: readonly GameManifest[] = [
     minPlayers: 2,
     maxPlayers: 4,
     drawOffers: false,
+    questions: raceQuestions,
     loadUi: async () => (await import('../games/race-board/ui')).ui,
   },
   {
@@ -67,6 +79,7 @@ export const GAME_CATALOG: readonly GameManifest[] = [
     minPlayers: 2,
     maxPlayers: 2,
     hiddenInformation: 'per-player-commit',
+    questions: fleetQuestions,
     loadUi: async () => (await import('../games/fleet/ui')).ui,
   },
   {
@@ -105,6 +118,7 @@ export const GAME_CATALOG: readonly GameManifest[] = [
     supportedModes: { online: true, bots: true, hotseat: true },
     hiddenInformation: 'trusted-dealer',
     chairs: [4],
+    questions: okeyQuestions,
     loadUi: async () => (await import('../games/okey/ui')).ui,
   },
   {
@@ -116,6 +130,7 @@ export const GAME_CATALOG: readonly GameManifest[] = [
     supportedModes: { online: true, bots: true, hotseat: true },
     hiddenInformation: 'trusted-dealer',
     chairs: [4],
+    questions: okey101Questions,
     loadUi: async () => (await import('../games/okey-101/ui')).ui,
   },
   {
@@ -127,6 +142,7 @@ export const GAME_CATALOG: readonly GameManifest[] = [
     supportedModes: { online: true, bots: true, hotseat: true },
     hiddenInformation: 'trusted-dealer',
     chairs: [4],
+    questions: batakQuestions,
     loadUi: async () => (await import('../games/batak/ui')).ui,
   },
   {
@@ -138,6 +154,7 @@ export const GAME_CATALOG: readonly GameManifest[] = [
     supportedModes: { online: true, bots: true, hotseat: true },
     hiddenInformation: 'trusted-dealer',
     chairs: [2, 4],
+    questions: pistiQuestions,
     loadUi: async () => (await import('../games/pisti/ui')).ui,
   },
 ];

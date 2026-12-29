@@ -91,6 +91,21 @@ describe('leaving the yard', () => {
     expect([passed.turn, passed.misses]).toEqual([1, 0]);
   });
 
+  it('1b: gives one roll where the table chose no extra tries', () => {
+    const strict = raceBoard.create(
+      { players: names.slice(0, 2), options: { tries: 1, hit: 'pass' } },
+      null,
+    );
+    expect(roll(strict, 5).turn).toBe(1);
+    // A 6 still brings the pawn out and another roll.
+    const out = move(roll(strict, 6), 0);
+    expect([out.turn, out.sixes, out.rolled]).toEqual([0, 1, null]);
+    const bad = { tries: 2, hit: 'pass' } as never;
+    expect(() =>
+      raceBoard.create({ players: names.slice(0, 2), options: bad }, null),
+    ).toThrow();
+  });
+
   it('2: a 6 puts a pawn on the start cell and rolls again, without new tries', () => {
     let state = roll(opening, 2, 4, 6);
     expect(movable(state)).toEqual([0]);
@@ -147,6 +162,28 @@ describe('moving', () => {
       [0, 0, 0, 6],
     ]);
     expect(next.turn).toBe(1);
+  });
+
+  it('7b: a hit brings another roll where the table chose it, also after a 6 but not twice', () => {
+    const pawns = [
+      [0, 0, 0, 22],
+      [0, 0, 5, 6],
+    ];
+    const options = { tries: 3, hit: 'again' } as const;
+    const next = move(roll(position(pawns, { options }), 3), 22);
+    expect([next.turn, next.rolled, next.sixes]).toEqual([0, null, 0]);
+    // The next pawn, one step ahead, is hit as well. Without a hit the turn passes.
+    const twice = move(roll(next, 1), 25);
+    expect(twice.pawns[1]).toEqual([0, 0, 0, 0]);
+    expect(twice.turn).toBe(0);
+    expect(move(roll(twice, 2), 26).turn).toBe(1);
+    const six = move(
+      roll(position([[0, 0, 0, 19], pawns[1]!], { options }), 6),
+      19,
+    );
+    expect(six.pawns[1]).toEqual([0, 0, 0, 6]);
+    expect([six.turn, six.sixes]).toEqual([0, 1]);
+    expect(move(roll(six, 4), 25).turn).toBe(1);
   });
 
   it('8: a start cell gives no protection, for owner or guest', () => {

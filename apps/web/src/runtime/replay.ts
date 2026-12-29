@@ -77,12 +77,13 @@ export class Replay extends Port {
   private placed = false;
   constructor(table: Table) {
     super(table);
-    this.view = initial(table.game, table.order, table.me);
+    this.view = initial(table.game, table.order, table.me, table.options);
     this.engine = Engine.create(
       table.game,
       table.start.match,
       table.order,
       table.first,
+      table.options,
     );
   }
   request(action: NonNullable<Intent>) {

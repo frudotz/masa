@@ -12,12 +12,16 @@ import {
   TestClock,
 } from '../../../../packages/lobby/test/clock';
 import { Runtime } from './index';
-import type { GameId, Snapshot, Action } from './index';
+import type { GameId, Snapshot, Action, Rules } from './index';
 import { readPair, unpack } from '../../../../packages/network/src/packet';
 import { okey } from '@masa/game-okey';
 import type { OkeyView } from '@masa/game-okey';
 import type { Okey101View } from '@masa/game-okey-101';
 import type { PistiView } from '@masa/game-pisti';
+import { batak } from '@masa/game-batak';
+import type { BatakState, BatakView } from '@masa/game-batak';
+import { Authority } from '@masa/game-engine';
+import type { Checkpoint } from '@masa/game-engine';
 import { placeFleet, vessels } from '@masa/game-fleet';
 import { parseWire, sealAction } from '@masa/protocol';
 import { expandProposal } from '../../../../packages/network/src/proposal';
@@ -365,10 +369,10 @@ async function begin(players: Browser[], game: GameId) {
     ).toBe(true),
   );
 }
-async function table(game: GameId, size = 2) {
+async function table(game: GameId, size = 2, options?: Rules) {
   const host = new Browser();
   const players = [host];
-  const { secret } = await host.client.createRoom(game, 'A');
+  const { secret } = await host.client.createRoom(game, 'A', options);
   while (players.length < size) {
     const guest = new Browser();
     players.push(guest);
@@ -512,14 +516,19 @@ async function moveTiles(players: Browser[], action?: Action) {
   await settled(players);
   return choice.type;
 }
-test.each(
-  (['okey', 'okey-101', 'pisti', 'batak'] as const).flatMap((game) =>
+const pairs = { form: 'pairs', hands: 11 };
+const spades = { form: 'spades', hands: 5 };
+test.each<readonly [GameId, number, Rules?]>([
+  ...(['okey', 'okey-101', 'pisti', 'batak'] as const).flatMap((game) =>
     [2, 3, 4].map((n) => [game, n] as const),
   ),
-)(
-  'workerd %s %i',
-  async (game, n) => {
-    const players = await table(game, n);
+  ...[2, 3, 4].map((n) => ['batak', n, pairs] as const),
+  ['batak', 2, spades],
+  ['batak', 4, { ...spades, hands: 11 }],
+])(
+  'workerd %s %i %o',
+  async (game, n, options) => {
+    const players = await table(game, n, options);
     const [host] = players as [Browser];
     const stats = meter(players);
     const people = new Array<boolean>(rules.chairs(game, n)).fill(false);
@@ -551,6 +560,7 @@ test.each(
     if (process.env['MEASURE'])
       console.log({
         game,
+        ...options,
         people: n,
         decisions: count,
         entries: host.now.revision,
@@ -669,6 +679,197 @@ test.each(['okey', 'okey-101', 'pisti', 'batak'] as const)(
   },
   60000,
 );
+
+test('Batak in pairs: partners win together, and a rematch and a reload keep the rules', async () => {
+  const five = { form: 'pairs', hands: 5 };
+  const players = await table('batak', 2, five);
+  const [host, guest] = players as [Browser, Browser];
+  // The two people sit opposite each other, so they are partners.
+  expect(host.now.names).toEqual(['A', 'Masa Bot 1', 'P2', 'Masa Bot 2']);
+  for (let i = 0; i < 8; i++) await moveTiles(players);
+  for (const p of players) {
+    const before = p.now;
+    await p.reload();
+    for (const other of players)
+      await other.until(
+        (s) => stable(s) && s.revision === before.revision,
+        'resume',
+      );
+    expect(p.now.view).toEqual(before.view);
+    expect(p.now.rules).toEqual(five);
+  }
+  for (let count = 0; !host.now.result; count++) {
+    if (count % 12 === 11) {
+      await lab.advance(61000);
+      for (const p of players) p.clock.skip(61000);
+    }
+    await moveTiles(players);
+  }
+  const { winners } = host.now.result!;
+  expect((host.now.view as BatakView).table.hand).toBe(5);
+  if (winners.length === 2)
+    expect(guest.now.wins).toEqual(
+      [0, 1, 2, 3].map((seat) => Number(winners.includes(seat))),
+    );
+  expect(await host.client.rematch()).toBeNull();
+  await begin(players, 'batak');
+  await settled(players);
+  for (const p of players) {
+    expect(p.now.rules).toEqual(five);
+    expect((p.now.view as BatakView).table).toMatchObject({
+      options: five,
+      first: 1,
+    });
+  }
+}, 60000);
+
+/** Host and guest in a lobby of Batak, before anybody is ready. */
+async function lobby(options?: Rules) {
+  const [host, guest] = [new Browser(), new Browser()];
+  const { secret } = await host.client.createRoom('batak', 'A', options);
+  const roomId = host.now.room!.room!;
+  await guest.client.joinByInvite({ roomId, secret, playerName: 'B' });
+  await guest.until((s) => s.game === 'batak', 'join');
+  return { host, guest };
+}
+const isReady = (s: Snapshot) =>
+  s.room?.seats.length === 2 && s.room.seats.every(({ ready }) => ready);
+
+test('a guest sees the rules before saying ready, and other rules withdraw it', async () => {
+  const { host, guest } = await lobby(pairs);
+  expect(guest.now.rules).toEqual(pairs);
+  guest.client.setReady();
+  await host.until(isReady, 'ready');
+  // The same rules again change nothing.
+  expect(host.client.changeRules({ ...pairs })).toBeNull();
+  expect(isReady(host.now)).toBe(true);
+  expect(host.client.changeRules(spades)).toBeNull();
+  expect(isReady(host.now)).toBe(false);
+  expect(host.client.startMatch()).toBe('not-ready');
+  await guest.until((s) => s.rules?.['form'] === 'spades', 'new rules');
+  expect(isReady(guest.now)).toBe(false);
+  expect(() => host.client.changeRules({ form: 'spades' })).toThrow();
+  expect(guest.client.changeRules(pairs)).toBe('not-owner');
+  await begin([host, guest], 'batak');
+  expect((guest.now.view as BatakView).table.options).toEqual(spades);
+  expect(host.client.changeRules(pairs)).toBe('match-running');
+}, 30000);
+
+test('a host that shows one rule and starts another gets no signature', async () => {
+  const { host, guest } = await lobby(pairs);
+  guest.client.setReady();
+  await host.until(isReady, 'ready');
+  // A modified host page: the guest was told nothing about these terms.
+  const session = host.client['session']!;
+  session['table'] = {
+    game: 'batak',
+    terms: rules.terms('batak', 0, { form: 'spades', hands: 11 }),
+  };
+  const votes = vi.spyOn(guest.client['session']! as never, 'vote' as never);
+  expect(session.startMatch()).toBeNull();
+  await vi.waitFor(() => expect(votes).toHaveBeenCalled());
+  await votes.mock.results[0]!.value;
+  expect(guest.now.view).toBeNull();
+  expect(guest.now.room!.match).toBeNull();
+  expect(host.now.room!.match).toBeNull();
+  expect(guest.now.rules).toEqual(pairs);
+}, 30000);
+
+test('settings must be the plain object that was signed', () => {
+  const settings = { first: 0, options: { ...pairs } };
+  expect(rules.readSettings('batak', settings)).toEqual(settings);
+  const inherited = Object.assign(Object.create(settings) as object, {
+    'first,options': 1,
+  });
+  for (const bad of [
+    inherited,
+    { ...settings, [Symbol('x')]: 1 },
+    Object.assign(Object.create({ first: 0 }) as object, {
+      options: pairs,
+      x: 1,
+    }),
+  ])
+    expect(rules.readSettings('batak', bad)).toBeNull();
+});
+
+test('the first view has the signed rules', () => {
+  const tries = { tries: 1, hit: 'again' };
+  expect(rules.initial('race-board', [0, 1], 0, tries)).toMatchObject({
+    options: tries,
+  });
+  expect(rules.initial('fleet', [0, 1], 0, { hit: 'again' })).toMatchObject({
+    options: { hit: 'again' },
+  });
+});
+
+test('nobody can be ready for rules that this page does not know', async () => {
+  const { host, guest } = await lobby();
+  host.client['session']!.setGame({
+    ...rules.terms('batak'),
+    settings: { first: 0, options: { form: 'gömmeli', hands: 11 } },
+  });
+  await guest.until((s) => s.rules === null, 'unknown rules');
+  guest.client.setReady();
+  expect(guest.client['session']!['accepted']).toBeNull();
+}, 30000);
+
+test('a local match keeps its rules, and one saved without any goes on with the defaults', async () => {
+  const storage = new Storage(new IDBFactory());
+  const people = [{ name: 'A' }, ...bots(3)];
+  const client = new Runtime({ storage, thinkMs: 1e6 });
+  clients.add(client);
+  await expect(
+    client.startLocal('batak', people, { form: 'pairs' }),
+  ).rejects.toThrow('Unknown rules');
+  await client.startLocal('batak', people, pairs);
+  expect(client.getSnapshot().rules).toEqual(pairs);
+  await client.act({ type: 'resign' });
+  // The other pair has won, and both of them count it.
+  expect(client.getSnapshot().wins).toEqual([0, 1, 0, 1]);
+  await client.rematch();
+  expect(client.getSnapshot().rules).toEqual(pairs);
+  const again = new Runtime({ storage, thinkMs: 1e6 });
+  clients.add(again);
+  expect(await again.restoreLocal()).toBe(true);
+  expect(again.getSnapshot().rules).toEqual(pairs);
+  await again.changeGame('color-cards');
+  expect(again.getSnapshot().rules).toEqual({});
+
+  // As it lay on the disk before there were options: neither the record nor the table has any.
+  await client.startLocal('batak', people);
+  type Saved = { options?: unknown; save: Checkpoint<BatakState> };
+  const saved = (await storage.update<Saved>('local'))!;
+  const { state } = saved.save;
+  const table = { ...state.table };
+  delete (table as { options?: unknown }).options;
+  const seats = ['seat-0', 'seat-1', 'seat-2', 'seat-3'];
+  const old = await Authority.create(
+    { ...batak, create: () => ({ ...state, table }) },
+    sha,
+    {
+      matchId: 'old',
+      players: seats,
+      epoch: 1,
+      at: 0,
+      config: { players: seats, first: 0 },
+      facts: [],
+    },
+  );
+  const save = await old.checkpoint();
+  await storage.update('local', () => {
+    const record: Partial<Saved> = { ...saved, save };
+    delete record.options;
+    return record;
+  });
+  const before = new Runtime({ storage, thinkMs: 0 });
+  clients.add(before);
+  expect(await before.restoreLocal()).toBe(true);
+  const now = before.getSnapshot();
+  expect(now.rules).toEqual({ form: 'auction', hands: 11 });
+  expect((now.view as BatakView).table.options).toBeUndefined();
+  expect(await before.act({ type: 'pass' })).toBe('accepted');
+  await until(before, (s) => s.revision > 2, 'the bots go on');
+}, 30000);
 
 test('a Tavla pair and a turn in its own order survive a reload', async () => {
   const players = await table('backgammon');

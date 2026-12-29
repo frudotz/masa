@@ -1,11 +1,15 @@
 import { batak, needsShuffle } from './index';
-import type { BatakAction, BatakState } from './index';
+import type { BatakAction, BatakOptions, BatakState } from './index';
 export const players = ['A', 'B', 'C', 'D'];
 export const ids = Array.from({ length: 52 }, (_, i) => i);
 export const player = (seat: number) =>
   ({ kind: 'player', playerId: players[seat]! }) as const;
 export const spectator = { kind: 'spectator' } as const;
-export const start = (first = 0) => batak.create({ players, first }, ids);
+export const start = (first = 0, options?: Partial<BatakOptions>) =>
+  batak.create(
+    { players, first, options: { form: 'auction', hands: 11, ...options } },
+    ids,
+  );
 export const view = (s: BatakState, i = s.table.turn) =>
   batak.project(s, player(i));
 export function event(

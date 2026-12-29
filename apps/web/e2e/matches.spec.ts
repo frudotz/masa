@@ -15,14 +15,23 @@ import {
 const GAMES: readonly {
   readonly id: string;
   readonly bots: number;
+  /** Answers to the questions about the rules, by test id. */
+  readonly rules?: readonly string[];
   readonly play: (page: Page) => Promise<number>;
 }[] = [
   { id: 'race-board', bots: 1, play: playRace },
   { id: 'race-board', bots: 3, play: playRace },
+  {
+    id: 'race-board',
+    bots: 1,
+    rules: ['rule-tries-1', 'rule-hit-again'],
+    play: playRace,
+  },
   { id: 'backgammon', bots: 1, play: playTavla },
   { id: 'checkers', bots: 1, play: playBoard },
   { id: 'chess', bots: 1, play: playBoard },
   { id: 'fleet', bots: 1, play: playFleet },
+  { id: 'fleet', bots: 1, rules: ['rule-hit-again'], play: playFleet },
   { id: 'color-cards', bots: 1, play: playCards },
   { id: 'color-cards', bots: 5, play: playCards },
   { id: 'okey', bots: 3, play: (page) => playOkey(page) },
@@ -38,8 +47,10 @@ test.describe('Complete matches against bots through the interface', () => {
   );
   test.setTimeout(90_000);
 
-  for (const { id, bots, play } of GAMES) {
-    test(`${id} with ${bots} bot(s) runs to its end`, async ({ page }) => {
+  for (const { id, bots, rules = [], play } of GAMES) {
+    test(`${[id, ...rules].join(' ')} with ${bots} bot(s) runs to its end`, async ({
+      page,
+    }) => {
       const problems: string[] = [];
       page.on('pageerror', (error) => problems.push(error.message));
 
@@ -49,6 +60,7 @@ test.describe('Complete matches against bots through the interface', () => {
       await page.clock.install();
       await page.goto('./');
       await page.getByTestId(`home-game-${id}`).click();
+      for (const rule of rules) await page.getByTestId(rule).check();
       // In Okey and Pişti the bots are there from the start.
       if (id === 'pisti') {
         if (bots > 1) await page.getByTestId('room-table-size').click();

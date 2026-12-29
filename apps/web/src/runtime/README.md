@@ -77,7 +77,11 @@ await guest.joinByInvite({ roomId, secret: invite.secret, playerName: 'B' });
    selects a game. Online, wait for a fresh lobby and repeat readiness and start.
    Local rematches begin immediately. Card seat zero remains the dealer. Signed
    START settings carry `{first}`, an offset in the roster starting with the owner.
-4. After a reload call `await resume(roomId?)`. It returns false if no seat was
+4. House rules: `startLocal(game, people, rules?)`, `createRoom(game, name, rules?)` and
+   `changeRules(rules)` in the lobby take the options of `docs/rules/OPTIONS.md`. `rules` in the
+   snapshot is what the table shows, or null if this page does not understand it. Then nobody can
+   say ready. Show the rules before Ready. A change withdraws every Ready, and so does a new match. A rematch keeps the rules.
+5. After a reload call `await resume(roomId?)`. It returns false if no seat was
    stored. Wait for the match to resume. `close()` releases the instance but keeps
    the saved seat. `await leave()` leaves the room or clears the local checkpoint.
 
@@ -114,6 +118,17 @@ The client cannot declare that rival's timeout. No new server timer is introduce
   fill its seats. This proves consistency with a possible deal. The host still knows all hands,
   could stack the deal or choose a bot move using private information. No wire change. For review
   under ADR-0002 §§1, 5b and 5c.
+- House rules travel in the signed START settings as `{first, options}`, and before it in the table note
+  that a guest already gets with `ready`. Games without options keep `{first}`. `readSettings` takes
+  exactly the known options with known values: a missing, extra or unknown one refuses the match. A guest
+  keeps the terms on the page at the moment of Ready and signs a START only with the same terms, so a
+  host cannot show one rule and start another. What remains is a change that arrives just before the
+  press: it is agreed to as shown, like a change of game. Every device then replays moves, points and
+  winners under the signed rules. A saved match without options loads with the defaults. After a host
+  reloads in a lobby the table is empty, as before, and the host chooses game and rules again.
+- Batak in pairs lays one hand open. Its owner finds exactly their own cards in it. The others check
+  that it can be a hand of this deal, and take its cards out of what the closed hands may hold.
+  Only the bidder may play it, and it leaves card by card.
 - Pişti: two people play alone; three or four have four chairs. All plays are face up, so a guest works
   out the pile, both heaps, the pişti cards and the points again from their order. The turned centre
   card, the stock and the cards behind the heaps are the dealer's word until the hand is counted.
@@ -208,6 +223,9 @@ and 13 leases, at most 20. ASSUMED a match without any pişti takes about 20 han
 MEASURED with the same environment and `-t 'workerd batak'`, five 11-hand matches per size.
 Two people and two bots used 1,888 frames (1,887–1,893), three and one 3,503 (3,499–3,509),
 four 5,093 (5,083–5,112). Median usage was 7, 12 and 17 leases, at most 18 of 40 for one match.
+MEASURED the same way, one 11-hand match per size with other house rules: Eşli 1,942, 3,536 and 5,125
+frames for two, three and four people, Koz Maça 5,034 for four, so again at most 18 leases. Five hands
+of Koz Maça took two people 869.
 The service does not publish a remaining lease count. The client conservatively
 suggests a new room after a relayed match. BLOCKED for real mobile networks and
 physical storage loss. These tests use loopback and simulated restarts.

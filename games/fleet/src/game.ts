@@ -1,6 +1,9 @@
+import { readOptions } from '@masa/game-sdk';
 import type { FullState, GameModule, Outcome, ViewState } from '@masa/game-sdk';
 import { isLayout, isLegalLayout, trueClaim, water } from './grid';
 import type { Claim, Layout } from './grid';
+import { defaultOptions, fleetOptions } from './options';
+import type { FleetOptions } from './options';
 import { claimsAllSunk, judge, noPlay, seats } from './verdict';
 import type { Match } from './verdict';
 
@@ -29,7 +32,10 @@ export type FleetAction =
  * - null for everything else.
  */
 export type FleetFacts = Secret | boolean | { readonly expired: number } | null;
-export type FleetConfig = { readonly players: readonly string[] };
+export type FleetConfig = {
+  readonly players: readonly string[];
+  readonly options?: FleetOptions;
+};
 export type FleetEvent = {
   readonly actor: string;
   readonly action: FleetAction;
@@ -70,7 +76,8 @@ const packShots = (shots: Match['shots']): string[] =>
 
 /** The public match in a view, for `duty`, `targets`, `chooseShot`, `verifyMatch` and the others. */
 export function matchOf(view: FleetView): Match {
-  const { players, commitments, end, openings, withheld, verdict } = view;
+  const { options, players, commitments, end, openings, withheld, verdict } =
+    view;
   const shots = view.shots.map((text) => {
     if (!/^(?:\d\d[mhs?])*$/.test(text)) throw new Error('Invalid fleet view');
     return (text.match(/.../g) ?? []).map((shot) => ({
@@ -78,7 +85,16 @@ export function matchOf(view: FleetView): Match {
       claim: claimOf[shot[2] as keyof typeof claimOf],
     }));
   });
-  return { players, commitments, shots, end, openings, withheld, verdict };
+  return {
+    ...(options && { options }),
+    players,
+    commitments,
+    shots,
+    end,
+    openings,
+    withheld,
+    verdict,
+  };
 }
 
 export type Duty = {
@@ -86,6 +102,21 @@ export type Duty = {
   /** Seats that have something to do now. */
   readonly seats: readonly number[];
 };
+
+/** Nothing is left to shoot at, by the answers or because every cell is used. */
+const isDone = (shots: Match['shots'][number]) =>
+  claimsAllSunk(shots) || shots.length === water.length;
+
+/**
+ * How many turns a seat has finished, its last shot being answered. A turn is one shot, or where a
+ * hit brings another one, all shots up to a miss or until nothing is left.
+ */
+function turnsOver(match: Match, seat: number): number {
+  const shots = match.shots[seat]!;
+  if ((match.options ?? defaultOptions).hit === 'pass') return shots.length;
+  const misses = shots.filter(({ claim }) => claim === 'miss').length;
+  return shots.at(-1)?.claim !== 'miss' && isDone(shots) ? misses + 1 : misses;
+}
 
 /** Who has to do what. Resigning and withholding are not listed. */
 export function duty(match: Match): Duty {
@@ -99,7 +130,7 @@ export function duty(match: Match): Duty {
     (seat) => match.shots[seat]!.at(-1)?.claim === null,
   );
   if (shooter !== undefined) return { phase: 'answer', seats: [1 - shooter] };
-  const next = match.shots[0]!.length === match.shots[1]!.length ? 0 : 1;
+  const next = turnsOver(match, 0) === turnsOver(match, 1) ? 0 : 1;
   return { phase: 'fire', seats: [next] };
 }
 
@@ -204,12 +235,11 @@ function check(
   }
 }
 
-/** Play stops only after a full round, so both seats have had the same number of shots. */
+/** Play stops only after a full round, so both seats have had the same number of turns. */
 function afterAnswer<M extends Match>(match: M): M {
-  const [first, second] = match.shots;
-  if (first!.length !== second!.length) return match;
+  if (turnsOver(match, 0) !== turnsOver(match, 1)) return match;
   const sunk = match.shots.some(claimsAllSunk);
-  return sunk || first!.length === water.length
+  return match.shots.some(isDone)
     ? { ...match, end: { reason: sunk ? 'sunk' : 'no-targets', seat: null } }
     : match;
 }
@@ -319,9 +349,14 @@ export const fleet: GameModule<
   FleetConfig,
   null
 > = {
-  manifest: { id: 'fleet', version: 1, information: 'hidden' },
+  manifest: {
+    id: 'fleet',
+    version: 1,
+    information: 'hidden',
+    options: fleetOptions,
+  },
 
-  create({ players }, facts) {
+  create({ players, options }, facts) {
     if (
       players.length !== 2 ||
       players[0] === players[1] ||
@@ -330,9 +365,12 @@ export const fleet: GameModule<
       )
     )
       throw new Error('Invalid player roster');
+    if (options && !readOptions(fleetOptions, options))
+      throw new Error('Unknown options');
     if (facts !== null) throw new Error('The fleet takes no initial facts');
     return {
       kind: 'full',
+      ...(options && { options: { ...options } }),
       players: [...players],
       commitments: [null, null],
       shots: [[], []],
@@ -379,6 +417,7 @@ export const fleet: GameModule<
     const seat = viewer.kind === 'player' ? seatOf(state, viewer.playerId) : -1;
     return {
       kind: 'view',
+      ...(state.options && { options: state.options }),
       players: state.players,
       commitments: state.commitments,
       shots: packShots(state.shots),

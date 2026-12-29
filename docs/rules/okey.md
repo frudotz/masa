@@ -13,7 +13,7 @@ All accessed 2026-12-29. There is no official federation rulebook that we found,
 
 ## In one minute
 
-Be the first to arrange fourteen tiles into runs and groups, or into seven pairs, and throw the fifteenth. Each turn you take a tile, from the pile or your left neighbour's last discard, and throw one to your right. Everyone starts with 20 points; a lost hand takes points away. When somebody reaches zero, the highest score wins.
+Be the first to arrange fourteen tiles into runs and groups, or into seven pairs, and throw the fifteenth. Each turn you take a tile, from the pile or your left neighbour's last discard, and throw one to your right. Everyone starts with 20 points, or 10 if the table chose so; a lost hand takes points away. When somebody reaches zero, the highest score wins.
 
 ## Tiles and deal
 
@@ -40,7 +40,7 @@ Be the first to arrange fourteen tiles into runs and groups, or into seven pairs
 
 ## Scoring
 
-- **SOURCED (Pagat, EN, COM)** Everyone starts with 20. The winner takes points from each of the other three: 2 for an ordinary finish, 4 for finishing by discarding the okey, 4 for seven pairs.
+- **SOURCED (Pagat, EN, COM)** Everyone starts with 20. A short game with 10 is a choice at the table (read on 2026-12-29, see `docs/research/P-12-rule-options.md`). The winner takes points from each of the other three: 2 for an ordinary finish, 4 for finishing by discarding the okey, 4 for seven pairs.
 - **ASSUMED** Seven pairs finished by discarding the okey takes 8: the okey doubles whatever the finish is worth. TR states the doubling but uses other base values (1 for an ordinary finish, 2 or 3 for pairs).
 - **ASSUMED** Throwing a false joker is an ordinary discard.
 - **SOURCED (Pagat, EN, COM)** Whoever holds the tile matching the indicator may show it for one point from each of the others, before first receiving a tile. **ASSUMED** It is shown during one's own first turn. Only one player can hold it, because the other copy lies face up.
@@ -55,7 +55,7 @@ Two and three players are mentioned as possible (Pagat, EN) but no source descri
 
 ## Engine contract
 
-- `okey` is a hidden GameModule. `create(config, order)` takes a fresh permutation of the ids 0 to 105 from the authority. `config` is `players` (four), optional `first` and optional `points` (default 20). As with color-cards, the dealer is a `TrustedDealer`: it can see hands and bias a shuffle.
+- `okey` is a hidden GameModule. `create(config, order)` takes a fresh permutation of the ids 0 to 105 from the authority. `config` is `players` (four), optional `first` and optional `options` (`points`: 20, the default, or 10). `points` beside them sets another number for tests. As with color-cards, the dealer is a `TrustedDealer`: it can see hands and bias a shuffle.
 - One match is the whole countdown. After a hand, `view.table.phase` is `over` and anybody may submit `{ type: 'deal' }`; `needsShuffle(action)` is true for it, and the authority then supplies a new permutation as facts. All other facts are null. Never accept a shuffle from a player.
 - Ids 0 to 103 have face `id % 52`, being `colour * 13 + number - 1`; 104 and 105 are the false jokers. Helpers: `okeyFace`, `playsAs`, `isOkey`, `isSet`, `isPair`, `isWinningLayout`, `solveSets`, `solvePairs`.
 - Intents: `draw`, `take`, `pass` (only with an empty pile), `show`, `deal`, `resign`, `{ type: 'discard', tile }` and `{ type: 'finish', tile, sets }`. `tile` is thrown; `sets` lays out the other fourteen as ids, and the layout is what is validated. Arranging the rack is local to the client and never sent.

@@ -21,8 +21,9 @@ async function playOn(
   const result = page.locator(RESULT);
   const offer = page.locator(offers);
   for (let turn = 0; turn < 2000; turn++) {
-    // Bots and moves take the time people need to follow them; here the clock runs ahead.
-    for (let i = 0; i < 100 && !(await result.or(offer.first()).count()); i++)
+    // Bots and moves take the time people need to follow them; here the clock runs ahead. Who lies
+    // open in a pairs game watches a whole hand.
+    for (let i = 0; i < 300 && !(await result.or(offer.first()).count()); i++)
       await page.clock.runFor(500);
     if (await result.count()) return turn;
     const count = await offer.count();
@@ -277,8 +278,13 @@ export async function okey101Do(
     case 'discard': {
       await page.locator(`[data-tile="${action.tile}"]`).click();
       await page.locator('[data-own]').click();
+      // Either the turn passes, or the table asks whether to throw a useful tile after all.
       const anyway = page.getByTestId('okey-101-anyway');
-      if (await anyway.count()) await anyway.click();
+      for (let i = 0; i < 40; i++) {
+        if (await anyway.count()) return anyway.click();
+        if ((await okey101Asks(page)) !== 'discard') return;
+        await page.waitForTimeout(50);
+      }
       return;
     }
     case 'lay':
@@ -373,5 +379,7 @@ export const seedRandom = (page: Page, seed: number): Promise<unknown> =>
   }, seed);
 
 export const BATAK_OFFERS =
-  '[data-ask] :is([data-testid="batak-pass"],[data-testid="batak-trump"],[data-card][aria-disabled=false],[data-testid="batak-next"])';
+  '[data-ask] :is([data-testid="batak-pass"],[data-testid="batak-trump"],[data-card][aria-disabled=false],[data-testid="batak-next"]), ' +
+  // Without a pass there has to be a bid.
+  '[data-ask="bid"]:not(:has([data-testid="batak-pass"])) [data-testid="batak-bid"]';
 export const playBatak = (page: Page) => playOn(page, BATAK_OFFERS, () => 0);

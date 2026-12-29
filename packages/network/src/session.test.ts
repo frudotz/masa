@@ -40,11 +40,25 @@ describe('a table over the relay, on local workerd', () => {
     expect(players[0]!.now.matchStatus).toBe('finished');
   });
 
-  test('a rematch gets a new match id and starts by itself', async () => {
+  test('a new match gets a new id, and needs a new yes to the same terms', async () => {
     const players = await playing(lab, 2);
     await play(players);
     const { start } = players[0]!.now.match!;
-    expect(players[0]!.session.rematch()).toBeNull();
+    const [host, guest] = players as [Player, Player];
+    expect(host.session.nextGame(toy)).toBeNull();
+    for (const player of players)
+      await player.until(
+        'the table again',
+        ({ match, gameId }) => match === null && gameId === 'toy',
+      );
+    // Long enough for a yes that was kept to arrive.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(host.now.seats[1]!.ready).toBe(false);
+    expect(guest.now.seats[1]!.ready).toBe(false);
+    expect(host.session.startMatch()).toBe('not-ready');
+    guest.session.setReady(true);
+    await host.until('ready', ({ seats }) => seats[1]!.ready);
+    expect(host.session.startMatch()).toBeNull();
     for (const player of players)
       await player.until(
         'a new match',

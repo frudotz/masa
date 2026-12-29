@@ -6,6 +6,8 @@ import {
   type Claim,
   type Layout,
 } from './grid';
+import { defaultOptions } from './options';
+import type { FleetOptions } from './options';
 
 export type Shot = {
   readonly cell: number;
@@ -50,10 +52,12 @@ export type Verdict = {
 
 /** Everything about a match that both players and spectators may know. */
 export type Match = {
+  /** The house rules. Missing in a match from before there was a choice. */
+  readonly options?: FleetOptions;
   /** Seat 0 shoots first. */
   readonly players: readonly string[];
   readonly commitments: readonly (string | null)[];
-  /** Shots fired by each seat, oldest first. Seats take turns whatever the answer. */
+  /** Shots fired by each seat, oldest first. `turnsOver` says whose turn it is. */
   readonly shots: readonly (readonly Shot[])[];
   /** Why play stopped. `seat` is the one that resigned, otherwise null. */
   readonly end: {
@@ -111,7 +115,22 @@ export function judge(match: Match): Verdict {
   );
   if (honest === undefined) return verdict('no-result');
   const rival = 1 - honest;
-  const fired = new Set(shots[honest]!.map(({ cell }) => cell));
+  const cells = shots[honest]!.map(({ cell }) => cell);
+  const fired = new Set(cells);
+  if ((match.options ?? defaultOptions).hit === 'again') {
+    // A miss called a hit gave this seat shots it had no right to. They prove nothing.
+    // The next turn, after an answer of "miss", is its own again.
+    let isGift = false;
+    shots[honest]!.forEach(({ cell, claim }, shot) => {
+      if (isGift) fired.delete(cell);
+      if (claim === 'miss') isGift = false;
+      else if (
+        trueClaim(openings[rival]!.layout, cells.slice(0, shot), cell) ===
+        'miss'
+      )
+        isGift = true;
+    });
+  }
   // The rival's own resignation is a signed end. Otherwise only the true positions count.
   const proven =
     end?.seat === rival ||

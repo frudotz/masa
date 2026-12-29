@@ -1,6 +1,7 @@
 <script lang="ts">
   import RoomChat from '../components/RoomChat.svelte';
   import { untrack } from 'svelte';
+  import type { Options } from '@masa/game-sdk';
   import type { MessageKey } from '@masa/i18n';
   import { Button, Notice, TextField } from '@masa/ui/components';
   import {
@@ -16,6 +17,8 @@
   import RoomLayout from '../components/RoomLayout.svelte';
   import { finishedMatch } from '../games/session';
   import type { TableSeat } from '../components/RoomTable.svelte';
+  import RuleChoice from '../components/RuleChoice.svelte';
+  import RuleNote from '../components/RuleNote.svelte';
   import RulesLink from '../components/RulesLink.svelte';
   import {
     createRoom,
@@ -150,6 +153,20 @@
   const overCapacity = $derived(count > game.maxPlayers);
   const allReady = $derived(seats.every(({ ready }) => ready));
   const allLinked = $derived(seats.every(({ connected }) => connected));
+  const rules = $derived(mine ? (table?.rules ?? null) : null);
+  /** What this guest has said ready to. Other rules withdraw it, and the page says so. */
+  let agreed: string | null = null;
+  let changed = $state(false);
+  $effect(() => {
+    const now = JSON.stringify([table?.game, rules]);
+    if (local?.ready) {
+      agreed = now;
+      changed = false;
+    } else {
+      if (agreed !== null) changed = agreed !== now;
+      agreed = null;
+    }
+  });
   const door = $derived(mine && table ? doorState(table) : null);
   const notice = $derived.by(() => {
     if (!mine || !table) return null;
@@ -280,12 +297,21 @@
       if (refused) toastController.push(t(startMessage(refused)), 'warn');
     });
 
+  const changeRules = (next: Options) =>
+    inRoom((runtime) => {
+      const waiting = others.some(({ ready }) => ready);
+      const refused = runtime.changeRules(next);
+      if (refused) toastController.push(t(startMessage(refused)), 'warn');
+      else if (waiting) toastController.push(t('rulesAskAgain'), 'info');
+    });
+
   async function newRoom(): Promise<void> {
     const chosen = game.gameId;
+    const kept = rules ?? undefined;
     await leaveRoom();
     if (!$preferences.named) return router.navigate(`/play/${chosen}`);
     try {
-      await createRoom(chosen);
+      await createRoom(chosen, kept);
     } catch (reason) {
       router.navigate(`/play/${chosen}`);
       const { key, resetAt } = roomErrorMessage(reason);
@@ -314,7 +340,7 @@
         {t('roomChangeGame')}
       </Button>
     {/if}
-    {#if current}<RulesLink game={current} />{/if}
+    {#if current}<RulesLink game={current} {rules} />{/if}
   {/snippet}
 
   {#if !ROOM_SERVICE && !atDoor}
@@ -487,6 +513,20 @@
       </Notice>
     {/if}
 
+    {#if current?.questions && rules}
+      {#if isHost && room!.matchStatus === 'lobby'}
+        <RuleChoice
+          questions={current.questions}
+          {rules}
+          onchange={changeRules}
+        />
+      {:else}
+        <RuleNote questions={current.questions} {rules} {changed} />
+      {/if}
+    {:else if mine && room!.gameId && !rules}
+      <p role="alert" data-testid="rules-unknown">{t('rulesUnknown')}</p>
+    {/if}
+
     <div class="start">
       {#if trust}<p class="trust" data-testid="trust-note">{trust}</p>{/if}
       {#if (game.chairs?.length === 1 || count > 1) && count < size && room!.matchStatus === 'lobby'}
@@ -538,7 +578,7 @@
         <Button
           variant={local?.ready ? 'plain' : 'main'}
           big
-          disabled={!table!.game}
+          disabled={!table!.game || !rules}
           testId="room-ready"
           onclick={() => inRoom((r) => r.setReady(!local?.ready))}
         >

@@ -11,7 +11,7 @@ Amaç: rakibin bütün gemilerini ondan önce batırmak.
 
 ## Karıştırılanlar
 
-- İsabet ettirince bir daha atmazsın, sıra rakibe geçer.
+- İsabet ettirince bir daha atmazsın, sıra rakibe geçer. Masa isterse vuran, karavana atana kadar sürdürür.
 - Hangi geminin battığı söylenmez, ama vurduğun karelerden boyu görünür.
 - Yanlış cevap veren ya da filosunu açmayan kazanamaz.
 - Gemiler oyun başlayınca yer değiştiremez.

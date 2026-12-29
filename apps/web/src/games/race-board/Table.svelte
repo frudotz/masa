@@ -4,10 +4,10 @@
     destination,
     legalActions,
     raceBoard,
+    optionsOf,
     sixLimit,
     trackIndex,
     trackLength,
-    tryLimit,
     type RaceAction,
     type RaceEvent,
     type RaceView,
@@ -126,7 +126,13 @@
       for (const victim of hit) {
         playSound('knock');
         put(victim.id, 0);
-        note(t('raceHit', { player, other: names[victim.seat]! }));
+        const more = !after.end && after.turn === owner && before.rolled !== 6;
+        note(
+          t(more ? 'raceHitMore' : 'raceHit', {
+            player,
+            other: names[victim.seat]!,
+          }),
+        );
         await pause(520);
       }
       if (to > trackLength && action.from <= trackLength) {
@@ -196,6 +202,7 @@
     })),
   );
 
+  const rules = $derived(optionsOf(now));
   const headline = $derived(
     mine && !shared ? t('turnYou') : t('turnOf', { player: names[now.turn]! }),
   );
@@ -208,10 +215,13 @@
         ? t('racePickHit', { value: now.rolled, player: names[hit.seat]! })
         : t('racePick', { value: now.rolled });
     }
-    if (now.sixes > 0) return t('raceRollAgain');
+    if (now.sixes > 0)
+      return t(rules.hit === 'again' ? 'raceRollMore' : 'raceRollAgain');
     const own = now.pawns[seat!]!;
-    return own.includes(0) && own.every((at) => at === 0 || at > trackLength)
-      ? t('raceTriesLeft', { count: tryLimit - now.misses })
+    return rules.tries > 1 &&
+      own.includes(0) &&
+      own.every((at) => at === 0 || at > trackLength)
+      ? t('raceTriesLeft', { count: rules.tries - now.misses })
       : t('raceRollNow');
   });
 

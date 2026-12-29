@@ -16,7 +16,6 @@ export {
   pisti,
   legalActions,
   needsShuffle,
-  defaultTarget,
   handLimit,
   sideOf,
   pistiBonus,
@@ -32,3 +31,5 @@ export type {
   Table,
 } from './game';
 export { chooseAction } from './bot';
+export { pistiOptions, defaultOptions } from './options';
+export type { PistiOptions } from './options';
