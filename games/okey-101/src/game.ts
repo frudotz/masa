@@ -1,7 +1,14 @@
 import { readOptions } from '@masa/game-sdk';
 import type { GameModule, Outcome, Viewer } from '@masa/game-sdk';
-import { applyMove, extensions, parseMove, record } from './moves';
-import type { Mode, Move, Rack, Row } from './moves';
+import {
+  applyMove,
+  extensions,
+  fixedOpening,
+  parseMove,
+  record,
+} from './moves';
+import { points } from './sets';
+import type { Mode, Move, Openings, Rack, Row } from './moves';
 import {
   isFalseJoker,
   isOkey,
@@ -37,6 +44,7 @@ type HandResult = {
   readonly points: readonly number[];
 };
 export type Table = {
+  readonly options?: Okey101Options;
   readonly players: readonly string[];
   readonly first: number;
   readonly turn: number;
@@ -50,6 +58,7 @@ export type Table = {
   readonly sizes: readonly number[];
   readonly rows: readonly Row[];
   readonly modes: readonly (Mode | null)[];
+  readonly openings?: Openings;
   readonly mustDiscard: boolean;
   readonly firstOpening: boolean;
   readonly fines: readonly number[];
@@ -88,7 +97,11 @@ export type Okey101ViewEvent = Change & {
 };
 
 const sorted = (hand: readonly number[]) => [...hand].sort((a, b) => a - b);
-function opening(order: readonly number[], first: number) {
+function opening(
+  order: readonly number[],
+  first: number,
+  options?: Okey101Options,
+) {
   let offset = 0;
   const hands = Array.from({ length: seats }, (_, i) =>
     sorted(order.slice(offset, (offset += i === first ? 22 : 21))),
@@ -112,6 +125,7 @@ function opening(order: readonly number[], first: number) {
       modes: hands.map(() => null),
       mustDiscard: true,
       firstOpening: false,
+      ...(options?.rising === 'yes' ? { openings: fixedOpening } : {}),
       fines: hands.map(() => 0),
       result: null,
       end: null,
@@ -132,6 +146,7 @@ export function rackOf({ table, hand }: Okey101View, take = false): Rack {
     mode: table.modes[table.turn]!,
     rows: table.rows,
     mustDiscard: table.mustDiscard,
+    ...(table.openings ? { openings: table.openings } : {}),
   };
 }
 export function fine(rows: readonly Row[], tile: number, wild: number) {
@@ -241,6 +256,7 @@ function transition(
       const next = opening(
         facts,
         replay ? table.first : (table.first + 1) % seats,
+        table.options,
       );
       hands = next.hands;
       stock = next.stock;
@@ -302,11 +318,20 @@ function transition(
     if (take && top === undefined) return illegal;
     let rack = rackOf({ table, hand, seat: actor, kind: 'view' }, take);
     const moves = action.type === 'take' ? action.moves : [action];
+    let openings = table.openings;
     for (const move of moves) {
       if (move.type !== 'lay' && move.type !== 'add' && move.type !== 'swap')
         return illegal;
       const next = applyMove(rack, move, actor, wild);
       if (!next) return illegal;
+      if (openings && !rack.mode && move.type === 'lay' && next.mode) {
+        const mode = next.mode;
+        const value =
+          mode === 'pairs'
+            ? move.melds.length
+            : move.melds.reduce((sum, meld) => sum + points(meld), 0);
+        openings = { ...openings, [mode]: Math.max(openings[mode], value + 1) };
+      }
       rack = next;
     }
     if (take) {
@@ -322,6 +347,7 @@ function transition(
       ...table,
       phase: 'discard',
       rows: rack.rows,
+      ...(openings ? { openings } : {}),
       modes: table.modes.with(actor, rack.mode),
       mustDiscard: rack.mustDiscard,
       firstOpening: table.firstOpening || !table.rows.length,
@@ -370,12 +396,17 @@ export const okey101: GameModule<
     information: 'hidden',
     options: okey101Options,
   },
-  create(
-    { players, first = 0, options = defaultOptions, hands = options.hands },
-    order,
-  ) {
+  create({ players, first = 0, options: input, hands: override }, order) {
+    const options =
+      input === undefined
+        ? undefined
+        : (readOptions(okey101Options, input) as Okey101Options | null);
+    const hands =
+      override === undefined
+        ? (options?.hands ?? defaultOptions.hands)
+        : override;
     if (
-      !readOptions(okey101Options, options) ||
+      options === null ||
       players.length !== seats ||
       new Set(players).size !== seats ||
       ![...players].every(
@@ -390,13 +421,14 @@ export const okey101: GameModule<
       !isOrder(order)
     )
       throw new TypeError('Invalid deal');
-    const next = opening(order, first);
+    const next = opening(order, first, options);
     return {
       kind: 'full',
       ...next,
       table: {
         ...next.table,
         players: [...players],
+        ...(options ? { options } : {}),
         hand: 1,
         handLimit: hands,
         scores: players.map(() => 0),

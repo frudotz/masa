@@ -1,6 +1,6 @@
 import { fine, offered, rackOf } from './game';
 import type { Okey101Action, Okey101View } from './game';
-import { extensions, applyMove } from './moves';
+import { extensions, applyMove, canOpenSets, openingMinimums } from './moves';
 import type { Rack, Move } from './moves';
 import { solve } from './sets';
 import { isOkey, okeyFace, playsAs, numberOf, colourOf } from './tiles';
@@ -11,12 +11,13 @@ function options(rack: Rack, wild: number, required?: number): Move[] {
   if (rack.mustDiscard) return moves;
   if (mode !== 'pairs' && hand.length >= 4) {
     const { melds, score, rest } = solve(hand, wild, 'sets', true, required);
-    if (melds.length && (mode || score >= 101 || rest.length === 1))
+    if (melds.length && (mode || canOpenSets(rack, score, rest.length)))
       moves.push({ type: 'lay', melds });
   }
   if (mode !== 'sets' || rows.some((r) => r.tiles.length === 2)) {
     const { melds } = solve(hand, wild, 'pairs', true, required);
-    if (melds.length >= (mode ? 1 : 5)) moves.push({ type: 'lay', melds });
+    if (melds.length >= (mode ? 1 : openingMinimums(rack).pairs))
+      moves.push({ type: 'lay', melds });
   }
   if (mode)
     rows.forEach((r, row) => {

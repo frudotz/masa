@@ -291,3 +291,90 @@ it('uses fixed thresholds after other openings, regardless of earlier scores', (
   const next = act(s, lay(...opening));
   expect(next.table.modes[0]).toBe('sets');
 });
+
+it.each(['no', 'yes'] as const)(
+  'rising openings %s: sets beat the previous total',
+  (rising) => {
+    const base = position([...ids(opening), 0, 1]);
+    const state: State = {
+      ...base,
+      table: {
+        ...base.table,
+        options: { hands: 9, rising },
+        ...(rising === 'yes' ? { openings: { sets: 101, pairs: 5 } } : {}),
+      },
+    };
+    const opened = act(state, lay(...opening));
+    expect(opened.table.openings).toEqual(
+      rising === 'yes' ? { sets: 102, pairs: 5 } : undefined,
+    );
+    // The next player has the same 101 points and a spare tile even after opening.
+    const same = opening.map(({ tiles, faces }) =>
+      meld(
+        tiles.map((tile) => tile + 52),
+        faces,
+      ),
+    );
+    const later = position([...ids(same), 86, 90], null, [
+      ...opened.table.rows,
+    ]);
+    const next = {
+      ...later,
+      table: {
+        ...later.table,
+        ...('openings' in opened.table
+          ? { openings: opened.table.openings! }
+          : {}),
+      },
+    };
+    expect(game.validate(next, lay(...same), { actor: 'A' }).ok).toBe(
+      rising === 'no',
+    );
+    if (rising === 'yes') {
+      const almost = position([...ids(same), 90], null, [...opened.table.rows]);
+      const lowFinish = {
+        ...almost,
+        table: { ...almost.table, openings: { sets: 102, pairs: 5 } },
+      };
+      refuse(lowFinish, lay(...same));
+      // 36 + 36 + 30 = 102, exactly the new minimum.
+      const higher = [same[0]!, meld([24, 37, 50]), meld([55, 56, 57, 58, 59])];
+      const possible = position([...ids(higher), 86, 90], null, [
+        ...opened.table.rows,
+      ]);
+      const good = {
+        ...possible,
+        table: { ...possible.table, openings: { sets: 102, pairs: 5 } },
+      };
+      expect(act(good, lay(...higher)).table.openings?.sets).toBe(103);
+    }
+  },
+);
+
+it('raises pairs separately, ignores later lays and resets on the next hand', () => {
+  const base = position([...ids(pairs), 7, 8]);
+  const state: State = {
+    ...base,
+    table: {
+      ...base.table,
+      options: { hands: 9, rising: 'yes' },
+      openings: { sets: 101, pairs: 5 },
+    },
+  };
+  const open = act(state, lay(...pairs.slice(0, 5)));
+  expect(open.table.openings).toEqual({ sets: 101, pairs: 6 });
+  const later = position([...ids(pairs), 7, 8]);
+  const closed = {
+    ...later,
+    table: { ...later.table, openings: open.table.openings! },
+  };
+  refuse(closed, lay(...pairs.slice(0, 5)));
+  expect(chooseAction(game.project(closed, player(0)))).toEqual(lay(...pairs));
+  const more = act(open, lay(pairs[5]!));
+  expect(more.table.openings).toEqual(open.table.openings);
+  const redealt = act(
+    { ...more, table: { ...more.table, phase: 'over' } },
+    { type: 'deal' },
+  );
+  expect(redealt.table.openings).toEqual({ sets: 101, pairs: 5 });
+});

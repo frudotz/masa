@@ -1,19 +1,35 @@
+import { readOptions } from '@masa/game-sdk';
 import type { FullState, GameModule, Outcome, ViewState } from '@masa/game-sdk';
 import {
   canMove,
   checkerCount,
+  pipCount,
   legalTurns,
   other,
   playSteps,
   startPosition,
 } from './moves';
 import type { Dice, Move, Position, Seat, Step } from './moves';
+import {
+  backgammonOptions,
+  defaultOptions,
+  type BackgammonOptions,
+} from './options';
+
+/**
+ * Includes opening dice. Only applies to scored matches. A safety net that keeps a match finite, far
+ * beyond the 38 to 65 rolls of the measured games, not a rule that people should ever meet.
+ */
+export const gameRollLimit = 300;
 
 export type BackgammonAction =
   { readonly type: 'roll' } | Move | { readonly type: 'resign' };
 /** One authority die per seat at opening, two per playing roll, null otherwise. */
 export type BackgammonFacts = number | Dice | null;
-export type BackgammonConfig = { readonly players: readonly string[] };
+export type BackgammonConfig = {
+  readonly players: readonly string[];
+  readonly options?: BackgammonOptions;
+};
 export type BackgammonEvent = {
   readonly seat: Seat;
   readonly action: BackgammonAction;
@@ -22,10 +38,17 @@ export type BackgammonEvent = {
 
 export type BackgammonEnd = {
   readonly winner: Seat;
-  readonly points: 1 | 2;
-  readonly reason: 'borne-off' | 'resignation';
+  readonly points: 1 | 2 | 3;
+  readonly reason: 'borne-off' | 'roll-limit' | 'resignation';
 };
 type Match = Position & {
+  readonly options?: BackgammonOptions;
+  /** Present only in a match for points. */
+  readonly series?: {
+    readonly score: readonly [number, number];
+    readonly rolls: number;
+    readonly last: BackgammonEnd | null;
+  };
   readonly players: readonly [string, string];
   readonly turn: Seat;
   /** Opening dice in seat order. Ties reset both values for the next attempt. */
@@ -37,7 +60,57 @@ type Match = Position & {
 export type BackgammonState = Match & FullState;
 export type BackgammonView = Match & ViewState;
 
-const openingRoll = (match: Match) => match.opening[1] === null;
+export const optionsOf = (match: Match): BackgammonOptions =>
+  match.options ?? defaultOptions;
+
+export const betweenGames = (match: Match): BackgammonEnd | null =>
+  match.end ? null : (match.series?.last ?? null);
+
+export const throwsPair = (match: Match): boolean =>
+  !betweenGames(match) && match.opening[1] !== null;
+
+function finish<M extends Match>(match: M, result: BackgammonEnd): M {
+  if (!match.series) return { ...match, end: result };
+  const { winner, points } = result;
+  const score: [number, number] = [...match.series.score];
+  score[winner] += points;
+  return {
+    ...match,
+    turn: 0,
+    series: { ...match.series, score, last: result },
+    end: score[winner] >= optionsOf(match).target ? result : null,
+  };
+}
+
+function atLimit<M extends Match>(match: M): M {
+  if (!match.series || match.series.rolls < gameRollLimit) return match;
+  const first = pipCount(match, 0);
+  const second = pipCount(match, 1);
+  // On a pip tie the parity of the score gives a deterministic tie-break.
+  const tied =
+    (match.series.score[0] + match.series.score[1]) % 2 === 0 ? 1 : 0;
+  const winner = first === second ? tied : first < second ? 0 : 1;
+  return finish(match, { winner, points: 1, reason: 'roll-limit' });
+}
+
+function bearOffPoints(
+  match: Match,
+  position: Position,
+  winner: Seat,
+): 1 | 2 | 3 {
+  const loser = other(winner);
+  if (position.off[loser] !== 0) return 1;
+  if (match.series && optionsOf(match).mars === 3) {
+    const home =
+      winner === 0 ? position.board.slice(0, 6) : position.board.slice(-6);
+    if (
+      position.bar[loser] > 0 ||
+      home.some((count) => (winner === 0 ? count < 0 : count > 0))
+    )
+      return 3;
+  }
+  return 2;
+}
 
 export function legalActions(
   match: BackgammonState | BackgammonView,
@@ -149,8 +222,8 @@ function checkedFacts(
   if (action.type !== 'roll' && facts === null)
     return { ok: true, value: null };
   if (action.type === 'roll') {
-    if (openingRoll(match) && isDie(facts)) return { ok: true, value: facts };
-    if (!openingRoll(match) && isDice(facts))
+    if (!throwsPair(match) && isDie(facts)) return { ok: true, value: facts };
+    if (throwsPair(match) && isDice(facts))
       return { ok: true, value: [facts[0], facts[1]] };
   }
   return { ok: false, code: 'invalid-facts' };
@@ -170,29 +243,44 @@ function apply<M extends Match>(match: M, event: BackgammonEvent): M {
       end: { winner: other(seat), points: 1, reason: 'resignation' },
     };
   const rolled = facts.value;
+  if (rolled !== null && match.series) {
+    if (betweenGames(match))
+      match = {
+        ...match,
+        ...startPosition(),
+        opening: [null, null],
+        series: { ...match.series, rolls: 0, last: null },
+      };
+    const series = match.series!;
+    match = { ...match, series: { ...series, rolls: series.rolls + 1 } };
+  }
   if (typeof rolled === 'number') {
     if (seat === 0) return { ...match, turn: 1, opening: [rolled, null] };
     const first = match.opening[0]!;
-    if (first === rolled) return { ...match, turn: 0, opening: [null, null] };
-    return { ...match, turn: first > rolled ? 0 : 1, opening: [first, rolled] };
+    if (first === rolled)
+      return atLimit<M>({ ...match, turn: 0, opening: [null, null] });
+    return atLimit<M>({
+      ...match,
+      turn: first > rolled ? 0 : 1,
+      opening: [first, rolled],
+    });
   }
   if (rolled)
     return canMove(match, seat, rolled)
       ? { ...match, rolled }
-      : { ...match, turn: other(seat) };
+      : atLimit<M>({ ...match, turn: other(seat) });
   if (!position) throw new Error('Missing backgammon move');
+  const next = { ...match, ...position, rolled: null, turn: other(seat) };
   if (position.off[seat] === checkerCount)
-    return {
-      ...match,
-      ...position,
-      rolled: null,
-      end: {
+    return finish<M>(
+      { ...next, turn: seat },
+      {
         winner: seat,
-        points: position.off[other(seat)] === 0 ? 2 : 1,
+        points: bearOffPoints(match, position, seat),
         reason: 'borne-off',
       },
-    };
-  return { ...match, ...position, rolled: null, turn: other(seat) };
+    );
+  return atLimit<M>(next);
 }
 
 export const backgammon: GameModule<
@@ -204,8 +292,13 @@ export const backgammon: GameModule<
   BackgammonConfig,
   null
 > = {
-  manifest: { id: 'backgammon', version: 1, information: 'open' },
-  create({ players }, facts) {
+  manifest: {
+    id: 'backgammon',
+    version: 1,
+    information: 'open',
+    options: backgammonOptions,
+  },
+  create({ players, options }, facts) {
     const [first, second] = players;
     if (
       players.length !== 2 ||
@@ -216,8 +309,15 @@ export const backgammon: GameModule<
     )
       throw new Error('Invalid player roster');
     if (facts !== null) throw new Error('Backgammon takes no initial facts');
+    if (options !== undefined && !readOptions(backgammonOptions, options))
+      throw new Error('Unknown options');
     return {
       kind: 'full',
+      ...(options && { options: { ...options } }),
+      ...(options &&
+        options.target !== 1 && {
+          series: { score: [0, 0], rolls: 0, last: null },
+        }),
       players: [first!, second!],
       ...startPosition(),
       turn: 0,

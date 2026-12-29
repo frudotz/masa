@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { BATAK_OFFERS, playBatak, seedRandom } from './matches';
+import { BATAK_OFFERS, playBatak, seedRandom, patience } from './matches';
 
 const cards = (page: Page) => page.getByTestId('batak-card');
 const ask = (page: Page) =>
@@ -8,7 +8,7 @@ const ask = (page: Page) =>
     .locator('[data-ask]')
     .evaluateAll((all) => all[0]?.getAttribute('data-ask'));
 async function until(page: Page, target?: string) {
-  for (let n = 0; n < 80; n++) {
+  for (const more = patience(80); more();) {
     const next = await ask(page);
     if (next && (!target || next === target)) return next;
     await page.clock.runFor(300);
@@ -105,7 +105,7 @@ test.describe('Batak', () => {
     await page.locator(BATAK_OFFERS).first().press('Enter');
     await expect(cards(page)).toHaveCount(12);
     const four = page.locator('[data-played]');
-    for (let i = 0; i < 80 && (await four.count()) !== 4; i++)
+    for (const more = patience(80); more() && (await four.count()) !== 4;)
       await page.clock.runFor(150);
     await expect(four).toHaveCount(4);
     await page.clock.runFor(550);
@@ -145,7 +145,7 @@ test.describe('Batak', () => {
     await page.getByTestId('batak-pass').click();
     await expect(page.getByTestId('batak-rival-0')).toContainText('Pass');
     let taker: string | null = null;
-    for (let i = 0; i < 130 && !taker; i++) {
+    for (const more = patience(130); more() && !taker;) {
       const move = page.locator(BATAK_OFFERS).first();
       if (await move.count()) await move.click();
       await page.clock.runFor(150);
@@ -179,7 +179,7 @@ test.describe('Batak', () => {
     const first = await hand();
     expect(first).toHaveLength(13);
     await page.getByTestId('batak-pass').click();
-    for (let i = 0; i < 50 && !(await cover.count()); i++)
+    for (const more = patience(50); more() && !(await cover.count());)
       await page.clock.runFor(300);
     await expect(cover).toBeVisible();
     await expect(cards(page)).toHaveCount(0);

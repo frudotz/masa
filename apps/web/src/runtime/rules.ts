@@ -5,6 +5,8 @@ import type { GameModule, Json, Manifest, Options } from '@masa/game-sdk';
 import { webCryptoP256, fleetCommitment } from '@masa/protocol';
 import {
   backgammon,
+  betweenGames,
+  throwsPair as tavlaThrowsPair,
   legalActions as throws,
   chooseAction as roam,
 } from '@masa/game-backgammon';
@@ -117,7 +119,7 @@ export function terms(game: GameId, first = 0, options = optionsFor(game)!) {
   const settings = known ? { first, options } : { first };
   return { game, information, rules, settings };
 }
-/** Settings as somebody else sent them: exactly the known keys and values, or null. Never throws. */
+/** Settings as somebody else sent them: exactly the known keys and values, or null. */
 export function readSettings(game: GameId, settings: unknown) {
   if (typeof settings !== 'object' || settings === null) return null;
   const { first, options: input } = settings as Record<string, unknown>;
@@ -179,6 +181,8 @@ const isBatak = (view: View): view is BatakView =>
   'table' in view && 'tricks' in view.table;
 export const isPisti = (view: View): view is PistiView =>
   'table' in view && 'faceUp' in view.table;
+export const tavlaBreak = (view: View) =>
+  'bar' in view ? betweenGames(view) : null;
 /** A hand is over, and the next one waits for somebody to deal. */
 export const isBetween = (view: View) =>
   'table' in view &&
@@ -238,7 +242,7 @@ export function rollFacts(state: State | View): number | [number, number] {
   return throwsPair(state) ? [die(), die()] : die();
 }
 export const throwsPair = (state: State | View): boolean =>
-  'bar' in state && state.opening[1] !== null;
+  'bar' in state && tavlaThrowsPair(state);
 
 export function turns(view: View): readonly number[] {
   if ('table' in view && isBetween(view))

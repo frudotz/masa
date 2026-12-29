@@ -7,7 +7,7 @@ import { Storage } from '@masa/storage';
 import type { Intent, Proposal, Table } from './port';
 import { diceCommitment, diceRound } from '@masa/protocol';
 import { openRoll, Replay } from './replay';
-import { salt, sha, terms } from './rules';
+import { optionsFor, salt, sha, terms } from './rules';
 
 const start = 'masa-json-i1-sha256-v1:' + '0'.repeat(64);
 test('two members leave before the first removal is committed, then the dice go on', async () => {
@@ -16,6 +16,7 @@ test('two members leave before the first removal is committed, then the dice go 
     (me) =>
       new Replay({
         game: 'race-board',
+        options: optionsFor('race-board')!,
         me,
         order,
         first: 0,

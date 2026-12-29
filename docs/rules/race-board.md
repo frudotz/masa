@@ -58,31 +58,38 @@ cell, 41 to 44 at home. `pointOf` turns it into a place on the board.
 - All pawns start in the yard. The first seat in the room config begins.
 - Roll one die and move one pawn by the full number. Who can move must move, but chooses the pawn.
 - A 6 can bring a pawn from the yard to the start cell. After playing a 6 the player rolls again.
-- Landing on a rival sends it back to its yard. Two pawns of one player never share a cell.
-- Pawns may be passed on the track, one's own and others'.
+- Landing on a single rival pawn sends it back to its yard. By default two own pawns cannot share a cell.
+- Pawns may be passed on the track unless the table uses blocks and a rival has formed one.
 - Home needs an exact number. Pawns inside home are safe and may not be passed.
 - With no legal move the turn passes by itself. The roll entry includes this, so it costs no message.
 - The first player with all four pawns at home wins, and the match ends at once.
 
 ## Choices where versions differ
 
-Two of these are chosen when the table is made: the three rolls (`tries`: **3** or 1) and the extra roll
-after a hit (`hit`: **pass** or again). The bold value is the default. The others are fixed.
+A table can choose the three rolls (`tries`: **3** or 1), the extra roll after a hit
+(`hit`: **pass** or again) and two-pawn blocks (`block`: **no** or yes).
+The bold values are the defaults.
 
 | Point | Choice | Sources and other views |
 | --- | --- | --- |
 | Three rolls (choice) | By default a player with pawns in the yard and none on the track rolls up to three times. The first roll that can be played ends the tries. | B states this condition. H and P: often three rolls at the beginning. K: if the players agree. R and R2 do not have it, so one roll per turn can be chosen. |
 | 6 with pawns in the yard | Free choice: bring a pawn out or move another one | R, R2, A, K. No source makes it compulsory. |
-| Leaving the start cell | Not compulsory. An own pawn there blocks the yard. | R says both. No Turkish source found that forces it. |
+| Leaving the start cell | Not compulsory. By default an own pawn there blocks the yard. | R says both. No Turkish source found that forces it. |
 | Hitting | Not compulsory | R: any playable pawn may be chosen. R2 shows it as a preference. No source forces it. |
 | Passing own pawns at home | Not allowed | R, the only source that covers it. The others allow passing in general or on the track (H, P, K, V). |
 | Several sixes | The third 6 in one turn is not played and the turn ends | A and O: the turn passes. B: the last move is void. R2: no second extra roll. R, K and V name no limit. |
 | 6 that cannot be played | The turn passes | R: the player who rolls a 6 and moves a pawn rolls again; without a pawn to play the turn passes. |
 | Start cell as a safe cell | Not safe | R warns that a rival entering with a 6 hits a pawn there. B protects it. V mentions safe areas without naming them. |
 | Extra roll after a hit (choice) | None by default. Where chosen, a hit brings one more roll; a hit with a 6 brings only the one roll of the 6. | O has it. The research for the choices found one more source and one that limits it to some tables. |
-| Blocks of two pawns | None, a cell holds one pawn | K mentions blocks as a variant. R, H, P, V, K: one pawn per cell. |
+| Blocks of two pawns (choice) | With blocks on, two pawns of one colour on the shared track form a block. A rival cannot hit either pawn, pass the cell, or enter from the yard onto it. | **SOURCED (P-12, accessed 2026-12-29)** [Mynet](https://www.mynet.com/kizma-birader-nasil-oynanir-kurallari-nedir-190101216360), [Oyna](https://oyna.lol/kizma-birader/). R, H, P, V and K describe one pawn per cell. |
 | Who begins | Seat order | R2, A: the highest roll begins. We leave this out: it needs extra dice rounds and ties, and the measured gain is small with two and four seats. |
 | Playing on for second place | No | B, R rank the others. Our match ends with the winner. |
+
+**ASSUMED (open details)** A player may pass their own block and move either pawn away.
+A third pawn may not join. The same rules apply to start cells, where a single rival pawn can
+still be hit. A rival block on your start cell prevents entry on a six. Home cells still hold one
+pawn each and cannot be passed. If a block leaves you without a legal move, the usual roll and
+pass rules apply. The 300-round limit still settles a game in which the positions remain blocked.
 
 ## Endings and the bound
 

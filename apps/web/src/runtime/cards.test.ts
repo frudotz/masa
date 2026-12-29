@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { expect, test } from 'vitest';
 import { hash } from '@masa/game-engine';
+import { colorCards } from '@masa/game-color-cards';
 import type { Json } from '@masa/game-sdk';
 import type {
   CardAction,
@@ -22,7 +23,7 @@ class Deal {
   revision = 0;
   readonly tables: Table[];
   readonly ports: Cards[];
-  constructor(size: number) {
+  constructor(size: number, stack: 'yes' | 'no' = 'no') {
     const order = Array.from({ length: size }, (_, seat) => seat);
     this.tables = order.map((me) => ({
       game: 'color-cards',
@@ -30,9 +31,10 @@ class Deal {
       order,
       bots: [],
       first: 0,
+      options: { stack },
       storage: new Storage(new IDBFactory()),
       start: {
-        ...terms('color-cards'),
+        ...terms('color-cards', 0, { stack }),
         match: 'm',
         room: 'r',
         authority: 0,
@@ -285,3 +287,79 @@ test.each([3, 4, 5, 6])(
     expect(full.stock.slice(-hand.length)).toEqual(hand);
   },
 );
+
+test('a guest refuses a deal with a different stacking setting', async () => {
+  const agreed = new Deal(2, 'yes');
+  const other = new Deal(2, 'no');
+  const honest = await agreed.entry();
+  expect(honest.answers).toEqual([true]);
+  const forged = await other.entry();
+  expect(
+    await agreed.ports[1]!.check(
+      agreed.at,
+      forged.body,
+      null,
+      other.ports[0]!.detail(forged.decision.secret, 1),
+    ),
+  ).toBe(false);
+});
+
+test('a guest refuses an immediate penalty when stacking was signed', async () => {
+  const game = new Deal(3, 'yes');
+  const guest = game.ports[1]!;
+  const deck = Array.from({ length: 108 }, (_, id) => id);
+  const first = [23, 1, 2, 3, 4, 5, 6];
+  const hands = [
+    first,
+    [25, 26, 27, 28, 29, 30, 31],
+    [50, 51, 52, 53, 54, 55, 56],
+  ];
+  const order = [
+    ...first.flatMap((card, i) => [card, hands[1]![i]!, hands[2]![i]!]),
+    0,
+    ...deck.filter((card) => card !== 0 && !hands.flat().includes(card)),
+  ];
+  const players = ['seat-0', 'seat-1', 'seat-2'];
+  const viewer = { kind: 'player', playerId: 'seat-1' } as const;
+  const before = colorCards.create(
+    { players, options: { stack: 'yes' } },
+    order,
+  );
+  guest.view = colorCards.project(before, viewer);
+  const at = { ...game.at, revision: 2 };
+  const action = { type: 'play', card: 23 } as const;
+  for (const stack of ['yes', 'no'] as const) {
+    const state = { ...before, table: { ...before.table, options: { stack } } };
+    const next = colorCards.decide(state, action, { actor: players[0]! }, null);
+    if (!next.ok) throw new Error(next.code);
+    // Keep the signed option on the public table while applying the wrong rule.
+    const event = colorCards.projectEvent(
+      {
+        ...next.value,
+        table: { ...next.value.table, options: { stack: 'yes' } },
+      },
+      viewer,
+    );
+    const view = colorCards.reduceView(guest.view, event, 0);
+    const common = 'a'.repeat(64);
+    const digest = await hash(sha, 'card-view', [
+      at.start,
+      at.revision,
+      1,
+      view,
+      event,
+    ]);
+    const entry = {
+      event: await certified(at, view, event, common),
+      result: null,
+    } as Proposal;
+    expect(
+      await guest.check(at, entry, { seat: 0 } as Intent, {
+        view,
+        event,
+        digest,
+        common,
+      }),
+    ).toBe(stack === 'yes');
+  }
+});

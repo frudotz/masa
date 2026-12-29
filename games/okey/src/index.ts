@@ -27,6 +27,7 @@ export {
   okey,
   legalActions,
   layoutFor,
+  doublesForColour,
   needsShuffle,
   seats,
   turnLimit,

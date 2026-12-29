@@ -23,7 +23,25 @@ export type Rack = {
   readonly hand: readonly number[];
   readonly mode: Mode | null;
   readonly mustDiscard: boolean;
+  readonly openings?: Openings;
 };
+
+export type Openings = Readonly<Record<Mode, number>>;
+export const fixedOpening: Openings = { sets: 101, pairs: 5 };
+export const openingMinimums = ({
+  openings,
+}: {
+  readonly openings?: Openings;
+}) => openings ?? fixedOpening;
+
+export function canOpenSets(
+  rack: Rack,
+  score: number,
+  remaining: number,
+): boolean {
+  const minimum = openingMinimums(rack).sets;
+  return score >= minimum || (minimum === fixedOpening.sets && remaining === 1);
+}
 
 export function record(x: unknown, n: number): x is Record<string, unknown> {
   return (
@@ -105,15 +123,17 @@ export function applyMove(
     )
       return null;
     const rest = hand.filter((t) => !used.includes(t));
-    const low =
-      !mode && !paired && melds.reduce((s, m) => s + points(m), 0) < 101;
-    if (low && rest.length !== 1) return null;
-    if (!mode && paired && melds.length < 5) return null;
+    const score = melds.reduce((sum, meld) => sum + points(meld), 0);
+    const low = !mode && !paired && score < openingMinimums(rack).sets;
+    if (low && !canOpenSets(rack, score, rest.length)) return null;
+    if (!mode && paired && melds.length < openingMinimums(rack).pairs)
+      return null;
     if (mode === 'pairs' && !paired) return null;
     if (mode === 'sets' && paired && !rows.some((r) => r.tiles.length === 2))
       return null;
     rows.push(...melds.map((m) => ({ ...m, owner })));
     return {
+      ...rack,
       rows,
       hand: rest,
       mode: mode ?? (paired ? 'pairs' : 'sets'),
