@@ -69,15 +69,20 @@ const P03_ROOM = {
   2: { workerReq: 8, doReq: 11.85, rowsWritten: 19 },
   3: { workerReq: 10, doReq: 14.6, rowsWritten: 29 },
   4: { workerReq: 12, doReq: 17.15, rowsWritten: 33 },
+  // Q-02c: six seats for color-cards, same command. A room of six still uses less than half of one block.
+  5: { workerReq: 14, doReq: 19.7, rowsWritten: 37 },
+  6: { workerReq: 16, doReq: 22.25, rowsWritten: 41 },
 }
 const P03_RELAYED_MATCH = {
   2: { workerReq: 0, doReq: 32, rowsWritten: 4 },
   3: { workerReq: 0, doReq: 40.5, rowsWritten: 6 },
   4: { workerReq: 0, doReq: 48, rowsWritten: 6 },
+  5: { workerReq: 0, doReq: 56.5, rowsWritten: 8 },
+  6: { workerReq: 0, doReq: 64, rowsWritten: 8 },
 }
 const P03_UNCOUNTED_ROWS = 1 // later removal of the code row; rows of deleteAll() are not known locally
 console.log('P-03 measured room (create, START, resume, reload, change of members if 3+, end) and relayed match of 150 moves')
-console.table(Object.fromEntries([2, 3, 4].flatMap(n => {
+console.table(Object.fromEntries([2, 3, 4, 5, 6].flatMap(n => {
   const room = { ...P03_ROOM[n], rowsWritten: P03_ROOM[n].rowsWritten + P03_UNCOUNTED_ROWS }
   const share = c => Object.fromEntries(Object.entries(c).map(([k, v]) => [k + ' %block', Math.round(100 * v / ROOM[k])]))
   const perDay = Math.floor(Math.min(...Object.entries(room).map(([k, v]) => LIMIT[k] / v)))
@@ -162,6 +167,9 @@ console.table([
     ['color-cards', 2, 427], ['color-cards', 3, 163], ['color-cards', 4, 544],
     ['backgammon', 2, 405], ['backgammon 5 / mars 2', 2, 3144], ['backgammon 5 / mars 3', 2, 3398],
     ['color-cards stack', 4, 220],
+    // Q-02c, whole matches from one address with a reload of all six (MEASURE=1 ... full-room.test.ts):
+    // 490, 528, 896, 1126, 1144 and 1251 frames, 35 to 106 moves.
+    ['color-cards', 6, 1251],
     ['okey colour', 4, 4301], ['okey-101 rising', 4, 3724], ['okey-101 pairs rising', 4, 4009],
     ['okey', 2, 1557], ['okey', 3, 3667], ['okey', 4, 4495],
     ['okey-101', 2, 1387], ['okey-101', 3, 2622], ['okey-101', 4, 3837],

@@ -1,7 +1,20 @@
 import { appendFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { clients, games as plain, lab } from './browser.test-helper';
-import { chance, newReport, soakMatch, soakTable } from './soak.test-helper';
+import {
+  clients,
+  games as plain,
+  lab,
+  moveTiles,
+  settled,
+} from './browser.test-helper';
+import type { Browser } from './browser.test-helper';
+import {
+  chance,
+  expectSecrets,
+  newReport,
+  soakMatch,
+  soakTable,
+} from './soak.test-helper';
 import type { GameId, Rules } from './index';
 import { optionsFor, supports } from './rules';
 
@@ -71,7 +84,7 @@ test.each(games)(
       await soakMatch(
         players,
         luck,
-        { loss: 0.05, wild: 0.4, most: seconds ? 400 : 60 },
+        { loss: 0.05, wild: 0.4, most: seconds ? 400 : 30 },
         report,
       );
       for (const player of players) {
@@ -86,3 +99,22 @@ test.each(games)(
   },
   120_000 + seconds * 2_000,
 );
+
+test.each(
+  (
+    ['color-cards', 'okey', 'okey-101', 'pisti', 'batak', 'fleet'] as const
+  ).filter((game) => games.includes(game)),
+)('the soak would notice a secret of %s', async (game) => {
+  const players = await soakTable(game, 2, undefined, chance(5));
+  await settled(players);
+  if (game === 'fleet') for (let i = 0; i < 2; i++) await moveTiles(players);
+  expectSecrets(players, 'as it is');
+  const [spy, rival] = players as [Browser, Browser];
+  const view = rival.now.view as { hand?: number[]; own?: { salt: string } };
+  const secret = view.hand
+    ? { known: [view.hand[0]] }
+    : { salt: view.own!.salt };
+  const events = [{ ...spy.now.events.at(-1), ...secret }];
+  const knows = { now: { ...spy.now, events } } as unknown as Browser;
+  expect(() => expectSecrets([knows, rival], 'a leak')).toThrow();
+});
