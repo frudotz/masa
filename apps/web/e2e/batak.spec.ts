@@ -144,6 +144,8 @@ test.describe('Batak', () => {
     await expect(page.getByTestId('batak-bid')).toHaveText('Bid 5');
     await page.getByTestId('batak-pass').click();
     await expect(page.getByTestId('batak-rival-0')).toContainText('Pass');
+    // From here only the test moves the time, or a slow computer misses the moment of the sweep.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
     let taker: string | null = null;
     for (const more = patience(130); more() && !taker;) {
       const move = page.locator(BATAK_OFFERS).first();

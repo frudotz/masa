@@ -285,7 +285,7 @@ test('a start that did not finish leaves the way free for other settings', async
   second.session['vote'] = () => Promise.resolve();
   expect(host.session.startMatch()).toBeNull();
   await pause(150);
-  host.clock.skip(15_000);
+  host.clock.skip(75_000);
   second.session['vote'] = real;
   host.session.setGame({ ...toy, settings: { laps: 9 } });
   for (const guest of [first, second]) {
@@ -504,6 +504,43 @@ test.each(['rate', 'quiet'] as const)(
   },
 );
 
+test('a START that nobody agrees to in time is told, and can be tried again', async () => {
+  const notices: string[] = [];
+  const onNotice = (notice: string) => notices.push(notice);
+  const [host, guest] = (await gather(lab, 2, { onNotice })) as [
+    Player,
+    Player,
+  ];
+  // The guest does not answer.
+  const vote = guest.session['vote'].bind(guest.session);
+  guest.session['vote'] = async () => undefined;
+  expect(host.session.startMatch()).toBeNull();
+  await pause(50);
+  expect(host.now.starting).toBe(true);
+  // They play over the relay, where the guest's answer can be held back for a minute.
+  host.clock.skip(15_000);
+  expect(notices).toEqual([]);
+  expect(host.now.starting).toBe(true);
+  host.clock.skip(75_000);
+  expect(notices).toEqual(['start-timeout']);
+  expect(host.now.starting).toBe(false);
+
+  guest.session['vote'] = vote;
+  expect(host.session.startMatch()).toBeNull();
+  await guest.until('a match', status('playing'));
+  host.clock.skip(75_000);
+  expect(notices).toEqual(['start-timeout']);
+});
+
+test('a change that the room refuses as too many is told', async () => {
+  const notices: string[] = [];
+  const onNotice = (notice: string) => notices.push(notice);
+  const [host] = (await gather(lab, 2, { onNotice })) as [Player];
+  const failure = { type: 'error', code: 'rate' } as const;
+  host.session['hear']({ type: 'failure', failure });
+  expect(notices).toEqual(['rate']);
+});
+
 test('a player who leaves frees the seat, and the other one hears it at once', async () => {
   const [host, guest] = (await playing(lab, 2)) as [Player, Player];
   await play([host, guest], 1);
@@ -640,4 +677,56 @@ test('who gets the number of a player who left learns nothing of the match', asy
   const fromHost = all.filter((text) => !text.includes('"hello"')).join('\n');
   for (const word of ['PROPOSAL', 'CERTIFICATE', 'card-of', 'detail'])
     expect(fromHost).not.toContain(word);
+});
+
+test('a table that cannot be written down again is no table', async () => {
+  const [host, guest] = (await gather(lab, 2)) as [Player, Player];
+  const from = host.session['view']!.you;
+  const table = JSON.stringify({ ...toy, ready: [] });
+  const deep = '['.repeat(20_000) + ']'.repeat(20_000);
+  for (const ready of [true, false]) {
+    guest.session.setReady(ready);
+    for (const settings of ['1.5', deep]) {
+      const text = `{"table":${table.replace('null', settings)}}`;
+      guest.session['items'](from, [new TextEncoder().encode(text)]);
+      expect(guest.now.settings).toBeNull();
+    }
+  }
+  // The page still shows what happens next.
+  guest.session.setReady(true);
+  await host.until('the yes', ({ seats }) => seats[1]!.ready);
+  expect(guest.now.seats[1]!.ready).toBe(true);
+});
+
+test('a seat that floods a direct link neither fills the memory nor stops the match', async () => {
+  const rtc = new FakeRtc();
+  const players = await playing(lab, 3, { rtc: rtc.port });
+  const [host] = players as [Player, Player, Player];
+  await play(players, 2);
+  const { session } = host;
+  const work = vi.spyOn(session.match!, 'items');
+  const junk = Array.from({ length: 5_000 }, () => new Uint8Array([120]));
+  for (let i = 0; i < 1_000; i++) session['items'](2, junk);
+  expect(work.mock.calls.length).toBeLessThan(10);
+  // Another seat has room of its own, and the first one gets through again afterwards.
+  await play(players);
+  for (const { now } of players) expect(now.match!.result).not.toBeNull();
+  expect(session['waiting'].size).toBe(0);
+});
+
+test('a seat that floods the lobby does not fill the memory', async () => {
+  const [host, guest] = (await gather(lab, 2)) as [Player, Player];
+  const { session } = guest;
+  const votes = vi.spyOn(
+    session as unknown as { vote(): Promise<unknown> },
+    'vote',
+  );
+  const offer = canonicalBytes({ offer: { pad: 'x'.repeat(4_000) } });
+  for (let i = 0; i < 1_000; i++)
+    session['items'](0, Array<typeof offer>(4).fill(offer));
+  expect(votes.mock.calls.length).toBeLessThan(2_000);
+  await pause(50);
+  expect(session['waiting'].size).toBe(0);
+  expect(host.session.startMatch()).toBeNull();
+  await guest.until('the match', status('playing'));
 });

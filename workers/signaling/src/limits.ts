@@ -1,3 +1,5 @@
+import { RELAY_SEATS } from '@masa/protocol';
+
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
 
@@ -10,16 +12,23 @@ export const ABSENCE_MS = 120 * SECOND;
 export const EMPTY_ROOM_MS = 30 * MINUTE;
 export const ROOM_LIFE_MS = 12 * 60 * MINUTE;
 
-/** The relay frame format has four seats. */
-export const SEATS = 4;
+/** As many as a relay frame can name, and as the largest game takes. */
+export const SEATS = RELAY_SEATS;
 export const OPEN_KNOCKS = 3;
 export const RESUMES = { limit: 10, ms: 10 * MINUTE };
-/** Per seat, also over reconnects: a fair part of the 600 per minute and room of R-04. */
+/** Per seat, also over reconnects: a fair part of the 600 per minute that R-04 gave a room of four. */
 export const SEAT_RATE = { limit: 150, ms: MINUTE };
 /** Per seat: commands that write a row because the sender chose so. */
 export const WRITES = { limit: 20, ms: 10 * MINUTE };
 /** Messages that no correct client sends often. One more closes the socket. */
 export const STRIKES = { limit: 20, ms: 10 * MINUTE };
+/**
+ * Messages after the room closed a socket. At most the pace of a correct client, 120, can still be
+ * on its way. The platform delivers and counts them until the client answers the close.
+ */
+export const LATE_MESSAGES = SEAT_RATE.limit;
+/** What such a client costs its invite, so that it can restart the room twice at most. */
+export const FLOOD_ENTRIES = 10;
 /** New links and codes by request. A kick always gets one. */
 export const ROTATES = { limit: 5, ms: 10 * MINUTE };
 export const KNOCK_TICKETS = 3;

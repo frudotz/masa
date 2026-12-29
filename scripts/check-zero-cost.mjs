@@ -185,7 +185,8 @@ export function validateWrangler(config, file, cronAllowlist = approvedCron) {
       throw new Error('vars must be strings');
     if (
       Object.hasOwn(config.vars, 'ACCOUNT_SHARE') &&
-      !/^(?:0\.\d+|1)$/.test(config.vars.ACCOUNT_SHARE)
+      (!/^(?:0\.\d+|1)$/.test(config.vars.ACCOUNT_SHARE) ||
+        Number(config.vars.ACCOUNT_SHARE) === 0)
     )
       throw new Error('vars.ACCOUNT_SHARE must be above 0 and at most 1');
   }

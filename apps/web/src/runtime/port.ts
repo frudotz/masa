@@ -80,6 +80,8 @@ export function tableOf(
 export abstract class Port implements Game {
   view: View | null = null;
   events: Projection[] = [];
+  /** Chess only: every event since the match began. A reload replays them all. */
+  readonly past: Projection[] = [];
   /** The revision that `view` and `events` show. The match's own one can be ahead for a moment. */
   revision = 0;
   constructor(readonly table: Table) {}

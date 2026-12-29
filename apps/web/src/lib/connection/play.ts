@@ -245,6 +245,12 @@ export async function inRoom(
   }
 }
 
+/** The same for what the room itself has to do. It cannot while this device has no connection to it. */
+export const askRoom = (work: (runtime: Runtime) => boolean): Promise<void> =>
+  inRoom((runtime) => {
+    if (!work(runtime)) toastController.push(t('actNotHeard'), 'warn');
+  });
+
 /** What the buttons of a connection note do. */
 export async function noticeAction(action: NoticeAction): Promise<void> {
   if (action === 'reload') return window.location.reload();
@@ -270,7 +276,8 @@ export async function noticeAction(action: NoticeAction): Promise<void> {
         action === 'remove'
           ? room?.match?.stalled?.seats[0]
           : room?.waitingForSeat;
-      if (seat != null) runtime.removeSeat(seat);
+      if (seat != null && !runtime.removeSeat(seat))
+        toastController.push(t('actNotHeard'), 'warn');
     }
   });
 }

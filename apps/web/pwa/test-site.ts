@@ -38,6 +38,8 @@ export async function startSite() {
   const releases = new Map<string, Release>();
   const requests: string[] = [];
   const missing = new Set<string>();
+  /** Taken, but never answered. */
+  const stalled = new Set<string>();
   let offline = false;
   const server = createServer((request, response) => {
     const address = request.url ?? '/';
@@ -47,6 +49,7 @@ export async function startSite() {
       return;
     }
     const pathname = new URL(address, 'http://localhost').pathname;
+    if (stalled.has(pathname)) return;
     const base = pathname.startsWith('/masa/') ? '/masa/' : '/';
     const release = published.get(base);
     const relative = pathname.slice(base.length);
@@ -111,8 +114,12 @@ export async function startSite() {
             transform(source, id) {
               if (variant !== 'broken' || id !== join(web, 'src/main.ts'))
                 return;
+              const start =
+                'mount(isFramedByOthers() ? Framed : App, { target });';
+              if (!source.includes(start))
+                throw new Error('main.ts no longer starts the app this way');
               return source.replace(
-                'mount(App, { target });',
+                start,
                 'throw new Error("PWA test startup failure");',
               );
             },
@@ -152,6 +159,7 @@ export async function startSite() {
     service,
     requests,
     missing,
+    stalled,
     release,
     publish(built: Release) {
       published.set(built.base, built);
@@ -159,6 +167,7 @@ export async function startSite() {
     reset() {
       requests.length = 0;
       missing.clear();
+      stalled.clear();
       published.clear();
       offline = false;
     },

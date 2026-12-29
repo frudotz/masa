@@ -132,7 +132,35 @@ export class Transport {
   private cancelRepeat = () => {};
   private over = false;
 
-  constructor(private readonly options: TransportOptions) {}
+  private rtc: Rtc | null;
+  private mayRelay: boolean;
+
+  constructor(private readonly options: TransportOptions) {
+    this.rtc = options.rtc;
+    this.mayRelay = options.relay;
+  }
+
+  /** The player's choice has changed. Without `rtc` no seat may see this address any longer. */
+  choose({ rtc, relay }: Pick<TransportOptions, 'rtc' | 'relay'>): void {
+    const isNew = this.rtc === null;
+    this.rtc = rtc;
+    this.mayRelay = relay;
+    for (const peer of this.peers.values())
+      if (!rtc) {
+        const { link } = peer;
+        peer.link = null;
+        peer.soon = false;
+        peer.relay = true;
+        peer.cancel();
+        peer.cancelOffer();
+        peer.pendingOffer = null;
+        link?.close();
+      } else if (isNew) {
+        peer.redials = 0;
+        peer.dialled = 0;
+      }
+    this.update();
+  }
 
   path(seat: number): Path {
     return this.peers.get(seat)?.path ?? 'down';
@@ -145,8 +173,7 @@ export class Transport {
     const { view, open } = this.options.room;
     if (!view || !open) return { reason: 'room-offline' };
     if (this.isBlocked()) return this.blocked;
-    if (view.relay === 'off' || !this.options.relay)
-      return { reason: 'relay-off' };
+    if (view.relay === 'off' || !this.mayRelay) return { reason: 'relay-off' };
     // Not registered yet: the others could not read a frame from here.
     if (!this.relayKey(view.you)) return { reason: 'room-offline' };
     return this.relayKey(seat) ? null : { reason: 'peer-offline' };
@@ -191,7 +218,7 @@ export class Transport {
   signal(from: number, signal: Signal): void {
     const peer = this.peers.get(from);
     const { view } = this.options.room;
-    if (!peer || !view || !this.options.rtc) return;
+    if (!peer || !view || !this.rtc) return;
     if (signal.type === 'candidates') {
       if (peer.pendingOffer && peer.pendingOffer.candidates.length < 16)
         peer.pendingOffer.candidates.push(signal);
@@ -303,8 +330,10 @@ export class Transport {
   /** Best effort. A chat line never joins a game's queue or triggers a sync. */
   chat(seat: number, item: Item): boolean {
     const peer = this.peers.get(seat);
-    if (this.over || !peer || item.length + 2 > relayPayloadLimit(3))
-      return false;
+    const { length: seats = 2 } = this.options.room.view?.seats ?? [];
+    // A line that does not fit beside those for everybody else would wait for ever.
+    const limit = relayPayloadLimit(Math.max(1, seats - 1));
+    if (this.over || !peer || item.length + 2 > limit) return false;
     if (peer.path === 'direct') {
       if (!peer.link?.hasRoom || peer.later) return false;
       this.sendDirect(peer, [item]);
@@ -518,7 +547,7 @@ export class Transport {
         seat,
         link: null,
         current: false,
-        relay: this.options.rtc === null,
+        relay: this.rtc === null,
         soon: false,
         path: 'down',
         ident: '',
@@ -556,13 +585,14 @@ export class Transport {
   /** Guest only. An open link is kept if the hub still has it. */
   private dial(peer: Peer, connection: number): void {
     peer.dialled = connection;
-    if (!this.options.rtc) return;
+    if (!this.rtc) return;
     if (peer.link?.open) return peer.link.probe();
     this.connect(peer, newId(), 'guest');
   }
 
   private connect(peer: Peer, id: string, role: 'guest' | 'hub'): void {
-    const { rtc, clock, room, on } = this.options;
+    const { clock, room, on } = this.options;
+    const { rtc } = this;
     if (!rtc) return;
     const old = peer.link;
     peer.link = null;
@@ -710,15 +740,18 @@ export class Transport {
       .map(({ seat }) => seat)
       .filter((seat) => seat !== view.you && this.relayKey(seat));
     const limit = relayPayloadLimit(Math.max(1, everyone.length));
-    const small =
-      relayed.size > 1 &&
-      [...relayed.values()].flat().every((item) => item.length + 2 <= limit);
-    const queues = new Map(
-      [...relayed].map(([seat, items]) => [
-        seat,
-        pack(items, small ? limit : relayPayloadLimit(1)),
-      ]),
-    );
+    const packed = (most: number) =>
+      new Map([...relayed].map(([seat, items]) => [seat, pack(items, most)]));
+    // Whichever way takes fewer messages. In a full room a long item for everybody goes out as a few
+    // parts for all, and not as one message for each.
+    const shared = packed(limit);
+    const single = packed(relayPayloadLimit(1));
+    const counts = (all: ReadonlyMap<number, readonly Item[]>) =>
+      [...all.values()].map(({ length }) => length);
+    const queues =
+      Math.max(...counts(shared)) < counts(single).reduce((a, b) => a + b, 0)
+        ? shared
+        : single;
     while (queues.size > 0) {
       const round = new Map<number, Item>();
       for (const [seat, queue] of queues) {

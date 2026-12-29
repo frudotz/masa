@@ -29,6 +29,7 @@ NOT STATED in the pages read: that Workers Free never needs a payment method.
 | Charge per room | 36 | 55 | 94 | 20 s ASSUMED |
 | Charge per lease | 0 | 16 | 2 | 15.1 s ASSUMED |
 
+- Since 2026-12-29 one group of networks (one of 64, from a daily hash of the IPv4 address or IPv6 /48; only counters are stored) gets at most 10% of the day's rooms and first leases, and 20% including what already runs. At the default share that is 45 rooms and 93 leases. This keeps one address from taking the whole day. Several networks together still can: then online rooms stop until the next day, as this ADR accepts.
 - Refused and malformed requests cost quota too and are counted against the reserve.
 - If the Budget DO fails or the count is unknown: no new rooms, no new relay leases.
 - Days are UTC, as the provider's reset. Free limits do not carry over, so a month is at most 30 times a day.

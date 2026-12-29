@@ -42,13 +42,15 @@ type Candidate = { mask: number; meld: Meld; value: number };
 export type Plan = { melds: Meld[]; rest: number[]; score: number };
 
 /** Exact weighted packing on at most 22 physical ids. Reserve one discard if requested.
- * A required id takes priority, then a complete finish (even below 101), then score. */
+ * A required id takes priority, then a legal finish, then score.
+ * A raised opening minimum also applies to finishes. */
 export function solve(
   hand: readonly number[],
   wild: number,
   mode: 'sets' | 'pairs',
   reserve = false,
   required?: number,
+  setsMinimum = 101,
 ): Plan {
   if (hand.length > 22) throw new RangeError('Oversized rack');
   const byFace = Array<number>(52).fill(0);
@@ -121,7 +123,11 @@ export function solve(
     for (const bucket of byFirst)
       for (const c of bucket.values()) c.value += 1000 * c.meld.tiles.length;
     const finish = unpack(best(full, false));
-    if (finish.rest.length === 1) return finish;
+    if (
+      finish.rest.length === 1 &&
+      (setsMinimum <= 101 || finish.score >= setsMinimum)
+    )
+      return finish;
   }
   return plan;
 }

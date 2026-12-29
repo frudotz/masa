@@ -12,7 +12,12 @@ export type Usage = {
 type Pool = 'rooms' | 'relay';
 /** `room` creates one, `extend` prolongs one, `first` and `renew` are relay leases. */
 export type Kind = 'room' | 'extend' | 'first' | 'renew';
-export type Ledger = { readonly day: number } & Readonly<Record<Pool, Usage>>;
+export type Ledger = {
+  readonly day: number;
+  /** Blocks and leases by group of networks, see `groupOf`. No address and no hash of one. */
+  readonly networks: Readonly<Record<Pool, readonly number[]>>;
+} & Readonly<Record<Pool, Usage>>;
+export const NETWORKS = 64;
 
 /** Free plan per account and UTC day (R-01). 13,000 GB-s at 128 MB, in milliseconds. */
 export const LIMITS: Usage = {
@@ -51,6 +56,22 @@ const STOP: Readonly<Record<Kind, number>> = {
   renew: 95,
 };
 const CODES_STOP = 85;
+/**
+ * Percent of a pool that one group of networks may use, so that one address cannot take the day.
+ * What is running may go on after nothing new begins. At least a few in a tiny share.
+ */
+const NETWORK_STOP: Readonly<Record<Kind, number>> = {
+  room: 10,
+  extend: 20,
+  first: 10,
+  renew: 20,
+};
+const NETWORK_LEAST: Readonly<Record<Kind, number>> = {
+  room: 5,
+  extend: 10,
+  first: 5,
+  renew: 20,
+};
 const RELAY_WARNING = 70;
 
 export type Denied = {
@@ -82,14 +103,18 @@ const usage = (value: (key: keyof Usage) => number): Usage => ({
   activeMs: value('activeMs'),
 });
 const empty = usage(() => 0);
+const zeros: readonly number[] = Array<number>(NETWORKS).fill(0);
+const noNetworks = { rooms: zeros, relay: zeros };
 export const newLedger = (day: number): Ledger => ({
   day,
+  networks: noNetworks,
   rooms: empty,
   relay: empty,
 });
 /** Nothing left today. Written when the count was lost, so the service opens again tomorrow. */
 export const closedLedger = (day: number): Ledger => ({
   day,
+  networks: noNetworks,
   rooms: LIMITS,
   relay: LIMITS,
 });
@@ -104,14 +129,38 @@ export function parseShare(value: unknown): number {
 export const capacity = (pool: Pool, share: number): Usage =>
   usage((key) => Math.floor((LIMITS[key] * share * SPLIT[pool][key]) / 100));
 
+const poolOf = (kind: Kind): Pool =>
+  kind === 'first' || kind === 'renew' ? 'relay' : 'rooms';
+
+/** Blocks or leases that one group of networks may have before `kind` is refused. */
+export function networkLimit(kind: Kind, share: number): number {
+  const pool = poolOf(kind);
+  const cap = capacity(pool, share);
+  const total = Math.min(
+    ...keys
+      .filter((key) => COST[pool][key] > 0)
+      .map((key) => cap[key] / COST[pool][key]),
+  );
+  return Math.max(
+    NETWORK_LEAST[kind],
+    Math.floor((total * NETWORK_STOP[kind]) / 100),
+  );
+}
+
 export function parseLedger(value: unknown): Ledger | null {
   const ledger = value as Partial<Ledger> | null;
+  const isCount = (count: unknown) =>
+    Number.isSafeInteger(count) && Number(count) >= 0;
   const valid = (used: Usage | undefined) =>
-    keys.every(
-      (key) => Number.isSafeInteger(used?.[key]) && (used?.[key] ?? -1) >= 0,
-    );
+    keys.every((key) => isCount(used?.[key]));
+  const isGroups = (counts: unknown) =>
+    Array.isArray(counts) &&
+    counts.length === NETWORKS &&
+    counts.every(isCount);
   return ledger &&
     Number.isSafeInteger(ledger.day) &&
+    isGroups(ledger.networks?.rooms) &&
+    isGroups(ledger.networks?.relay) &&
     valid(ledger.rooms) &&
     valid(ledger.relay)
     ? (ledger as Ledger)
@@ -123,8 +172,9 @@ export function charge(
   ledger: Ledger,
   kind: Kind,
   share: number,
+  network: number | null = null,
 ): { readonly ledger: Ledger; readonly reserved: Reserved } | null {
-  const pool: Pool = kind === 'first' || kind === 'renew' ? 'relay' : 'rooms';
+  const pool = poolOf(kind);
   const reached = (of: Pool, state: Ledger, percent: number) => {
     const cap = capacity(of, share);
     return keys.some(
@@ -138,7 +188,13 @@ export function charge(
     keys.some((key) => next[key] > cap[key])
   )
     return null;
-  const after = { ...ledger, [pool]: next };
+  let { networks } = ledger;
+  if (network !== null) {
+    const used = networks[pool][network]!;
+    if (used >= networkLimit(kind, share)) return null;
+    networks = { ...networks, [pool]: networks[pool].with(network, used + 1) };
+  }
+  const after = { ...ledger, networks, [pool]: next };
   return {
     ledger: after,
     reserved: {

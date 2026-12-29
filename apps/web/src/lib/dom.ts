@@ -31,3 +31,14 @@ export function clockTime(at: number | null, locale: string): string {
         minute: '2-digit',
       }).format(at);
 }
+
+/** Whether a page of another origin shows this one inside itself. */
+export function isFramedByOthers(page: Window = window): boolean {
+  if (page.top === page || !page.top) return false;
+  try {
+    return page.top.location.origin !== page.location.origin;
+  } catch {
+    // Only the address of a foreign page cannot be read.
+    return true;
+  }
+}

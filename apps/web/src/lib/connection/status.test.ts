@@ -230,6 +230,9 @@ test('at the door: waiting and refused are not the same as removed', () => {
     'refused',
   );
   expect(doorState(at({ service: stopped('removed') }))).toBeNull();
+  expect(doorState(at({ service: stopped('unanswered'), seats: [] }))).toBe(
+    'unanswered',
+  );
 });
 
 test('every refusal of a table has a message', () => {

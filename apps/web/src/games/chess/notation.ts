@@ -59,6 +59,28 @@ export function writeMove(
   );
 }
 
+/** Every move of a match from its first one, as `writeMove` writes it. */
+export function writeGame(
+  events: readonly ChessEvent[],
+  letters: string,
+): { white: boolean; text: string }[] {
+  const written = [];
+  let view = chess.project(
+    chess.create({ players: ['white', 'black'] }, null),
+    { kind: 'player', playerId: 'white' },
+  );
+  for (const event of events) {
+    const after = follow(view, event);
+    if (event.action.type === 'move')
+      written.push({
+        white: view.turn === 0,
+        text: writeMove(view, after, event.action, letters),
+      });
+    view = after;
+  }
+  return written;
+}
+
 /** The next view after an event, by the game's own rules. */
 export const follow = (view: ChessView, event: ChessEvent): ChessView =>
   chess.reduceView(view, event, 0);

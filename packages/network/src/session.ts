@@ -57,23 +57,47 @@ const GREET = { ms: 2_000, most: 32_000 };
 /** Evidence from the room that waits for the stored match. */
 const EARLY = 16;
 const AGREE_MS = 15_000;
+/** After a fast match over the relay a page may hold its messages back for a whole minute. */
+const AGREE_RELAY_MS = 75_000;
 const NAME_LENGTH = 24;
+/**
+ * What one seat may have waiting here, with what each item and each packet costs besides its bytes.
+ * A stored match of an honest hub comes in packets that are nearly full. Whatever is dropped is
+ * asked for again like anything else that got lost.
+ */
+const WAITING = { bytes: 8 * 1_048_576, item: 256, packet: 1_024 };
 /** Time for the guests to open a match that the owner could not store. */
 const REOPEN_MS = 1500;
 
-export type SessionOptions = {
+export type SessionNotice =
+  /** The START was not agreed in time. It can be asked for again. */
+  | 'start-timeout'
+  /** The room refused a change because there were too many. */
+  | 'rate';
+
+/** Without `rtc` the browser's own is used. Null never connects directly. */
+export type LinkChoice = {
+  readonly rtc?: Rtc | null;
+  /** The player's own choice, see the settings screen. */
+  readonly relay?: boolean;
+};
+const linkOf = ({ rtc, relay = true }: LinkChoice) => ({
+  rtc: rtc === undefined ? { RTCPeerConnection, iceServers: STUN } : rtc,
+  relay,
+});
+
+export type SessionOptions = LinkChoice & {
   readonly service: string;
   readonly onChat?: (line: ChatLine | null) => void;
+  /** Something the player asked for came to nothing, and no snapshot shows it. */
+  readonly onNotice?: (notice: SessionNotice) => void;
   /** Rules of a match, or null if this browser does not know the game or its settings. */
   readonly game: (
     start: Start,
     seat: number,
     seats: readonly number[],
   ) => Game | null;
-  /** The player's own choice, see the settings screen. */
-  readonly relay?: boolean;
   /** Replaceable for tests. Everything defaults to the browser. */
-  readonly rtc?: Rtc | null;
   readonly database?: Database;
   readonly clock?: Clock;
   readonly locks?: Pick<LockManager, 'request'>;
@@ -90,6 +114,8 @@ export type SessionSeat = {
   readonly role: 'host' | 'guest';
   readonly ready: boolean;
   readonly connected: boolean;
+  /** Not reached yet since this player came or this page was opened. Nothing got lost. */
+  readonly joining: boolean;
   readonly isLocal: boolean;
 };
 export type SessionSnapshot = {
@@ -105,6 +131,8 @@ export type SessionSnapshot = {
   /** For the owner, until the page is reloaded. */
   readonly invite: Invite | null;
   readonly knocks: readonly Knock[];
+  /** The code this visitor came with, if any. */
+  readonly code: string | null;
   /** Set while the owner has not answered this visitor's knock. */
   readonly knockUntil: number | null;
   /** Nobody else can join. */
@@ -113,6 +141,10 @@ export type SessionSnapshot = {
   readonly settings: Json;
   readonly seats: readonly SessionSeat[];
   readonly waitingForSeat: number | null;
+  /** The owner has asked for the start, and not everybody has agreed yet. */
+  readonly starting: boolean;
+  /** The others play a match that began without this seat. */
+  readonly visiting: boolean;
   /** Whether the room service is reachable. A direct match goes on without it. */
   readonly service: RoomStatus | null;
   /** Why a seat cannot be reached, and what is left to do. */
@@ -157,8 +189,19 @@ export type StartError = 'not-owner' | 'not-ready' | 'match-running';
 
 const RETURN_ONLY_MS = 30_000;
 const note = (value: Json): Item => canonicalBytes(value);
-const cleanName = (name: string) =>
-  name.normalize('NFC').trim().slice(0, NAME_LENGTH).trim();
+/** Nothing of this can be seen, and the room refuses a name that has it. */
+const UNSEEN =
+  /[\u034f\p{Cc}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\u00ad\u061c\u115f\u1160\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0\ufff9-\ufffb]/gu;
+/** As the room wants it. A character that does not fit is left out, never cut in half. */
+function cleanName(name: string): string {
+  const text = name.replace(/\s+/g, ' ').replace(UNSEEN, '').normalize('NFC');
+  let short = '';
+  for (const { segment } of new Intl.Segmenter().segment(text.trim())) {
+    if (short.length + segment.length > NAME_LENGTH) break;
+    short += segment;
+  }
+  return short.trim();
+}
 const { subtle } = globalThis.crypto;
 
 /**
@@ -169,7 +212,7 @@ export class Session {
   match: Match | null = null;
   private readonly deps: RoomDeps;
   private readonly clock: Clock;
-  private readonly rtc: Rtc | null;
+  private link: { readonly rtc: Rtc | null; readonly relay: boolean };
   private readonly database: Database;
   private readonly listeners = new Set<(snapshot: SessionSnapshot) => void>();
   private client: RoomClient | null = null;
@@ -188,6 +231,10 @@ export class Session {
   private matchId: string | null = null;
   private serial: Promise<unknown> = Promise.resolve();
   private snapshot: SessionSnapshot;
+  /** Seats this page has reached since their player came. */
+  private readonly arrived = new Set<number>();
+  /** The table before a reload, until the room says whether it is still wanted. */
+  private kept: Terms | null = null;
   private readonly unlinkedSince = new Map<number, number>();
   private cancelReport = () => {};
   private cancelChoice = () => {};
@@ -216,10 +263,7 @@ export class Session {
   constructor(private readonly options: SessionOptions) {
     this.clock = options.clock ?? systemClock;
     this.database = options.database ?? new Database(indexedDB);
-    this.rtc =
-      options.rtc === undefined
-        ? { RTCPeerConnection, iceServers: STUN }
-        : options.rtc;
+    this.link = linkOf(options);
     this.deps = {
       service: options.service,
       seats: seatStore(this.database),
@@ -272,25 +316,38 @@ export class Session {
     return this.join({ room: input.roomId, secret: input.secret }, input);
   }
 
-  /** After a reload: takes the last seat again, with its match. False if there is none. */
-  async resume(room: string | null = null): Promise<boolean> {
+  /**
+   * After a reload: takes the last seat again, with its match. False if there is none. `table` gives
+   * what an owner had on the table of a room. It counts only while no match has begun.
+   */
+  async resume(
+    room: string | null = null,
+    table?: (room: string) => Promise<Terms | null>,
+  ): Promise<boolean> {
     this.reset();
     const client = await RoomClient.resume(this.deps, room, this.hear);
-    if (client) this.enter(client);
-    return client !== null;
+    if (!client) return false;
+    this.enter(client);
+    const kept = await table?.(client.room).catch(() => null);
+    if (kept && this.client === client) {
+      this.kept = kept;
+      this.follow();
+    }
+    return true;
   }
 
-  admit(knock: string, accept: boolean): void {
-    this.client?.send({ type: 'admit', knock, accept });
+  /** These say false if the room cannot hear it now. Nothing is kept for later. */
+  admit(knock: string, accept: boolean): boolean {
+    return this.client?.send({ type: 'admit', knock, accept }) ?? false;
   }
-  removeSeat(seat: number): void {
-    this.client?.send({ type: 'kick', seat });
+  removeSeat(seat: number): boolean {
+    return this.client?.send({ type: 'kick', seat }) ?? false;
   }
-  lock(locked: boolean): void {
-    this.client?.send({ type: 'lock', locked });
+  lock(locked: boolean): boolean {
+    return this.client?.send({ type: 'lock', locked }) ?? false;
   }
-  rotateInvite(): void {
-    this.client?.send({ type: 'rotate' });
+  rotateInvite(): boolean {
+    return this.client?.send({ type: 'rotate' }) ?? false;
   }
 
   setGame(terms: Terms): void {
@@ -370,6 +427,12 @@ export class Session {
     this.requestRemoval();
     this.publish();
     return true;
+  }
+
+  /** The player's choice of connection has changed. It holds at once, also for an open table. */
+  chooseLink(choice: LinkChoice): void {
+    this.link = linkOf(choice);
+    this.transport?.choose(this.link);
   }
 
   retryConnection(): void {
@@ -456,8 +519,7 @@ export class Session {
     this.client = client;
     this.transport = new Transport({
       room: client,
-      rtc: this.rtc,
-      relay: this.options.relay ?? true,
+      ...this.link,
       clock: this.clock,
       on: {
         linked: (seat) => this.linked(seat),
@@ -505,6 +567,8 @@ export class Session {
     this.client = null;
     this.transport = null;
     this.table = null;
+    this.kept = null;
+    this.arrived.clear();
     this.ready.clear();
     this.accepted = null;
     this.wasQuiet = false;
@@ -543,6 +607,7 @@ export class Session {
         return;
       case 'failure':
         transport.failed(event.failure);
+        if (event.failure.code === 'rate') this.options.onNotice?.('rate');
         if (event.failure.code === 'unavailable')
           void this.match?.repeatReports();
         if (
@@ -592,6 +657,9 @@ export class Session {
         this.tell(!this.isOwner);
       }
       transport.update();
+      for (const seat of this.arrived)
+        if (!view.seats.some((item) => item.seat === seat))
+          this.arrived.delete(seat);
       // Before the match hears of a new absence: the choice was about the last one.
       const { choice, accepted } = this;
       if (
@@ -608,6 +676,12 @@ export class Session {
       if (this.matchId === null) {
         this.matchId = view.match.id;
         this.open(null);
+      }
+      const { kept } = this;
+      if (kept) {
+        this.kept = null;
+        if (!this.table && !this.match && view.match.start === null)
+          this.setGame(kept);
       }
       if (this.starting) this.propose();
       this.requestRemoval();
@@ -654,6 +728,7 @@ export class Session {
   }
 
   private linked(seat: number): void {
+    this.arrived.add(seat);
     this.greeted.delete(seat);
     this.stopSearch();
     this.unmet.add(seat);
@@ -756,7 +831,7 @@ export class Session {
   private items(from: number, batch: readonly Item[]): void {
     // Dispatch game items first, even if a sender put chat first on the wire.
     const items = batch.filter((item) => item[0] !== CHAT);
-    if (items.length) this.gameItems(from, items);
+    if (items.length) this.queueItems(from, items);
     if (items.length === batch.length) return;
     let left = 8;
     for (const item of batch) {
@@ -766,11 +841,32 @@ export class Session {
     }
   }
 
-  private gameItems(from: number, items: readonly Item[]): void {
+  /** Bytes of each seat that wait for the match or for the agreement on START. */
+  private readonly waiting = new Map<number, number>();
+
+  /** A direct link brings items faster than they can be checked, and nothing else holds them back. */
+  private queueItems(from: number, items: readonly Item[]): void {
+    const { waiting } = this;
+    const cost = items.reduce(
+      (sum, { length }) => sum + length + WAITING.item,
+      WAITING.packet,
+    );
+    const before = waiting.get(from) ?? 0;
+    if (before + cost > WAITING.bytes) return;
+    waiting.set(from, before + cost);
+    const done = () => {
+      const left = waiting.get(from)! - cost;
+      if (left > 0) waiting.set(from, left);
+      else waiting.delete(from);
+    };
+    this.gameItems(from, items).then(done, done);
+  }
+
+  /** Resolves when none of these items waits any more. */
+  private gameItems(from: number, items: readonly Item[]): Promise<unknown> {
     if (this.match) {
       if (items.some((item) => readNote(item)?.['hello'])) this.greet(from);
-      void this.match.items(from, items);
-      return;
+      return this.match.items(from, items);
     }
     for (const item of items)
       try {
@@ -778,6 +874,7 @@ export class Session {
       } catch {
         // Not a value that a correct page would send. The next items still count.
       }
+    return this.serial;
   }
   private certificate: Item | null = null;
 
@@ -841,12 +938,18 @@ export class Session {
     this.stopStart();
     this.starting = true;
     this.renewed = false;
-    this.cancelStart = this.clock.after(AGREE_MS, () => {
+    const isRelayed = this.view?.seats.some(
+      ({ seat }) => this.transport?.path(seat) === 'relay',
+    );
+    const wait = isRelayed ? AGREE_RELAY_MS : AGREE_MS;
+    this.cancelStart = this.clock.after(wait, () => {
       if (this.isCertified) return;
       this.stopStart();
       this.publish();
+      this.options.onNotice?.('start-timeout');
     });
     this.propose();
+    this.publish();
   }
 
   private stopStart(): void {
@@ -1174,12 +1277,13 @@ export class Session {
               : 'playing',
       room: client?.room ?? null,
       invite: client?.invite ?? null,
-      knocks: view?.knocks ?? [],
+      knocks: client?.knocks ?? [],
+      code: client?.code ?? null,
       knockUntil: client?.knockUntil ?? null,
       locked: view?.locked ?? false,
       gameId: this.table?.game ?? this.match?.game ?? null,
       settings: this.table?.terms.settings ?? null,
-      seats: (view?.seats ?? []).map(({ seat, name, online }) => ({
+      seats: (view?.seats ?? []).map(({ seat, name, online, connection }) => ({
         id: 'seat-' + seat,
         seat,
         name,
@@ -1190,9 +1294,19 @@ export class Session {
         connected:
           seat === view!.you ||
           (others.includes(seat) ? this.isLinked(seat) : online),
+        joining:
+          seat !== view!.you &&
+          !this.arrived.has(seat) &&
+          (connection === 0 ||
+            (online && others.includes(seat) && !this.isLinked(seat))),
         isLocal: seat === view!.you,
       })),
       waitingForSeat: absent,
+      starting: this.starting && !this.match,
+      visiting:
+        !this.match &&
+        !!view?.match.start &&
+        view.match.epoch?.members.includes(view.you) === false,
       service: status,
       obstacle: obstacle && { ...obstacle, ways: ['retry', 'manual', 'local'] },
       match: this.match && state && this.describeMatch(this.match),
@@ -1259,6 +1373,12 @@ function isTable(value: Json | undefined): value is Terms & {
   if (typeof value !== 'object' || value === null || Array.isArray(value))
     return false;
   const { game, rules, information, ready } = value as Record<string, Json>;
+  try {
+    // START needs this form. Without its limit on depth the snapshot could not be compared.
+    canonical(value);
+  } catch {
+    return false;
+  }
   return (
     typeof game === 'string' &&
     typeof rules === 'number' &&

@@ -15,7 +15,7 @@ Order of paths, each shown to the user by name:
 - One DO per room, hibernating sockets. The DO routes by seat and never parses game payloads. The host sends a broadcast once; the DO fans out, because outgoing messages are free.
 - No rows are written per message. Counters live in the socket attachment and survive hibernation.
 - Payloads are encrypted per recipient (R-07): a fresh ECDH P-256 key per connection generation, separate from the signing key and announced in the signed roster; HKDF-SHA256 bound to room, epoch and seats; AES-256-GCM with a counter nonce never reused under one key. A broadcast is one frame of `6 + guests x (payload + 30)` bytes. A shared group key would be smaller but needs rekeying at every member change. So hands do not appear in server memory or logs in clear. This does not protect against a malicious signaling service, which is trusted for identity (ADR-0004).
-- Turn-based reliable messages only. No previews, drawing, physics or voice over the relay. At most 4 KiB per frame, which leaves 1,333 bytes for a broadcast to three guests.
+- Turn-based reliable messages only. No previews, drawing, physics or voice over the relay. At most 4 KiB per frame, which leaves 1,333 bytes for a broadcast to three guests and 788 for one to five. A room has six seats, for the largest game (raised from four on 2026-12-29; no quota changed, `docs/qa/Q-02c-online.md`).
 - The certificate of the last move is sent at once, or with the next proposal if that is already waiting. No timer decides this.
 - Relay starts only after direct setup failed, and a room returns to direct when ICE succeeds later.
 

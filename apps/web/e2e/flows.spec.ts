@@ -76,6 +76,18 @@ test.describe('Ways through the site', () => {
     await board.locator('.piece[data-square="52"]').click();
     await board.locator('[data-target="36"]').click();
     await expect(page.getByTestId('turn')).toHaveText(first);
+
+    // The match goes on after a reload, and so does its move list.
+    const moves = page.getByRole('list', { name: 'Hamleler' });
+    await expect(moves.getByRole('listitem')).toHaveText(['1. e4 e5']);
+    await page.reload();
+    await expect(moves.getByRole('listitem')).toHaveText(['1. e4 e5']);
+    await board.locator('.piece[data-square="6"]').click();
+    await board.locator('[data-target="21"]').click();
+    await expect(moves.getByRole('listitem')).toHaveText([
+      '1. e4 e5',
+      '2. Af3',
+    ]);
   });
 
   test('a pawn that arrives becomes the piece the player names', async ({

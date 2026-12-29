@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { hashOf, startLab, token } from '../test/lab';
+import { hashOf, ORIGIN, startLab, token } from '../test/lab';
 import type { Client, Lab } from '../test/lab';
 import { guest, seen } from '../test/rules';
 
@@ -156,7 +156,7 @@ describe('admission', () => {
     const seats = replies.flatMap(({ status, body }) =>
       status === 200 ? [body.seat] : [],
     );
-    expect(seats.sort()).toEqual([1, 2, 3]);
+    expect(seats.sort()).toEqual([1, 2, 3, 4, 5]);
   });
 
   test('a repeated join returns the same seat', async () => {
@@ -577,7 +577,7 @@ describe('hostile input', () => {
       '['.repeat(9_000),
       { type: 'leave', extra: 1 },
       { type: 'missing', seat: -1 },
-      { type: 'missing', seat: 4 },
+      { type: 'missing', seat: 6 },
       { type: 'description', to: 0, kind: 'offer', sdp: 'x' },
       {
         type: 'description',
@@ -690,6 +690,41 @@ test('nothing secret is stored, attached or logged in clear', async () => {
   // The probe itself works: the public name is stored, and the runtime did log.
   expect(stored).toContain('Guest 1');
   expect(own.logged.length).toBeGreaterThan(0);
+});
+
+test('a separate Pages origin needs configuration for both create and connect', async () => {
+  const Origin = 'https://example.github.io';
+  const request = {
+    method: 'POST',
+    headers: { Origin },
+    body: JSON.stringify(guest().body),
+  };
+  const denied = await lab.fetch('/v1/create', request);
+  expect(denied.status).toBe(403);
+  expect(denied.headers.has('Access-Control-Allow-Origin')).toBe(false);
+  // The lab's usual fetch helper always adds an Origin.
+  const missing = await lab.mf.dispatchFetch(ORIGIN + '/v1/create', {
+    method: request.method,
+    body: request.body,
+  });
+  expect(missing.status).toBe(403);
+  const configured = await startLab({ vars: { ALLOWED_ORIGINS: Origin } });
+  try {
+    const response = await configured.fetch('/v1/create', request);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(Origin);
+    expect(response.headers.get('Vary')).toBe('Origin');
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    const { room, ticket } = (await response.json()) as {
+      room: string;
+      ticket: string;
+    };
+    expect((await configured.upgrade(room, ticket, { Origin })).status).toBe(
+      101,
+    );
+  } finally {
+    await configured.stop();
+  }
 });
 
 test('health tells nothing about rooms and calls no object', async () => {

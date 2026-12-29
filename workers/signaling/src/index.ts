@@ -4,7 +4,7 @@ import { dayOf } from './ledger';
 import type { Denied } from './ledger';
 import { HTTP_BODY_BYTES } from './limits';
 import { isCreate, isJoin, isKnock, isResume, PROTOCOL } from './messages';
-import { networkOf } from './network';
+import { groupOf, networkOf } from './network';
 import type { Refused, TooOften } from './room';
 import { randomBase32, sha256 } from './secrets';
 
@@ -43,11 +43,12 @@ function allowed(origin: string | null, url: URL, env: Env): origin is string {
   );
 }
 
+const addressOf = (request: Request): string =>
+  request.headers.get('CF-Connecting-IP') ?? '';
+
 /** For the platform's rate limiter only, and never stored. */
-function clientKey(request: Request): Promise<string> {
-  const network = networkOf(request.headers.get('CF-Connecting-IP') ?? '');
-  return sha256(`${dayOf(Date.now())} ${network}`);
-}
+const clientKey = (request: Request): Promise<string> =>
+  sha256(`${dayOf(Date.now())} ${networkOf(addressOf(request))}`);
 
 async function limited(rate: RateLimit, request: Request): Promise<boolean> {
   return !(await rate.limit({ key: await clientKey(request) })).success;
@@ -74,7 +75,8 @@ async function enter(
   if (path === '/v1/create' && isCreate(input)) {
     if (await limited(env.CREATE_RATE, request)) return tooOften;
     const room = randomBase32(24);
-    return env.ROOMS.getByName(room).create(room, input);
+    const network = await groupOf(addressOf(request), dayOf(Date.now()));
+    return env.ROOMS.getByName(room).create(room, input, network);
   }
   if (path === '/v1/resume' && isResume(input)) {
     if (await limited(env.ENTER_RATE, request)) return tooOften;

@@ -6,6 +6,8 @@ export interface MatchFrame {
   readonly seat: number | null;
   readonly events: readonly TableEvent<unknown>[];
   readonly busy: boolean;
+  /** Every event of the match, if the runtime keeps them. */
+  readonly past?: readonly unknown[];
 }
 
 /**

@@ -540,6 +540,47 @@ for (const base of ['/', '/masa/'] as const satisfies readonly Base[]) {
       await warm(page, a);
     });
 
+    test('a first install that was cut short is tried once more', async ({
+      page,
+    }) => {
+      const a = await site.release(base, 'A');
+      site.publish(a);
+      const font = base + a.shell.find((path) => path.endsWith('.woff2'))!;
+      site.missing.add(font);
+      await page.addInitScript(() => {
+        const { serviceWorker } = navigator;
+        const register = serviceWorker.register.bind(serviceWorker);
+        serviceWorker.register = async (...args) => {
+          const registration = await register(...args);
+          const worker = registration.installing;
+          worker?.addEventListener('statechange', () => {
+            document.documentElement.dataset['first'] ??= worker.state;
+          });
+          return registration;
+        };
+      });
+      await home(page, a);
+      await expect(page.locator('html')).toHaveAttribute(
+        'data-first',
+        'redundant',
+      );
+      site.missing.delete(font);
+      await warm(page, a);
+    });
+
+    test('a request that gets no answer opens the stored page', async ({
+      page,
+    }) => {
+      const a = await site.release(base, 'A');
+      site.publish(a);
+      await home(page, a);
+      await warm(page, a);
+      await controlled(page);
+      site.stalled.add(base + 'play/chess');
+      await page.goto(site.origin + base + 'play/chess', { timeout: 12_000 });
+      await expect(page.getByTestId('room-start')).toBeVisible();
+    });
+
     test('a rejected runtime cache write still delivers a playable game', async ({
       page,
     }) => {

@@ -73,7 +73,7 @@ async function negotiate(host: Client, other: Client): Promise<void> {
   );
 }
 
-test.each([2, 3, 4])('a room with %i seats', async (size) => {
+test.each([2, 3, 4, 5, 6])('a room with %i seats', async (size) => {
   // The first room of a day also creates tables or removes old codes. Keep that out.
   await lab.create();
   await lab.advance(86_400_000);
@@ -145,6 +145,41 @@ async function agreed(seats: readonly Client[]) {
   await seen(seats, ({ view }) => view.match.start === start.hash);
   return start;
 }
+
+test('hibernation preserves the rows charged for cleanup alarms', async () => {
+  await lab.create(); // Exclude first-use ledger setup.
+  const lifecycle = async (evict: boolean) => {
+    await lab.counts();
+    const { body, resume } = await lab.create();
+    const { room } = body;
+    if (evict) await lab.evict(room);
+    const host = await lab.connect(room, body.ticket, resume);
+    await host.until(() => true);
+    await lab.advance(30 * 60_000);
+    await lab.alarm(room);
+    await expect
+      .poll(async () => (await lab.room(room)).alarm)
+      .toBeGreaterThan(lab.now() + 60 * 60_000);
+    if (evict) await lab.evict(room);
+    host.drop();
+    await lab.gone(room);
+    await expect
+      .poll(async () => (await lab.room(room)).alarm)
+      .toBeLessThan(lab.now() + 60 * 60_000);
+    if (evict) await lab.evict(room);
+    const back = await host.reconnect();
+    back.send({ type: 'lock', locked: true });
+    await back.until((view) => view.locked);
+    const rows = JSON.parse((await lab.room(room)).rows[0]!).allowance.rows;
+    const measured = await lab.counts();
+    expect(rows).toBeGreaterThanOrEqual(measured.rows + measured.budgetRows);
+    back.drop();
+    await lab.gone(room);
+    return rows;
+  };
+  const warm = await lifecycle(false);
+  expect(await lifecycle(true)).toBe(warm);
+});
 
 test('joining by code instead of by link', async () => {
   const { body } = await lab.create();
@@ -219,7 +254,7 @@ test('what an attacker can cause with one action', async () => {
 });
 
 /** ADR-0003 traffic of a guest move: proposal, votes and certificate over the relay. */
-test.each([2, 3, 4])(
+test.each([2, 3, 4, 5, 6])(
   'a relayed match with %i seats',
   async (size) => {
     const moves = 150;

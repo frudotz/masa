@@ -19,9 +19,9 @@ table.close();
 ```
 
 - Use `backgammon`, `chess`, `checkers` and `fleet` for two seats, `race-board` for two to four,
-  `color-cards` for two to six locally, `okey`, `okey-101` or `batak` for exactly four locally (people and bots in any order)
+  `color-cards` for two to six, `okey`, `okey-101` or `batak` for exactly four locally (people and bots in any order)
   and for two to four people online, `pisti` for two or exactly four locally and for two to four people
-  online. The room service allows at most four.
+  online. A room has six seats, for the largest game.
 - Omit `bot` for a human. Any local combination works. Bots wait `thinkMs` (default
   350 ms) and choose from their own projection. Local games construct no Session.
   `restoreLocal()` returns whether a saved table exists. Starting another local
@@ -54,6 +54,7 @@ table.close();
 
 Create separate instances in separate browser profiles. Supply the room service
 origin without a trailing slash. The transport tries direct links before capped relay.
+Call `relink()` when the choice behind the `link` option changes: an open room follows it at once.
 Online bots exist only in Okey, 101, Batak and Pişti, see below.
 
 ```ts
@@ -125,7 +126,7 @@ The client cannot declare that rival's timeout. No new server timer is introduce
   host cannot show one rule and start another. What remains is a change that arrives just before the
   press: it is agreed to as shown, like a change of game. Every device then replays moves, points and
   winners under the signed rules. A saved match without options loads with the defaults. After a host
-  reloads in a lobby the table is empty, as before, and the host chooses game and rules again.
+  reloads in a lobby the page puts its own stored table back, and a guest who was ready still is.
 - Batak in pairs lays one hand open. Its owner finds exactly their own cards in it. The others check
   that it can be a hand of this deal, and take its cards out of what the closed hands may hold.
   Only the bidder may play it, and it leaves card by card.

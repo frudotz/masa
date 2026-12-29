@@ -93,7 +93,7 @@ export const playBoard = (page: Page): Promise<number> =>
 
 /** What a player of the fleet can press. Small squares are aimed at first. */
 export const FLEET_OFFERS =
-  '[data-testid="fleet-ready"]:enabled, [data-testid="fleet-fire"], [data-testid="target-sea"]:not(:has([data-testid="fleet-fire"])) [data-cell]';
+  '[data-testid="fleet-ready"]:enabled, [data-testid="fleet-fire"], [data-testid="screen-table"]:not(:has([data-testid="fleet-fire"])) [data-testid="target-sea"] [data-cell]';
 /** Shoots along a fixed pattern. */
 export const playFleet = (page: Page): Promise<number> =>
   playOn(page, FLEET_OFFERS, (count, turn) => (turn * 7 + 3) % count);

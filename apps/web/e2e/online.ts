@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect } from '@playwright/test';
-import type { Browser, Page } from '@playwright/test';
+import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { build } from 'vite';
 import { startLab } from '../../../workers/signaling/test/lab';
 
@@ -22,7 +22,7 @@ const TYPES: Readonly<Record<string, string>> = {
   '.woff2': 'font/woff2',
 };
 
-export async function startProduct() {
+export async function startProduct(rate = 1_000) {
   const output = mkdtempSync(join(tmpdir(), 'masa-online-'));
   const server = createServer((request, response) => {
     const path = normalize(new URL(request.url!, 'http://x').pathname);
@@ -47,8 +47,8 @@ export async function startProduct() {
   );
   const site = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   // All players of a file share one address and open more rooms a minute than a home does. The real
-  // limits are tested with the service itself.
-  const lab = await startLab({ vars: { ALLOWED_ORIGINS: site }, rate: 1_000 });
+  // limits are tested with the service itself, and with one full room.
+  const lab = await startLab({ vars: { ALLOWED_ORIGINS: site }, rate });
   const service = (await lab.mf.ready).origin;
   process.env['VITE_ROOM_SERVICE'] = service;
   try {
@@ -83,6 +83,19 @@ export interface Player {
   close(): Promise<void>;
 }
 
+/**
+ * Players on one computer find each other without a STUN server, and no test may ask one outside.
+ * Every context that enters a room needs this.
+ */
+export const stayLocal = (context: BrowserContext) =>
+  context.addInitScript(() => {
+    globalThis.RTCPeerConnection = class extends RTCPeerConnection {
+      constructor(configuration?: RTCConfiguration) {
+        super({ ...configuration, iceServers: [] });
+      }
+    };
+  });
+
 /** One browser context: its own storage, so another person. */
 export async function player(
   browser: Browser,
@@ -95,6 +108,7 @@ export async function player(
     locale: 'tr-TR',
     serviceWorkers,
   });
+  await stayLocal(context);
   await context.addInitScript(() => {
     // Reading the real clipboard needs a permission that only Chromium can be given.
     Object.defineProperty(navigator, 'clipboard', {
@@ -153,8 +167,9 @@ export async function begin(
 ): Promise<void> {
   await guest.getByTestId('room-ready').click();
   await host.getByTestId('room-start').click();
+  // After a match played at test speed the relay holds messages back until the minute is over.
   for (const page of [host, guest])
-    await expect(page.getByTestId(board)).toBeVisible(CONNECT);
+    await expect(page.getByTestId(board)).toBeVisible({ timeout: 80_000 });
 }
 
 const OFFERS =

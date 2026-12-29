@@ -39,6 +39,7 @@ test.each([
   [{ vars: { BINDING: 'value' } }, 'vars'],
   [{ vars: { RELAY: { nested: true } } }, 'vars must be strings'],
   [{ vars: { ACCOUNT_SHARE: '2' } }, 'vars.ACCOUNT_SHARE'],
+  [{ vars: { ACCOUNT_SHARE: '0.00' } }, 'vars.ACCOUNT_SHARE'],
   [{ vars: { ACCOUNT_SHARE: '' } }, 'vars.ACCOUNT_SHARE'],
   [{ observability: { enabled: true } }, 'observability must be off'],
   [{ observability: {} }, 'observability must be off'],

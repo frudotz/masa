@@ -399,7 +399,10 @@ test('what a closed rack can cost', () => {
 
 test('a counted hand: what a guest checks, and what stays the word of the dealer', async () => {
   const checked = new Set<string>();
-  const wanted = ['winner', 'own', 'closed', 'opened', 'last hand'];
+  const wanted = [
+    ...['winner', 'own', 'closed', 'opened', 'last hand'],
+    'another sum',
+  ];
   for (let i = 0; i < 12 && checked.size < wanted.length; i++) {
     const game = await deal('okey-101', 2, i % 4);
     while (!game.table.end) {
@@ -437,11 +440,26 @@ test('a counted hand: what a guest checks, and what stays the word of the dealer
             const charge = points[seat]! - table.fines[seat]!;
             expect(await say(seat, -charge - 1)).toBe(false);
             expect(await say(seat, 5000)).toBe(false);
+            // Text and lists count as numbers in a subtraction, but join in a sum.
+            for (const odd of [String(points[seat]), [points[seat]]]) {
+              const before = scores[seat]! - points[seat]!;
+              const joined = (before + (odd as string)) as unknown as number;
+              expect(
+                await judge(game, next, {
+                  result: {
+                    ...result,
+                    points: points.with(seat, odd as never),
+                  },
+                  scores: scores.with(seat, joined),
+                }),
+              ).toBe(false);
+            }
             if (table.sizes[seat]! > 3 && charge > 20) {
               const near = await Promise.all(
                 [-4, -2, 2, 4].map((by) => say(seat, by)),
               );
-              expect(near).toContain(true);
+              // Late in a hand so few tiles are unseen that there may be no other sum.
+              if (near.includes(true)) checked.add('another sum');
             }
           }
           checked.add(kind);

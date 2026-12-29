@@ -1,4 +1,6 @@
-name = "masa-static"
+name = "masa"
+workers_dev = true
+preview_urls = false
 compatibility_date = "2026-12-28"
 
 [assets]

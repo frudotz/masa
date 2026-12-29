@@ -47,6 +47,8 @@ export type Allowance = {
 export type RoomState = {
   readonly id: string;
   readonly created: number;
+  /** Group of the network it was created from, which its blocks are counted for. */
+  readonly network: number;
   emptySince: number | null;
   /** Signs ROSTER and GRANT of this room only. It never leaves this object. */
   readonly signingKey: JsonWebKey;

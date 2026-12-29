@@ -296,6 +296,7 @@
           seat={frame.seat}
           names={match.names}
           events={frame.events}
+          past={frame.past}
           busy={frame.busy}
           shared={match.shared}
           local={roomId === null}

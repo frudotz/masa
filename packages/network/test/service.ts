@@ -18,12 +18,15 @@ export const toy: Terms = {
 };
 
 /** `fetch` and `WebSocket` of a browser on the product's origin, wired to local workerd. */
-export function network(lab: Lab) {
+export function network(lab: Lab, address?: string) {
+  // Without one, every request comes from somewhere else.
+  const from = address ? { 'CF-Connecting-IP': address } : {};
   const state = {
     down: false,
     /** So many of the next relay frames get lost on the way. */
     lose: 0,
     requests: 0,
+    sockets: 0,
     sent: [] as (string | number)[],
     /** The relay frames themselves. */
     frames: [] as Uint8Array[],
@@ -35,6 +38,7 @@ export function network(lab: Lab) {
     state.requests++;
     return lab.fetch(new URL(url).pathname, {
       method: init.method!,
+      headers: from,
       body: init.body as string,
     });
   };
@@ -55,7 +59,10 @@ export function network(lab: Lab) {
     }
     private async connect(credentials: string) {
       const [room, ticket] = credentials.split('.') as [string, string];
-      const response = state.down ? null : await lab.upgrade(room, ticket);
+      if (!state.down) state.sockets++;
+      const response = state.down
+        ? null
+        : await lab.upgrade(room, ticket, from);
       const socket = response?.webSocket;
       if (!socket) return this.end(1006);
       this.inner = socket as never;

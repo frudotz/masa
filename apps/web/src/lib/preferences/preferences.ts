@@ -1,3 +1,4 @@
+import { hasName } from './name';
 import type { Locale } from '@masa/i18n';
 import { get, writable } from 'svelte/store';
 import {
@@ -48,7 +49,9 @@ const internalStore = writable<PreferencesState>({
 
 applyToDocument(defaults);
 
-let changedByUser = false;
+/** What the player changed while the stored choices were not read yet. Null from then on. */
+let early: Partial<UserPreferences> | null =
+  typeof window === 'undefined' ? null : {};
 let pendingWrites = 0;
 
 /** `true` once every change is durable. Shown on the root element for tests and diagnostics. */
@@ -61,28 +64,20 @@ function markSaved(): void {
 
 async function hydrate(): Promise<void> {
   const stored = await storage.read();
-  const current = get(internalStore);
-  // A change made while the database was opening is newer than what it holds.
-  const merged =
-    stored && !changedByUser
-      ? sanitizePreferences(stored, defaults)
-      : {
-          locale: current.locale,
-          reducedMotion: current.reducedMotion,
-          soundEnabled: current.soundEnabled,
-          allowRelayFallback: current.allowRelayFallback,
-          relayOnly: current.relayOnly,
-          nickname: current.nickname,
-          named: current.named,
-          chatEnabled: current.chatEnabled,
-        };
+  // A reset in the meantime counts more than what was stored.
+  if (!early) return markSaved();
+  // Only what was changed is newer than what the database holds.
+  const changes = early;
+  early = null;
+  const merged = change(sanitizePreferences(stored, defaults), changes);
   applyToDocument(merged);
   internalStore.set({
     ...merged,
     storageBackend: storage.backend,
     hydrated: true,
   });
-  markSaved();
+  if (Object.keys(changes).length > 0) persist(merged);
+  else markSaved();
 }
 
 /** Resolves once the stored choices are read. Nothing may connect before that. */
@@ -98,45 +93,40 @@ function track(write: Promise<void>): void {
   });
 }
 
-function updateAndPersist(patch: Partial<UserPreferences>): void {
-  changedByUser = true;
-  let nextPrefs: UserPreferences | null = null;
-  internalStore.update((current) => {
-    const merged: UserPreferences = {
-      locale: patch.locale ?? current.locale,
-      reducedMotion: patch.reducedMotion ?? current.reducedMotion,
-      soundEnabled: patch.soundEnabled ?? current.soundEnabled,
-      allowRelayFallback:
-        patch.allowRelayFallback ?? current.allowRelayFallback,
-      relayOnly: patch.relayOnly ?? current.relayOnly,
-      named:
-        patch.nickname === undefined ? current.named : !!patch.nickname.trim(),
-      chatEnabled: patch.chatEnabled ?? current.chatEnabled,
-      nickname:
-        patch.nickname !== undefined
-          ? patch.nickname.slice(0, 24)
-          : current.nickname,
-    };
-    nextPrefs = merged;
-    applyToDocument(merged);
-    return {
-      ...current,
-      ...merged,
-    };
-  });
+function change(
+  current: UserPreferences,
+  patch: Partial<UserPreferences>,
+): UserPreferences {
+  const nickname = patch.nickname?.slice(0, 24);
+  return {
+    locale: patch.locale ?? current.locale,
+    reducedMotion: patch.reducedMotion ?? current.reducedMotion,
+    soundEnabled: patch.soundEnabled ?? current.soundEnabled,
+    allowRelayFallback: patch.allowRelayFallback ?? current.allowRelayFallback,
+    relayOnly: patch.relayOnly ?? current.relayOnly,
+    chatEnabled: patch.chatEnabled ?? current.chatEnabled,
+    named: nickname === undefined ? current.named : hasName(nickname),
+    nickname: nickname ?? current.nickname,
+  };
+}
 
-  if (nextPrefs) {
-    const toWrite: UserPreferences = {
-      ...(nextPrefs as UserPreferences),
-      nickname:
-        (nextPrefs as UserPreferences).nickname.trim() || defaults.nickname,
-    };
-    track(
-      storage.write(toWrite).then((backend) => {
-        internalStore.update((cur) => ({ ...cur, storageBackend: backend }));
-      }),
-    );
-  }
+function persist(prefs: UserPreferences): void {
+  const nickname = prefs.nickname.trim() || defaults.nickname;
+  track(
+    storage.write({ ...prefs, nickname }).then((backend) => {
+      internalStore.update((cur) => ({ ...cur, storageBackend: backend }));
+    }),
+  );
+}
+
+function updateAndPersist(patch: Partial<UserPreferences>): void {
+  const current = get(internalStore);
+  const next = change(current, patch);
+  applyToDocument(next);
+  internalStore.set({ ...current, ...next });
+  // The rest is not known yet, and writing it now would replace what is stored.
+  if (early) early = { ...early, ...patch };
+  else persist(next);
 }
 
 export const preferences = {
@@ -154,7 +144,7 @@ export const preferences = {
     updateAndPersist({ chatEnabled }),
   setNickname: (nickname: string): void => updateAndPersist({ nickname }),
   reset: (): void => {
-    changedByUser = true;
+    early = null;
     const fresh = detectSystemDefaults();
     applyToDocument(fresh);
     internalStore.set({

@@ -66,6 +66,7 @@ export const en: Record<keyof typeof tr, string> = {
   roomSeatBot: 'bot',
   roomSeatNotReady: 'not ready',
   roomSeatAway: 'lost connection',
+  roomSeatJoining: 'connecting',
   roomTableLabel: 'Table: {people}',
   roomSeatOpen: 'free chair',
   roomAddBot: 'Add a bot',
@@ -76,6 +77,7 @@ export const en: Record<keyof typeof tr, string> = {
   roomUnready: 'Not ready',
   roomWaitHost: 'The game opens when the host starts it.',
   roomStart: 'Start',
+  roomStarting: 'Starting…',
   roomStartWith: 'Start with {count}',
   roomNeedOne: 'One more player needed',
   roomOverCapacity: 'This game supports up to {count} players.',
@@ -91,6 +93,10 @@ export const en: Record<keyof typeof tr, string> = {
   doorNameLabel: 'Your name',
   doorKnock: 'Knock',
   doorWaiting: 'You knocked. You sit down as soon as somebody lets you in.',
+  doorUnansweredTitle: 'Nobody opened',
+  doorUnansweredBody:
+    'There was no answer within a minute. Tell your friend and knock again.',
+  doorKnockAgain: 'Knock again',
   doorRefusedTitle: 'You were not let in',
   doorRefusedBody:
     'The host turned you away. You can set up a table of your own.',
@@ -144,7 +150,7 @@ export const en: Record<keyof typeof tr, string> = {
   tableResume: 'Back to the game',
   tableResign: 'Resign',
   tableResignTitle: 'Resign?',
-  tableResignBody: 'You lose this match.',
+  tableResignBody: 'You give up this match and usually lose it.',
   tableOfferDraw: 'Offer a draw',
   tableDrawOffered: 'You offered a draw.',
   tableLeave: 'Leave the table',
@@ -187,7 +193,7 @@ export const en: Record<keyof typeof tr, string> = {
   settingsReset: 'Reset settings',
   settingsResetTitle: 'Reset the settings?',
   settingsResetBody:
-    'Your name, language, sound and motion go back to the start.',
+    'Your name, language, sound, motion, chat and connection choices go back to the start. Direct connections are then allowed again.',
   settingsResetDone: 'Settings are back to the start.',
 
   aboutTitle: 'Licence and source code',
@@ -200,7 +206,10 @@ export const en: Record<keyof typeof tr, string> = {
   aboutSourceHeading: 'Source code',
   aboutPrivacyHeading: 'Privacy',
   aboutPrivacyBody:
-    'No account, no ads, no tracking. Your settings stay on your device. The key in an invitation link never goes to the server and is removed from the address bar once read.',
+    'No account, no ads, no tracking. Your settings stay on your device. The key in an invitation link goes to the room service only when you join, and is removed from the address bar once read. Online, the room service sees your network address. In a direct connection the other players and Cloudflare’s STUN service see it too.',
+  framedBody:
+    'Another page shows masa inside itself. So that nobody can lead your clicks astray, the games run only in a tab of their own.',
+  framedOpen: 'Open masa in its own tab',
   aboutFontsHeading: 'Typefaces',
   aboutFontsBody:
     'Asap (Omnibus-Type) and Patrick Hand (Patrick Wagesreiter), SIL Open Font License 1.1.',
@@ -366,7 +375,7 @@ export const en: Record<keyof typeof tr, string> = {
   roomLocked: 'The room is locked; nobody else can join.',
   roomNewLink: 'Get a new link',
   roomNewLinkHint:
-    'The page was reloaded. A new link makes the old one invalid.',
+    'This page cannot show the old link. A new link makes the old one invalid.',
   roomRemovePlayer: 'Remove {player}',
   roomMatchOver: 'The match is over.',
   roomWaitNext: 'You can say ready once the host opens a new match.',
@@ -436,12 +445,15 @@ export const en: Record<keyof typeof tr, string> = {
     'This room has used the relay. A new room is a good idea for the next match.',
   connNewRoom: 'Open a new room',
   actBusy: 'One moment, the last move is on its way.',
+  actNotHeard:
+    'The room could not be reached. Try again once you are connected.',
   actStorage: 'It could not be saved. Try again.',
   actNotPlaying: 'You cannot move in this match.',
   actMatchEnded: 'The match is over.',
   startNotOwner: 'Only the host starts the game.',
   startNotReady: 'Everybody has to be connected and ready.',
   startRunning: 'A match is running.',
+  startTimeout: 'The match did not start: not everyone agreed. Try again.',
   endByLeft: 'A player left.',
   endByTimeout: 'A player did not return in time.',
   endByClash: 'Contradicting moves were seen; the match does not count.',
@@ -597,7 +609,7 @@ export const en: Record<keyof typeof tr, string> = {
   okeyDrew: '{player} drew from the pile.',
   okeyTook: '{player} took {tile}',
   okeyThrew: '{player} threw {tile}',
-  okeyShowed: '{player} showed the indicator, 1 point from everybody.',
+  okeyShowed: '{player} showed the indicator, 1 point from everybody else.',
   okeyDealt: 'Hand {hand} has been dealt.',
   okeyResigned: '{player} left the table.',
   okeyWonHand: '{player} finished',
