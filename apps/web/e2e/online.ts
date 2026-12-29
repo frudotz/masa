@@ -82,11 +82,16 @@ export interface Player {
 }
 
 /** One browser context: its own storage, so another person. */
-export async function player(browser: Browser, width = 1280): Promise<Player> {
+export async function player(
+  browser: Browser,
+  width = 1280,
+  serviceWorkers: 'allow' | 'block' = 'allow',
+): Promise<Player> {
   const context = await browser.newContext({
     viewport: { width, height: width < 600 ? 844 : 800 },
     reducedMotion: 'reduce',
     locale: 'tr-TR',
+    serviceWorkers,
   });
   await context.addInitScript(() => {
     // Reading the real clipboard needs a permission that only Chromium can be given.

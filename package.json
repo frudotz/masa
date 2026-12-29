@@ -24,6 +24,7 @@
     "test": "vitest run",
     "build": "corepack pnpm -r --parallel run build",
     "check:bundle": "node scripts/check-bundle.mjs",
+    "test:pwa": "playwright test --config apps/web/pwa/playwright.config.ts",
     "test:e2e": "corepack pnpm --filter @masa/web build && playwright test",
     "sbom:generate": "corepack pnpm --recursive sbom --split --sbom-format cyclonedx --sbom-spec-version 1.6 --out dist/sbom/%s.cdx.json"
   },
