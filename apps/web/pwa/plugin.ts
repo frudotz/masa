@@ -36,14 +36,22 @@ export function pwa(): Plugin {
       bootstrapName = `pwa-start-${hash}.js`;
     },
     transformIndexHtml() {
+      // After the meta tags of the page: before them, requests would still name its address.
+      const injectTo = 'head' as const;
       return [
         {
           tag: 'script',
+          injectTo,
           attrs: { defer: true, src: `${config.base}${bootstrapName}` },
         },
-        { tag: 'meta', attrs: { name: 'theme-color', content: '#a9cdc4' } },
+        {
+          tag: 'meta',
+          injectTo,
+          attrs: { name: 'theme-color', content: '#a9cdc4' },
+        },
         {
           tag: 'link',
+          injectTo,
           attrs: {
             rel: 'icon',
             type: 'image/svg+xml',
@@ -52,6 +60,7 @@ export function pwa(): Plugin {
         },
         {
           tag: 'link',
+          injectTo,
           attrs: {
             rel: 'manifest',
             href: `${config.base}manifest.webmanifest`,

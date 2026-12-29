@@ -42,25 +42,26 @@ export const playBoard = (page: Page): Promise<number> =>
     (count, turn) => (turn * 7 + 3) % count,
   );
 
-/** Shoots along a fixed pattern. Small squares are aimed at first. */
+/** What a player of the fleet can press. Small squares are aimed at first. */
+export const FLEET_OFFERS =
+  '[data-testid="fleet-ready"]:enabled, [data-testid="fleet-fire"], [data-testid="target-sea"]:not(:has([data-testid="fleet-fire"])) [data-cell]';
+/** Shoots along a fixed pattern. */
 export const playFleet = (page: Page): Promise<number> =>
-  playOn(
-    page,
-    '[data-testid="fleet-ready"]:enabled, [data-testid="fleet-fire"], [data-testid="target-sea"]:not(:has([data-testid="fleet-fire"])) [data-cell]',
-    (count, turn) => (turn * 7 + 3) % count,
-  );
+  playOn(page, FLEET_OFFERS, (count, turn) => (turn * 7 + 3) % count);
 
+/** What a player of the cards can press: a card that fits, else the deck. */
+export const CARD_OFFERS = [
+  '[data-colour]',
+  '[data-testid="cards-announce"]',
+  '.cloth:not(:has([data-colour], [data-testid="cards-announce"], [aria-pressed="true"])) [data-testid="card-playable"]',
+  '.cloth:not(:has([data-colour], [data-testid="cards-announce"])) [data-testid="card-playable"][aria-pressed="true"]',
+  '.cloth:not(:has([data-testid="card-playable"])) [data-testid="cards-deck"][aria-disabled="false"]',
+].join(', ');
 /** Plays what fits, says "tek kart", names colours in turn and draws when nothing fits. */
 export const playCards = (page: Page): Promise<number> =>
   playOn(
     page,
-    [
-      '[data-colour]',
-      '[data-testid="cards-announce"]',
-      '.cloth:not(:has([data-colour], [data-testid="cards-announce"], [aria-pressed="true"])) [data-testid="card-playable"]',
-      '.cloth:not(:has([data-colour], [data-testid="cards-announce"])) [data-testid="card-playable"][aria-pressed="true"]',
-      '.cloth:not(:has([data-testid="card-playable"])) [data-testid="cards-deck"][aria-disabled="false"]',
-    ].join(', '),
+    CARD_OFFERS,
     (count, turn) => turn % count,
     // Only the corner of a card in the hand is free.
     { x: 30, y: 40 },

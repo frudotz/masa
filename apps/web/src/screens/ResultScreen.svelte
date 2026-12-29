@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RoomChat from '../components/RoomChat.svelte';
   import type { MessageKey } from '@masa/i18n';
   import { Button } from '@masa/ui/components';
   import { getGameById } from '../catalog/games';
@@ -148,6 +149,7 @@
       {#if newTable}
         <p class="reason" role="status">{t('endNewTable')}</p>
       {/if}
+      {#if table}<RoomChat />{/if}
       <div class="next">
         <Button variant="main" big testId="result-again" onclick={again}>
           {online && (!isHost || newTable)

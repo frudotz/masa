@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { MessageKey } from '@masa/i18n';
-  import { Button, Notice } from '@masa/ui/components';
+  import { Button, Notice, TextField } from '@masa/ui/components';
   import { GAME_CATALOG, getGameById } from '../catalog/games';
   import GameChooser from '../components/GameChooser.svelte';
   import NetworkChoice from '../components/NetworkChoice.svelte';
@@ -38,6 +38,7 @@
      the player asks for one. */
   let bots = $state(1);
   let choosing = $state(false);
+  let name = $state('');
   let creating = $state(false);
   let saved = $state(false);
   let error = $state.raw<ReturnType<typeof roomErrorMessage> | null>(null);
@@ -84,7 +85,11 @@
   }
 
   async function invite(): Promise<void> {
-    if (creating) return;
+    if (creating || !$preferences.hydrated) return;
+    if (!$preferences.named) {
+      if (!name.trim()) return;
+      preferences.setNickname(name.trim());
+    }
     creating = true;
     error = null;
     try {
@@ -120,10 +125,22 @@
     <p class="state" data-testid="online-off">{t('onlineOff')}</p>
   {:else}
     <div class="start">
+      {#if $preferences.hydrated && !$preferences.named}
+        <TextField
+          id="invite-name"
+          label={t('doorNameLabel')}
+          bind:value={name}
+          maxlength={24}
+          autocomplete="nickname"
+          testId="invite-name"
+        />
+      {/if}
       <Button
         variant="main"
         big
-        disabled={creating}
+        disabled={creating ||
+          !$preferences.hydrated ||
+          (!$preferences.named && !name.trim())}
         testId="room-invite"
         onclick={invite}
       >

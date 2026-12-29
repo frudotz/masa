@@ -25,6 +25,8 @@ function detectSystemDefaults(): UserPreferences {
     allowRelayFallback: true,
     relayOnly: false,
     nickname: 'Oyuncu',
+    named: false,
+    chatEnabled: true,
   };
 }
 
@@ -71,6 +73,8 @@ async function hydrate(): Promise<void> {
           allowRelayFallback: current.allowRelayFallback,
           relayOnly: current.relayOnly,
           nickname: current.nickname,
+          named: current.named,
+          chatEnabled: current.chatEnabled,
         };
   applyToDocument(merged);
   internalStore.set({
@@ -105,6 +109,9 @@ function updateAndPersist(patch: Partial<UserPreferences>): void {
       allowRelayFallback:
         patch.allowRelayFallback ?? current.allowRelayFallback,
       relayOnly: patch.relayOnly ?? current.relayOnly,
+      named:
+        patch.nickname === undefined ? current.named : !!patch.nickname.trim(),
+      chatEnabled: patch.chatEnabled ?? current.chatEnabled,
       nickname:
         patch.nickname !== undefined
           ? patch.nickname.slice(0, 24)
@@ -143,6 +150,8 @@ export const preferences = {
   setAllowRelayFallback: (allowRelayFallback: boolean): void =>
     updateAndPersist({ allowRelayFallback }),
   setRelayOnly: (relayOnly: boolean): void => updateAndPersist({ relayOnly }),
+  setChatEnabled: (chatEnabled: boolean): void =>
+    updateAndPersist({ chatEnabled }),
   setNickname: (nickname: string): void => updateAndPersist({ nickname }),
   reset: (): void => {
     changedByUser = true;

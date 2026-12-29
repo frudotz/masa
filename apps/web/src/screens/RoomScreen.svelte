@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RoomChat from '../components/RoomChat.svelte';
   import { untrack } from 'svelte';
   import type { MessageKey } from '@masa/i18n';
   import { Button, Notice, TextField } from '@masa/ui/components';
@@ -169,7 +170,8 @@
     event.preventDefault();
     if (joining) return;
     const playerName = name.trim() || $preferences.nickname;
-    preferences.setNickname(playerName);
+    if (playerName !== $preferences.nickname)
+      preferences.setNickname(playerName);
     if (secret?.room !== roomCode) {
       const value = router.consumeInviteSecret(roomCode);
       secret = value === null ? null : { room: roomCode, value };
@@ -234,6 +236,7 @@
   async function newRoom(): Promise<void> {
     const chosen = game.gameId;
     await leaveRoom();
+    if (!$preferences.named) return router.navigate(`/play/${chosen}`);
     try {
       await createRoom(chosen);
     } catch (reason) {
@@ -389,6 +392,7 @@
     {:else if !isHost && host}
       <p class="state">{t('roomGuestTitle', { player: host.name })}</p>
     {/if}
+    <RoomChat />
     {#if room!.locked}<p role="status">{t('roomLocked')}</p>{/if}
 
     {#each room!.knocks as visitor (visitor.id)}

@@ -31,6 +31,8 @@ export type Traffic = {
   messages: number;
   /** Relay frames left in the current lease. */
   credit: number;
+  /** Optional frames while a lease is live. Never replenished by a renewal. */
+  idle: number;
   closed: { room: Closed | null; relay: Closed | null };
   /** By seat number. A new connection goes on with them, a new player starts at zero. */
   seats: Record<number, SeatCount>;
@@ -53,6 +55,7 @@ export const newTraffic = (now: number): Traffic => ({
   day: dayOf(now),
   messages: 0,
   credit: 0,
+  idle: 40,
   closed: { room: null, relay: null },
   seats: {},
 });

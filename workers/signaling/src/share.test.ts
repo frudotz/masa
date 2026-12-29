@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { hashOf, startLab, token } from '../test/lab';
+import { consentOf, hashOf, openingOf, startLab, token } from '../test/lab';
 import type { Client, Lab } from '../test/lab';
-import { frameTo, guest, seen } from '../test/rules';
+import { askRemoval, frameTo, guest, lose, seen } from '../test/rules';
 import { SEAT_SHARE } from './limits';
 
 /** What one seat does must not hurt the others, and honest play must not look like abuse. */
@@ -220,6 +220,59 @@ describe('the lifetime cap of a room', () => {
     );
     await other.reconnect();
     await host.ask({ type: 'kick', seat: 1 }, 'invite');
+  });
+
+  test('what a seat used as the owner is not a part of its share as a guest', async () => {
+    const { room, seats, start } = await lab.match(3);
+    const [host] = seats as [Client];
+    for (let used = 0; used <= SEAT_SHARE; used += 100) {
+      await lab.advance(60_000);
+      expect(await flood(host, STATE, 100)).toBe('open');
+    }
+    const others = await lose(lab, seats, host);
+    await askRemoval(others, 0);
+    for (const seat of others) seat.wire(await consentOf(seat, 0, start.tip));
+    await seen(others, (seat) => seat.grants().length > 0);
+    others[0]!.wire(
+      await openingOf(others, others[0]!.grants()[0]!, start.tip),
+    );
+    await seen(others, ({ view }) => view.owner === 1);
+    const uses = async (seat: number) => {
+      const { rows, attachments } = await lab.room(room);
+      const { entries } = JSON.parse(rows[0]!).seats.find(
+        (item: { seat: number }) => item.seat === seat,
+      );
+      const { traffic } = JSON.parse(attachments[0]!);
+      return { entries, used: traffic.seats[seat]?.used ?? 0 };
+    };
+    expect(await uses(0)).toEqual({ entries: 0, used: 0 });
+
+    // The former owner comes back as a guest, with the whole share of a guest and no more.
+    await lab.advance(60_000);
+    let back = await host.reconnect();
+    let outcome = await flood(back, STATE, 100);
+    expect(outcome).toBe('open');
+    expect((await uses(0)).entries).toBe(2);
+    await lab.evict(room);
+    expect((await uses(0)).used).toBeGreaterThan(100);
+    back = await back.reconnect();
+    for (let round = 0; round < 12 && outcome === 'open'; round++) {
+      await lab.advance(60_000);
+      outcome = await flood(back, STATE, 100);
+    }
+    expect(outcome).toBe(4008);
+    expect(back.frames.findLast(({ type }) => type === 'error')).toMatchObject({
+      code: 'quota',
+      reason: 'seat',
+    });
+    // The new owner has no share to use up, although it was a guest before.
+    const before = await uses(1);
+    expect(
+      await rowsOf(async () => {
+        expect(await flood(others[0]!, STATE, 50)).toBe('open');
+      }),
+    ).toBe(0);
+    expect(await uses(1)).toEqual(before);
   });
 
   test('leaving and joining again does not renew the share for free', async () => {
