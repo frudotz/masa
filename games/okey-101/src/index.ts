@@ -16,7 +16,7 @@ export {
 export type { Colour } from './tiles';
 export { solve, points, validMeld } from './sets';
 export type { Meld, Plan } from './sets';
-export { applyMove, extensions } from './moves';
+export { applyMove, extensions, openingMinimums } from './moves';
 export type { Row, Move, Mode, Rack } from './moves';
 export { okey101, needsShuffle, seats, fine } from './game';
 export type {

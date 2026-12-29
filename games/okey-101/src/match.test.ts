@@ -18,55 +18,62 @@ type Step = {
   facts: readonly number[] | null;
   at: number;
 };
-it('conserves all ids and rebuilds every view through random matches', () => {
-  fc.assert(
-    fc.property(
-      shuffle,
-      shuffle,
-      fc.array(fc.nat(), { minLength: 100, maxLength: 150 }),
-      (a, b, picks) => {
-        let s = game.create(config, a);
-        inventory(s);
-        for (let i = 0; !s.table.end; i++) {
-          if (i > 600) throw new Error('Match did not terminate');
-          const actions = legalActions(game.project(s, player(s.table.turn)));
-          s = act(
-            s,
-            actions[picks[i % picks.length]! % actions.length]!,
-            s.table.turn,
-            b,
-          );
-        }
-        expect(s.table.hand).toBe(2);
-      },
-    ),
-    { seed: 101, numRuns: 20 },
-  );
-});
-it('replays a deterministic bot match under the SDK contract', async () => {
-  const [a, b] = await fc.sample(shuffle, { seed: 101, numRuns: 2 });
-  const steps: Step[] = [];
-  let s = game.create(config, a!);
-  while (!s.table.end) {
-    const seat = s.table.turn;
-    const view = game.project(s, player(seat));
-    const action = chooseAction(view)!;
-    expect(chooseAction(view)).toEqual(action);
-    steps.push({
-      actor: names[seat]!,
-      action,
-      facts: needsShuffle(action) ? b! : null,
-      at: steps.length,
+it.each(['no', 'yes'] as const)(
+  'conserves all ids and rebuilds every view with rising %s',
+  (rising) => {
+    fc.assert(
+      fc.property(
+        shuffle,
+        shuffle,
+        fc.array(fc.nat(), { minLength: 100, maxLength: 150 }),
+        (a, b, picks) => {
+          let s = game.create({ ...config, options: { hands: 9, rising } }, a);
+          inventory(s);
+          for (let i = 0; !s.table.end; i++) {
+            if (i > 600) throw new Error('Match did not terminate');
+            const actions = legalActions(game.project(s, player(s.table.turn)));
+            s = act(
+              s,
+              actions[picks[i % picks.length]! % actions.length]!,
+              s.table.turn,
+              b,
+            );
+          }
+          expect(s.table.hand).toBe(2);
+        },
+      ),
+      { seed: 101, numRuns: 20 },
+    );
+  },
+);
+it.each(['no', 'yes'] as const)(
+  'replays a deterministic bot match under the SDK contract with rising %s',
+  async (rising) => {
+    const chosen = { ...config, options: { hands: 9, rising } as const };
+    const [a, b] = await fc.sample(shuffle, { seed: 101, numRuns: 2 });
+    const steps: Step[] = [];
+    let s = game.create(chosen, a!);
+    while (!s.table.end) {
+      const seat = s.table.turn;
+      const view = game.project(s, player(seat));
+      const action = chooseAction(view)!;
+      expect(chooseAction(view)).toEqual(action);
+      steps.push({
+        actor: names[seat]!,
+        action,
+        facts: needsShuffle(action) ? b! : null,
+        at: steps.length,
+      });
+      s = act(s, action, seat, b!);
+    }
+    await gameConformance(game, {
+      players: names,
+      config: chosen,
+      initializationFacts: a!,
+      steps,
     });
-    s = act(s, action, seat, b!);
-  }
-  await gameConformance(game, {
-    players: names,
-    config,
-    initializationFacts: a!,
-    steps,
-  });
-});
+  },
+);
 function swap(order: readonly number[], a: number, b: number) {
   return order.with(a, order[b]!).with(b, order[a]!);
 }
