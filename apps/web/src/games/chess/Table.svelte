@@ -179,8 +179,11 @@
       else list[list.length - 1]!.black = text;
     return list.map((row, i) => ({ ...row, number: i + 1 })).slice(-4);
   });
+  // Still your turn while your own action is being shown.
   const headline = $derived(
-    mine && !shared ? t('turnYou') : t('turnOf', { player: names[now.turn]! }),
+    now.turn === seat && !now.end && !shared
+      ? t('turnYou')
+      : t('turnOf', { player: names[now.turn]! }),
   );
 
   $effect(() => {
