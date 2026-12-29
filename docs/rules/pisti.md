@@ -69,7 +69,7 @@ Everything below is counted for a side: one player of two, or two partners of fo
 - Secrecy: a view adds only the viewer's seat, hand, and — for both seats of the side that captured the first pile — `known`, the hidden centre cards they may look at in the real game. Other hands, the stock order, hidden centre cards of other viewers, remaining pile cards under the top card, and unrevealed captured piles are never projected. Projected events carry captured cards and revealed centre cards only to the capturing side; a fresh batch or hand reaches its owner alone.
 - At the protocol boundary use `sealAction` for private inputs and `eventDigest` for events as in ADR-0002. A played card is face up once played.
 
-INTEGRATION
+**Integration (G-10)** The table is `apps/web/src/games/pisti`. `apps/web/src/runtime/pisti.ts` deals through the shared trusted dealer with its own hash domain `pisti-view`. Two people online play the two-player game; with three people the dealer's device plays a bot in the fourth chair. If somebody leaves for good, the match ends without a result. Every guest recomputes the turn, sizes, pile, captures, pişti cards and stock from the public plays, and the points of a hand from the revealed heaps. It cannot check the hidden cards themselves: the turned centre card, the order of the stock and the hands are the dealer's word, and the dealer's device could see them all. **BLOCKED** Real devices and mobile networks are untested.
 
 ## Bot
 
