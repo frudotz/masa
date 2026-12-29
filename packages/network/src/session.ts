@@ -58,6 +58,12 @@ const GREET = { ms: 2_000, most: 32_000 };
 const EARLY = 16;
 const AGREE_MS = 15_000;
 const NAME_LENGTH = 24;
+/**
+ * What one seat may have waiting here, with what each item and each packet costs besides its bytes.
+ * A stored match of an honest hub comes in packets that are nearly full. Whatever is dropped is
+ * asked for again like anything else that got lost.
+ */
+const WAITING = { bytes: 8 * 1_048_576, item: 256, packet: 1_024 };
 /** Time for the guests to open a match that the owner could not store. */
 const REOPEN_MS = 1500;
 
@@ -802,7 +808,7 @@ export class Session {
   private items(from: number, batch: readonly Item[]): void {
     // Dispatch game items first, even if a sender put chat first on the wire.
     const items = batch.filter((item) => item[0] !== CHAT);
-    if (items.length) this.gameItems(from, items);
+    if (items.length) this.queueItems(from, items);
     if (items.length === batch.length) return;
     let left = 8;
     for (const item of batch) {
@@ -812,11 +818,32 @@ export class Session {
     }
   }
 
-  private gameItems(from: number, items: readonly Item[]): void {
+  /** Bytes of each seat that wait for the match or for the agreement on START. */
+  private readonly waiting = new Map<number, number>();
+
+  /** A direct link brings items faster than they can be checked, and nothing else holds them back. */
+  private queueItems(from: number, items: readonly Item[]): void {
+    const { waiting } = this;
+    const cost = items.reduce(
+      (sum, { length }) => sum + length + WAITING.item,
+      WAITING.packet,
+    );
+    const before = waiting.get(from) ?? 0;
+    if (before + cost > WAITING.bytes) return;
+    waiting.set(from, before + cost);
+    const done = () => {
+      const left = waiting.get(from)! - cost;
+      if (left > 0) waiting.set(from, left);
+      else waiting.delete(from);
+    };
+    this.gameItems(from, items).then(done, done);
+  }
+
+  /** Resolves when none of these items waits any more. */
+  private gameItems(from: number, items: readonly Item[]): Promise<unknown> {
     if (this.match) {
       if (items.some((item) => readNote(item)?.['hello'])) this.greet(from);
-      void this.match.items(from, items);
-      return;
+      return this.match.items(from, items);
     }
     for (const item of items)
       try {
@@ -824,6 +851,7 @@ export class Session {
       } catch {
         // Not a value that a correct page would send. The next items still count.
       }
+    return this.serial;
   }
   private certificate: Item | null = null;
 

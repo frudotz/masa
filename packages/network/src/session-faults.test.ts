@@ -660,3 +660,33 @@ test('a table that cannot be written down again is no table', async () => {
   await host.until('the yes', ({ seats }) => seats[1]!.ready);
   expect(guest.now.seats[1]!.ready).toBe(true);
 });
+
+test('a seat that floods a direct link neither fills the memory nor stops the match', async () => {
+  const rtc = new FakeRtc();
+  const players = await playing(lab, 3, { rtc: rtc.port });
+  const [host] = players as [Player, Player, Player];
+  await play(players, 2);
+  const { session } = host;
+  const work = vi.spyOn(session.match!, 'items');
+  const junk = Array.from({ length: 5_000 }, () => new Uint8Array([120]));
+  for (let i = 0; i < 1_000; i++) session['items'](2, junk);
+  expect(work.mock.calls.length).toBeLessThan(10);
+  // Another seat has room of its own, and the first one gets through again afterwards.
+  await play(players);
+  for (const { now } of players) expect(now.match!.result).not.toBeNull();
+  expect(session['waiting'].size).toBe(0);
+});
+
+test('a seat that floods the lobby does not fill the memory', async () => {
+  const [host, guest] = (await gather(lab, 2)) as [Player, Player];
+  const { session } = guest;
+  const votes = vi.spyOn(session as never, 'vote');
+  const offer = canonicalBytes({ offer: { pad: 'x'.repeat(4_000) } });
+  for (let i = 0; i < 1_000; i++)
+    session['items'](0, Array<typeof offer>(4).fill(offer));
+  expect(votes.mock.calls.length).toBeLessThan(2_000);
+  await pause(50);
+  expect(session['waiting'].size).toBe(0);
+  expect(host.session.startMatch()).toBeNull();
+  await guest.until('the match', status('playing'));
+});
