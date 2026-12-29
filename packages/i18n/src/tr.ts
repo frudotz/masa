@@ -294,7 +294,7 @@ export const tr = {
   tavlaHitOn: '{point}. haneye oyna, {player|in} pulunu kır',
   tavlaBearOff: 'Pulu topla',
   tavlaEndMars: 'Mars, 2 sayı. {other} hiç pul toplayamadı.',
-  tavlaEndSingle: '15 pulunu da topladı, 1 sayı.',
+  tavlaEndSingle: '15 pulun hepsi toplandı, 1 sayı.',
 
   // Dama
   checkersBoard: 'Dama tahtası',
