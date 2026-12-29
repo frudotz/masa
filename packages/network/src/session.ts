@@ -58,6 +58,8 @@ const GREET = { ms: 2_000, most: 32_000 };
 const EARLY = 16;
 const AGREE_MS = 15_000;
 const NAME_LENGTH = 24;
+/** Time for the guests to open a match that the owner could not store. */
+const REOPEN_MS = 1500;
 
 export type SessionOptions = {
   readonly service: string;
@@ -922,7 +924,7 @@ export class Session {
       if (!certificate || agreement !== this.agreement) return;
       this.isCertified = true;
       const { view } = this;
-      this.open(certificate as Item);
+      this.open(certificate as Item, true);
       this.transport?.send(
         new Map(view!.seats.map(({ seat }) => [seat, [certificate as Item]])),
       );
@@ -930,11 +932,21 @@ export class Session {
   }
 
   /** Opens the match of a new certificate, or with null the stored one that the room names. */
-  private open(received: Item | null): void {
+  private open(received: Item | null, own = false): void {
     void this.next(() =>
       this.enterMatch(received).finally(() => {
-        // It could not be opened. The owner may try again.
-        if (received && this.isCertified) this.stopStart();
+        // Only for the certificate of `count`: a guest can send a broken one at any time.
+        if (!own || !this.isCertified) return;
+        this.stopStart();
+        // It could not be opened here, but the guests play. Once they do, their answer brings it again.
+        this.cancelStart = this.clock.after(REOPEN_MS, () => {
+          if (this.match || !this.view) return;
+          this.transport?.send(
+            new Map(
+              this.view.seats.map(({ seat }) => [seat, [note({ hello: 1 })]]),
+            ),
+          );
+        });
       }),
     );
   }
