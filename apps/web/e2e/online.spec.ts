@@ -667,7 +667,13 @@ test('two people and two bots play 101 with sets on the cloth, through a reload,
   await expect
     .poll(async () => (await Promise.all(tables.map(okey101Asks))).join(''))
     .not.toBe('');
-  await expect.poll(() => cloth(guest.page)).toEqual(await cloth(host.page));
+  // One table may still be showing the last move of a bot, so both are read anew each time.
+  await expect
+    .poll(async () => {
+      const [one, two] = await Promise.all(tables.map(cloth));
+      return JSON.stringify(one) === JSON.stringify(two);
+    })
+    .toBe(true);
 
   // The button of the chat covers nothing.
   for (const page of tables) {

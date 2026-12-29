@@ -1000,7 +1000,11 @@
     data-testid="okey-101-rival-{owner}"
   >
     <span class="name">{briefName(names[owner]!, long)}</span>
-    <span>{t('okeyTiles', { count: table.sizes[owner]! })}</span>
+    <span>
+      {table.sizes[owner] === 1
+        ? t('okey101OneTile')
+        : t('okeyTiles', { count: table.sizes[owner]! })}
+    </span>
     <span class="score">
       <span class="sr-only">{t('okey101SheetTotal')}</span>
       {signed(table.scores[owner]!)}

@@ -681,6 +681,7 @@ export const tr = {
   okey101WonDirect: 'Elden bitti',
   okey101WonDirectOkey: 'Elden, okeyle bitti',
   okey101Unopened: 'Açamadı',
+  okey101OneTile: '1 taş',
   okey101Left: 'Elinde {count} taş kaldı',
   okey101LeftPairs: 'Çiftten açtı, {count} taş kaldı, iki kat',
   okey101EndLimit: '{hands} el oynandı, puanı en az olan kazandı.',

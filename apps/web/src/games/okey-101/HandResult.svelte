@@ -116,7 +116,7 @@
       'words sheet' auto
       'why sheet' auto
       'next sheet' auto / minmax(0, 480px) minmax(300px, 430px);
-    align-content: center;
+    align-content: safe center;
     justify-content: center;
     gap: clamp(8px, 3.2dvh, 28px) clamp(24px, 6vw, 90px);
     height: 100%;
@@ -185,8 +185,9 @@
       grid-template:
         'words' auto
         'why' auto
-        'sheet' auto
-        'next' auto / minmax(0, 520px);
+        'next' auto
+        /* The paper grows with every hand, so the button stays above it. */
+        'sheet' auto / minmax(0, 520px);
       gap: clamp(8px, 2dvh, 26px);
       padding: 62px 16px 12px;
     }
@@ -196,7 +197,7 @@
   }
   @media (max-height: 480px) {
     .over {
-      grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+      grid-template-columns: minmax(0, 1fr) min(300px, 42vw);
       gap: 4px 28px;
       padding: 8px 20px 6px 116px;
     }
