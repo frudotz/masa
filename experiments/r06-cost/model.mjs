@@ -150,9 +150,6 @@ console.table([
   // Batak house rules (P-12) MEASURED the same way, one 11-hand match per size: pairs 1942, 3536, 5125, Koz Maça
   // with 4 people 5034, and 5 hands of it with 2 people 869. The longest needs 18 of 40 leases. Changing a rule in
   // the lobby sends the table note that choosing a game sends, one per guest. No new message, request or row.
-  // P-12 cards and tiles, same command with -t 'workerd.*(stack|colour|rising)'.
-  // One four-person match per option: 220 frames for stacking, 4301 for colour at 20 points,
-  // and 3724 for rising over nine hands. All finished within the enforced room quota.
   const matches = [
     ['chess', 2, 250], ['checkers', 2, 61], ['fleet', 2, 387],
     ['color-cards', 2, 427], ['color-cards', 3, 163], ['color-cards', 4, 544],
@@ -166,6 +163,9 @@ console.table([
     ['pisti', 2, 1890], ['pisti', 3, 2587], ['pisti', 4, 3818],
     ['race-board', 2, 733], ['race-board', 3, 1776], ['race-board', 4, 3751],
   ]
+  // P-12 cards and tiles, same command with -t 'workerd.*(stack|colour|rising)'.
+  // One four-person match per option: 220 frames for stacking, 4301 for colour at 20 points,
+  // and 3724 for rising over nine hands. All finished within the enforced room quota.
   console.log('P-06 measured relay traffic and additional budget costs, excluding room signaling')
   console.table(matches.map(([game, seats, frames]) => {
     const leases = Math.ceil(frames / LEASE)
