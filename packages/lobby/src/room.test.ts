@@ -403,6 +403,17 @@ describe('the connection', () => {
 });
 
 describe('one bad moment', () => {
+  test('a closing socket accepts neither idle frames nor a goodbye', async () => {
+    const room = await FakeRoom.open();
+    const client = await room.joined();
+    room.socket.readyState = 2;
+    expect([
+      client.sendIdle(new Uint8Array(1)),
+      client.send({ type: 'leave' }),
+    ]).toEqual([false, false]);
+    expect(room.socket.types).toEqual(['register']);
+  });
+
   test('leaving does not wait for its turn', async () => {
     const room = await FakeRoom.open();
     const client = await room.joined();
