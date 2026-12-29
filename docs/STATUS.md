@@ -34,3 +34,5 @@ Phase 1, wave 2; started 2026-12-28 under the binding zero-cost constraint (mast
 The owner confirmed that the Cloudflare account is on Workers Free (2026-12-28). A deploy still needs explicit approval.
 
 Local Firefox on macOS needs a disposable HOME, see `docs/research/R-03-addendum.md`.
+
+Open test question: Firefox on the CI runner has twice failed for a reason not found: once a click that removes a player had no effect within 5 s (2026-12-28), once `load` never came for a page that was drawn completely (2026-12-29, run 52451139437). Neither happened again locally in 60 and 360 repeats. If one returns, look into it before merging.
