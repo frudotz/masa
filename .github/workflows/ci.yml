@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: [Check, Test, Build, Supply chain]
+        task: [Check, Test 1/2, Test 2/2, Build, Supply chain]
     steps:
       - &checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -65,8 +65,10 @@ jobs:
           corepack pnpm check
           corepack pnpm check:workflow
       - name: Run unit and property tests
-        if: matrix.task == 'Test'
-        run: corepack pnpm test
+        if: startsWith(matrix.task, 'Test ')
+        env:
+          TASK: ${{ matrix.task }}
+        run: corepack pnpm test --shard "${TASK#Test }"
       - name: Build and enforce compressed bundle budgets
         if: matrix.task == 'Build'
         run: |
