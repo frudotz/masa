@@ -280,7 +280,7 @@ export const tr = {
   tavlaTarget1: 'Tek oyun',
   tavlaTarget3: '3 sayıda biter',
   tavlaTarget5: '5 sayıda biter',
-  tavlaMarsAsk: 'Katmerli mars 3 mü?',
+  tavlaMarsAsk: 'Katmerli mars 3 sayı mı?',
   tavlaMars2Rule: 'Mars en çok 2 sayı',
   tavlaMars3Rule: '3 veya 5 sayılık maçta katmerli mars 3 sayı',
   tavlaMars2Hint: 'Bu seçim 3 ve 5 sayılık maçlarda geçerli.',

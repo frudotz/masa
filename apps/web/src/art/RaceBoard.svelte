@@ -74,9 +74,9 @@
             other.x === pawn.x &&
             other.y === pawn.y,
         );
-        if (!mate) return { ...pawn, stacked: false };
+        if (!mate) return { ...pawn, stacked: false, left: false };
         const left = pawn.place < mate.place;
-        return { ...pawn, x: pawn.x + (left ? -24 : 24), stacked: true };
+        return { ...pawn, x: pawn.x + (left ? -24 : 24), stacked: true, left };
       })
       .sort(
         (a, b) =>
@@ -201,11 +201,12 @@
         </g>
       </g>
       {#if choice}
+        <!-- Two pawns on one cell share the area a single pawn gets. -->
         <rect
-          x={pawn.stacked ? -24 : -62}
-          y={pawn.stacked ? -69 : -102}
-          width={pawn.stacked ? 48 : 124}
-          height={pawn.stacked ? 94 : 136}
+          x={pawn.stacked ? (pawn.left ? -38 : -24) : -62}
+          y="-102"
+          width={pawn.stacked ? 62 : 124}
+          height="136"
           fill="transparent"
         />
         {#each [0, 1] as ring (ring)}

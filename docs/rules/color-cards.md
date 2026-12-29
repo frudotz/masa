@@ -8,7 +8,7 @@ Empty your hand first. Match the active colour or the top card's number or actio
 
 ## Sources
 
-- **SOURCED (accessed 2026-12-29)** [Printed rules and stacking variants](https://en.wikipedia.org/wiki/Uno_(card_game)) and [table rules](https://oyunkurallari.org/kart-oyunlari/uno-oyunu-nasil-oynanir/).
+The stacking choice was read on 2026-12-29; its sources are listed in `docs/research/P-12-rule-options.md`.
 
 ## Deal and turns
 
