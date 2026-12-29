@@ -64,7 +64,12 @@ test('link, a whole match, rematch and another game', async ({ browser }) => {
 
   // Rematch: the host opens the table again, and the other one starts.
   await host.page.getByTestId('result-again').click();
-  await expect(guest.page.getByTestId('screen-result')).toContainText('Kurucu');
+  // This match was played far faster than people play. Over the relay that can use up the minute's
+  // allowance of messages, and then the client holds the next one back until the minute is over.
+  await expect(guest.page.getByTestId('screen-result')).toContainText(
+    'Kurucu',
+    { timeout: 65_000 },
+  );
   await guest.page.getByTestId('result-again').click();
   await begin(host.page, guest.page, 'checkers-board');
   await expect(
