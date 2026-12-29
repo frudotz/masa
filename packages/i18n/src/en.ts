@@ -1,6 +1,16 @@
 import type { tr } from './tr';
 
 export const en: Record<keyof typeof tr, string> = {
+  chatTitle: 'Room chat',
+  chatUnread: 'New message',
+  chatText: 'Your message',
+  chatSend: 'Send',
+  chatMute: 'Mute',
+  chatUnmute: 'Unmute',
+  chatEmpty: 'Start the conversation.',
+  chatFailed: 'Couldn’t send. Wait a moment and try again.',
+  chatRelay: 'On relay, messages may arrive late or get lost.',
+  chatClose: 'Close chat',
   appName: 'masa',
   skipToContent: 'Skip to content',
 

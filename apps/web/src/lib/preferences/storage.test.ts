@@ -10,6 +10,9 @@ const DEFAULTS: UserPreferences = {
   reducedMotion: false,
   soundEnabled: true,
   allowRelayFallback: true,
+  relayOnly: false,
+  named: false,
+  chatEnabled: true,
   nickname: 'Oyuncu',
 };
 
@@ -131,4 +134,17 @@ describe('preferences storage with IndexedDB and fallback', () => {
       ),
     ).toEqual(DEFAULTS);
   });
+});
+
+test('a legacy default still needs a name, an explicit choice survives reload', () => {
+  expect(sanitizePreferences({ nickname: 'Oyuncu' }, DEFAULTS).named).toBe(
+    false,
+  );
+  expect(sanitizePreferences({ nickname: 'Ada' }, DEFAULTS).named).toBe(true);
+  expect(
+    sanitizePreferences(
+      { ...DEFAULTS, named: true, chatEnabled: false },
+      DEFAULTS,
+    ),
+  ).toMatchObject({ named: true, chatEnabled: false });
 });

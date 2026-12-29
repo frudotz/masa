@@ -193,6 +193,9 @@ export class Runtime {
   resume(room?: string) {
     return this.online().resume(room);
   }
+  say(text: string) {
+    return this.session?.say(text) ?? false;
+  }
   setReady(ready = true) {
     this.session?.setReady(ready);
   }

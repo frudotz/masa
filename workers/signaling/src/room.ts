@@ -9,6 +9,7 @@ import {
   parseRelay,
   RELAY_BROADCAST,
   RELAY_FRAME_LIMIT,
+  RELAY_IDLE,
   signBody,
   webCryptoP256,
 } from '@masa/protocol';
@@ -1378,6 +1379,8 @@ export class Room extends DurableObject<Env> {
 
   /** Routes by seat and never looks into a payload. No rows, except two per lease. */
   private async relay(link: Link, bytes: Uint8Array): Promise<void> {
+    const idle = bytes[4] === RELAY_IDLE;
+    if (idle) bytes[4] = RELAY_BROADCAST;
     const frame = parseRelay(bytes);
     // A refused frame is paid by the room, as a text message is. A lease pays the others.
     const refuse = async (code: ErrorCode) => {
@@ -1406,8 +1409,19 @@ export class Room extends DurableObject<Env> {
     if (seat !== hub && frame.to !== hub) return refuse('offline');
     if (targets.length === 0 || targets.length !== frame.records.length)
       return refuse('offline');
-    if (this.traffic.credit <= 0 && !(await this.lease(link))) return;
-    this.traffic.credit--;
+    if (idle) {
+      // Two of the three spare DO requests already reserved at creation (ledger.ts).
+      // No lease purchase, renewal or debit of a game frame. Excess counts as abuse.
+      if (!(this.traffic.idle > 0)) {
+        await this.payFrame(link);
+        return;
+      }
+      this.traffic.idle--;
+      if (this.traffic.credit <= 0) return this.checkpoint();
+    } else {
+      if (this.traffic.credit <= 0 && !(await this.lease(link))) return;
+      this.traffic.credit--;
+    }
     this.checkpoint();
     targets.forEach((target, index) =>
       this.send(

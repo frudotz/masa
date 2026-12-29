@@ -7,6 +7,8 @@ export interface UserPreferences {
   readonly allowRelayFallback: boolean;
   /** Never connect directly, so that the others do not see this device's network address. */
   readonly relayOnly: boolean;
+  readonly chatEnabled: boolean;
+  readonly named: boolean;
   readonly nickname: string;
 }
 
@@ -54,6 +56,11 @@ export function sanitizePreferences(
       typeof obj['relayOnly'] === 'boolean'
         ? obj['relayOnly']
         : fallback.relayOnly,
+    chatEnabled:
+      typeof obj['chatEnabled'] === 'boolean'
+        ? obj['chatEnabled']
+        : fallback.chatEnabled,
+    named: !!nicknameRaw && (nicknameRaw !== 'Oyuncu' || obj['named'] === true),
     nickname: nicknameRaw || fallback.nickname,
   };
 }

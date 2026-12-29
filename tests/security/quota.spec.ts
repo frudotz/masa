@@ -46,6 +46,12 @@ const QUOTA = /online kota doldu\. Saat \d\d[:.]\d\d olunca açılır\. Botlar/;
 /** Presses invite and returns what the page says. */
 async function askForRoom(page: Page): Promise<string> {
   await page.goto(`${product.site}/play/checkers`);
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-preferences-saved',
+    'true',
+  );
+  if (await page.getByTestId('invite-name').count())
+    await page.getByTestId('invite-name').fill('Ada');
   await page.getByTestId('room-invite').click();
   return page.getByTestId('room-error').innerText();
 }

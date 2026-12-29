@@ -86,3 +86,11 @@ export function parseRelay(bytes: Uint8Array): RelayFrame | null {
   };
   return validHeader(frame) ? frame : null;
 }
+
+/** Client to room only. The room replaces this marker with the authenticated seat as usual. */
+export const RELAY_IDLE = 254;
+export function idleRelay(frame: RelayFrame): Uint8Array<ArrayBuffer> {
+  const bytes = encodeRelay(frame);
+  bytes[4] = RELAY_IDLE;
+  return bytes;
+}

@@ -370,6 +370,21 @@ export class RoomClient {
     return recent[Math.min(ahead, recent.length - 1)]! + PACE.ms - now;
   }
 
+  /** Outside the game's 120/min queue. At most ten per transport, leaving
+   * headroom under the service's 150/min seat limit. Never wait for a socket. */
+  sendIdle(bytes: Uint8Array<ArrayBuffer>): boolean {
+    if (
+      !this.registered ||
+      !this.socket ||
+      this.socket.bufferedAmount ||
+      this.backlog.length ||
+      this.deps.clock.now() < this.quiet.relay.until
+    )
+      return false;
+    this.socket.send(bytes);
+    return true;
+  }
+
   sendWire(wire: Uint8Array): boolean {
     return this.send(decoder.decode(wire));
   }
