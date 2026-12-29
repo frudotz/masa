@@ -17,8 +17,9 @@ async function playOn(
   offers: string,
   choose: (count: number, turn: number) => number,
   position?: { readonly x: number; readonly y: number },
+  finish = RESULT,
 ): Promise<number> {
-  const result = page.locator(RESULT);
+  const result = page.locator(finish);
   const offer = page.locator(offers);
   for (let turn = 0; turn < 2000; turn++) {
     // Bots and moves take the time people need to follow them; here the clock runs ahead. Who lies
@@ -44,17 +45,28 @@ export const playRace = (page: Page): Promise<number> =>
     (count) => count - 1,
   );
 
+export const TAVLA_OFFERS = [
+  '[data-testid="tavla-roll"]',
+  '[data-target="off"]',
+  '[data-testid="tavla-board"]:not(:has([data-target="off"])) [data-target]',
+  '[data-testid="tavla-board"]:not(:has([data-target])) [data-from]',
+].join(', ');
+
 /** Rolls, picks checkers and points, and bears off whenever that is offered. */
 export const playTavla = (page: Page): Promise<number> =>
   playOn(
     page,
-    [
-      '[data-testid="tavla-roll"]',
-      '[data-target="off"]',
-      '[data-testid="tavla-board"]:not(:has([data-target="off"])) [data-target]',
-      '[data-testid="tavla-board"]:not(:has([data-target])) [data-from]',
-    ].join(', '),
+    TAVLA_OFFERS + ', [data-testid="tavla-next"]',
     (count, turn) => (turn * 7 + 3) % count,
+  );
+
+export const playTavlaGame = (page: Page): Promise<number> =>
+  playOn(
+    page,
+    TAVLA_OFFERS,
+    (count, turn) => (turn * 7 + 3) % count,
+    undefined,
+    '[data-testid="tavla-next"]',
   );
 
 /** Picks pieces and squares in a fixed but varied order. */
