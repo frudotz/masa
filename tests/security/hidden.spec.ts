@@ -112,8 +112,8 @@ async function everything({ page, wire, messages }: Seen): Promise<string> {
     .replaceAll('\\', '');
 }
 
-/** Public numbers per seat. By chance they can be the same as the ids of three cards of a hand. */
-const PUBLIC = /"(?:sizes|members)":\[\d+,\d+,\d+\]/g;
+/** Public numbers per seat. By chance they can be the same as the ids of some cards of a hand. */
+const PUBLIC = /"(?:sizes|members|fines|scores|points)":\[-?\d+(?:,-?\d+)*\]/g;
 /** Every place in a text that names cards: lists of numbers, and single cards. */
 const mentions = (text: string): string[] =>
   text
@@ -362,7 +362,10 @@ for (const game of ['okey', 'okey-101'])
         const seen = fresh(other!, before);
         expect(seen.length, where).toBeGreaterThan(2);
         const tiles = seen.filter((place) => place.some((id) => id > 20));
-        expect(most(tiles, own), `${where}: a tile of the rack`).toBe(0);
+        expect(
+          tiles.filter((place) => most([place], own) > 0),
+          `${where}: a tile of the rack`,
+        ).toEqual([]);
         for (const value of [
           ...values(owner!, 'digest'),
           ...values(dealer!, 'salt'),
