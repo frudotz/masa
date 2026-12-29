@@ -429,6 +429,12 @@ for (const base of ['/', '/masa/'] as const satisfies readonly Base[]) {
           });
         }
       });
+      await expect(page.locator('html')).toHaveAttribute(
+        'data-preferences-saved',
+        'true',
+      );
+      if (await page.getByTestId('invite-name').count())
+        await page.getByTestId('invite-name').fill('Ada');
       await page.getByTestId('room-invite').click();
       const response = await create;
       expect(response.ok()).toBe(true);
